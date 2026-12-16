@@ -70,6 +70,7 @@
 		CAFECE0000000000000000E3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CAFECE000000000000000007 /* Assets.xcassets */; };
 		45288D839483C0CC883DCA96 /* ViewerProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BEA12463868C098BDA8A44F /* ViewerProfile.swift */; };
 		15D97C14F4CDD9FB05F78443 /* ViewerInputDeck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DAD8A618C1F0E95E362766A /* ViewerInputDeck.swift */; };
+		5C993DD173D6D8DC4B34335D /* MacCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8E3BDF8AC030A5C61BEAF93 /* MacCommands.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -172,6 +173,7 @@
 		CAFECE0000000000000000C9 /* ViewerWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ViewerWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1BEA12463868C098BDA8A44F /* ViewerProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerProfile.swift"; sourceTree = SOURCE_ROOT; };
 		5DAD8A618C1F0E95E362766A /* ViewerInputDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerInputDeck.swift"; sourceTree = SOURCE_ROOT; };
+		F8E3BDF8AC030A5C61BEAF93 /* MacCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/MacCommands.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -208,6 +210,7 @@
 			isa = PBXGroup;
 			children = (
 				F6044530E8E492165DD706E7 /* HostApp.swift */,
+				F8E3BDF8AC030A5C61BEAF93 /* MacCommands.swift */,
 				189EA967E89C24F30695DB06 /* HostManager.swift */,
 				A1C0FFEE0000000000000002 /* HostControl.swift */,
 				7FF94738FCE7DEF235BAB120 /* PermissionChecker.swift */,
@@ -485,6 +488,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				92DE1A64E34A19DFA9302EF4 /* HostApp.swift in Sources */,
+				5C993DD173D6D8DC4B34335D /* MacCommands.swift in Sources */,
 				B7B56F388C13CFE8E3147EB0 /* HostManager.swift in Sources */,
 				A1C0FFEE0000000000000001 /* HostControl.swift in Sources */,
 				BECA9964E19F5C7523CE6F86 /* PermissionChecker.swift in Sources */,
