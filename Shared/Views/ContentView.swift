@@ -426,6 +426,7 @@ struct SavedHostShortcuts: AppShortcutsProvider {
 /// Scales down on press with a spring animation.
 struct GlassButtonStyle: ButtonStyle {
     var isActive: Bool = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -441,8 +442,13 @@ struct GlassButtonStyle: ButtonStyle {
                 Capsule()
                     .strokeBorder(.white.opacity(isActive ? 0.3 : 0.12), lineWidth: 0.5)
             )
-            .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
-            .animation(.spring(response: 0.2, dampingFraction: 0.7), value: configuration.isPressed)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: configuration.isPressed)
+#if canImport(UIKit)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+#endif
     }
 }
 
@@ -566,7 +572,7 @@ struct StreamView: View {
     @State private var compactChrome = false
     @State private var pictureSize: CGSize = .zero
     private var topInset: CGFloat {
-        compactChrome ? 0 : (hSizeClass == .compact ? 99 : 58)
+        compactChrome ? 0 : (hSizeClass == .compact ? 104 : 58)
     }
     private var trackpadMode: Bool { profile.trackpad }
 
@@ -997,7 +1003,10 @@ struct StreamView: View {
                 return true
             }
             session.onClipboardSync = { [weak clipboardManager] text in
-                if preferences.wrappedValue.receiveClipboard { clipboardManager?.write(text) }
+                guard UIApplication.shared.applicationState == .active,
+                      preferences.wrappedValue.receiveClipboard,
+                      CompanionClipboard.valid(text) else { return }
+                clipboardManager?.writeLocally(text)
             }
 #else
             session.onClipboardSync = { [weak clipboardManager] text in clipboardManager?.write(text) }
@@ -1412,8 +1421,8 @@ struct StreamView: View {
                 collapseButton
             }
         } else if hSizeClass == .compact {
-            VStack(spacing: 8) {
-                HStack(spacing: 8) {
+            VStack(spacing: 4) {
+                HStack(spacing: 4) {
                     displaysButton
                     streamSettingsButton
                     externalDisplayButton
@@ -1424,7 +1433,7 @@ struct StreamView: View {
                     closeButton
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 4) {
                         actionButtons
                     }
                     .padding(.horizontal, 2)
@@ -1640,7 +1649,9 @@ struct StreamView: View {
 
 #if canImport(UIKit)
     private var companionButton: some View {
-        Button { showCompanion = true } label: { statusPill }
+        Button { showCompanion = true } label: {
+            statusPill.frame(minHeight: 44).contentShape(Rectangle())
+        }
             .buttonStyle(.plain)
             .accessibilityLabel("Mac companion and connection status")
             .accessibilityValue(statusText)

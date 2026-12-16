@@ -47,11 +47,9 @@ private struct SizeHandle: View {
                     resize((start ?? height) - drag.translation.height)
                 }
                 .onEnded { _ in start = nil })
-            .accessibilityElement()
-            .accessibilityLabel(title)
-            .accessibilityValue("\(Int(height))")
-            .accessibilityAdjustableAction { direction in
-                resize(height + (direction == .increment ? 16 : -16))
+            .accessibilityRepresentation {
+                Slider(value: $height, in: limits, step: 5) { Text(title) }
+                    .accessibilityValue(Text(verbatim: String(Int(height))))
             }
     }
     private func resize(_ newHeight: CGFloat) {

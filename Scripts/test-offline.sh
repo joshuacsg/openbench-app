@@ -23,6 +23,7 @@ swift_test() {
 
 swift_test SavedHosts Shared/SavedHosts.swift Tests/SavedHostsTests.swift
 swift_test ManualHost iOS/HostPickerTools.swift Tests/ManualHostTests.swift
+swift_test ViewerProfile Shared/ServiceBrowser.swift iOS/ViewerProfile.swift iOS/ViewerCompanion.swift Tests/ViewerProfileTests.swift
 swift_test TrackpadGestures -D TRACKPAD_GESTURE_TESTS Shared/InputManager.swift
 swift_test Shortcuts Shared/InputManager.swift iOS/CommandPalette.swift Tests/ShortcutTests.swift
 swift_test TouchInput Shared/InputManager.swift iOS/TouchInputManager.swift Tests/TouchInputTests.swift

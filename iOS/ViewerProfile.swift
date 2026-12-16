@@ -9,7 +9,7 @@ struct ViewerProfile: Equatable {
     var followPointer = true
     var trackingSpeed: CGFloat = 1
     var keyClicks = false
-    var receiveClipboard = true
+    var receiveClipboard = false
     var autoKeyboard = false
     var followViewport = true
     var displaySize = 1280
@@ -29,7 +29,7 @@ struct ViewerProfile: Equatable {
         profile.dragLock = values["dragLock"] as? Bool ?? true
         profile.followPointer = values["followPointer"] as? Bool ?? true
         profile.keyClicks = values["keyClicks"] as? Bool ?? false
-        profile.receiveClipboard = values["receiveClipboard"] as? Bool ?? true
+        profile.receiveClipboard = values["receiveClipboard"] as? Bool ?? false
         profile.autoKeyboard = values["autoKeyboard"] as? Bool ?? false
         profile.followViewport = values["followViewport"] as? Bool ?? true
         if let edge = values["displaySize"] as? Int, AdaptiveRequest.sizes.contains(edge) {
@@ -55,6 +55,7 @@ struct ViewerProfile: Equatable {
     }
 }
 
+#if os(iOS)
 struct ViewerPreferences: View {
     let hostName: String
     @Binding var profile: ViewerProfile
@@ -85,6 +86,7 @@ struct ViewerPreferences: View {
                         Text("Tracking speed")
                     } minimumValueLabel: { Image(systemName: "tortoise") }
                       maximumValueLabel: { Image(systemName: "hare") }
+                    .accessibilityValue(Text(profile.trackingSpeed, format: .percent.precision(.fractionLength(0))))
                     Button("Use standard speed") { profile.trackingSpeed = 1 }
                         .disabled(profile.trackingSpeed == 1)
                 }
@@ -122,3 +124,4 @@ struct ViewerPreferences: View {
         }
     }
 }
+#endif

@@ -569,6 +569,8 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         if let window {
             NotificationCenter.default.addObserver(self, selector: #selector(suspendInput),
                                                    name: UIWindow.didResignKeyNotification, object: window)
+            // A new input surface may be configured before it has a window.
+            if showKeyboard && !isFirstResponder { becomeFirstResponder() }
         }
         if let scene = window?.windowScene {
             NotificationCenter.default.addObserver(self, selector: #selector(suspendInput),
@@ -1265,9 +1267,26 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
 
     // MARK: - Hardware keyboard (via UIKeyInput)
 
+    /// Keep the system's selected input mode across remote keyboard openings.
+    /// No hostname, typed text or other personal data goes into this identifier.
+    public override var textInputContextIdentifier: String? { "FastPort.RemoteKeyboard" }
+    public var keyboardAppearance: UIKeyboardAppearance = .dark
+    public var autocorrectionType: UITextAutocorrectionType = .no
+    public var autocapitalizationType: UITextAutocapitalizationType = .none
+    public var spellCheckingType: UITextSpellCheckingType = .no
+    public var smartDashesType: UITextSmartDashesType = .no
+    public var smartQuotesType: UITextSmartQuotesType = .no
+    public var smartInsertDeleteType: UITextSmartInsertDeleteType = .no
     public var hasText: Bool { true }
 
     public func insertText(_ text: String) {
+        if keyClicksEnabled, let character = text.first, text.count == 1 {
+            switch character {
+            case "\n", "\r": KeyClicks.shared.play(.enter)
+            case " ": KeyClicks.shared.play(.space)
+            default: KeyClicks.shared.play(.character(character))
+            }
+        }
         // Return arrives as insertText("\n") from UIKeyInput — send it
         // as a real Enter keypress (the host's text path can't type
         // control characters; see flux-input TextInput handling).
@@ -1288,6 +1307,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     }
 
     public func deleteBackward() {
+        if keyClicksEnabled { KeyClicks.shared.play(.delete) }
         tapKey("Backspace")
     }
 
@@ -1344,9 +1364,13 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
 
     private func makeKeyBar() -> UIView {
         let bar = UIInputView(
-            frame: CGRect(x: 0, y: 0, width: 0, height: 92),
+            frame: CGRect(x: 0, y: 0, width: 0, height: 106),
             inputViewStyle: .keyboard
         )
+        // The accessory can be shown on its own with a hardware keyboard.
+        // Give it a real surface independent of the underlying video frame.
+        bar.overrideUserInterfaceStyle = .dark
+        bar.backgroundColor = UIColor(white: 0.09, alpha: 1)
         let stack = UIStackView()
         stack.axis = .horizontal
         stack.spacing = 6
@@ -1355,8 +1379,11 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         for (index, entry) in Self.keyBarKeys.enumerated() {
             var config = UIButton.Configuration.gray()
             config.title = entry.title
-            config.baseForegroundColor = .label
+            config.baseForegroundColor = .white
+            config.contentInsets = .init(top: 0, leading: 2, bottom: 0, trailing: 2)
             let button = UIButton(configuration: config)
+            if entry.key == "Escape" { button.accessibilityLabel = String(localized: "Escape") }
+            if entry.key == "Tab" { button.accessibilityLabel = String(localized: "Tab") }
             button.tag = index
             button.addTarget(self, action: #selector(keyBarDown(_:)), for: .touchDown)
             button.addTarget(self, action: #selector(keyBarUp(_:)),
@@ -1375,6 +1402,8 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
             button.configurationUpdateHandler = { button in
                 var style: UIButton.Configuration = button.isSelected ? .filled() : .gray()
                 style.title = symbol
+                style.baseForegroundColor = .white
+                style.baseBackgroundColor = button.isSelected ? .systemBlue : .darkGray
                 button.configuration = style
             }
             button.accessibilityLabel = name
