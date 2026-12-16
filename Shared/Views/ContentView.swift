@@ -387,6 +387,52 @@ private struct StreamSettingsMenu: View, Equatable {
     }
 }
 
+private struct ConnectionFeedback: View {
+    @ObservedObject var session: StreamSession
+    let name: String
+    let close: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            switch session.state {
+            case .connected:
+                EmptyView()
+            case .connecting:
+                ProgressView().controlSize(.regular)
+                Text(session.retryAttempt == 0 ? "Connecting to \(name)" : "Reconnecting to \(name)")
+                    .font(.headline)
+                Button("Cancel", action: close).buttonStyle(.bordered)
+            case .failed(let message):
+                Image(systemName: "wifi.exclamationmark").font(.title)
+                Text(name).font(.headline)
+                Text(message).font(.callout).foregroundStyle(.secondary)
+                if let date = session.retryDate {
+                    TimelineView(.periodic(from: .now, by: 1)) { value in
+                        let seconds = max(0, Int(ceil(date.timeIntervalSince(value.date))))
+                        Text("Retry \(session.retryAttempt) in \(seconds)s")
+                            .monospacedDigit().font(.caption)
+                    }
+                }
+                HStack {
+                    Button("Close", action: close).buttonStyle(.bordered)
+                    if session.canRetry {
+                        Button("Retry now") { session.retryNow() }.buttonStyle(.borderedProminent)
+                    }
+                }
+            case .disconnected:
+                Text("Disconnected").font(.headline)
+                Button("Back to hosts", action: close).buttonStyle(.bordered)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(22)
+        .frame(maxWidth: 360)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
+        .padding()
+        .environment(\.colorScheme, .dark)
+    }
+}
+
 struct StreamView: View {
     let host: FluxHost
     var onDisconnect: (() -> Void)?
@@ -503,6 +549,7 @@ struct StreamView: View {
                 .padding(.bottom, 8)
 #endif
         }
+        .allowsHitTesting(pillSession.state == .connected)
         // Status bar + minimap as an overlay ON TOP of the ZStack,
         // so they receive touches above the UIView input capture.
         .overlay(alignment: .top) {
@@ -539,9 +586,8 @@ struct StreamView: View {
                     session?.sendControl($0)
                 }
             }
-            .onChange(of: session.state) { _, state in
+            .onReceive(session.$state.removeDuplicates()) { state in
                 if state == .connected {
-                    didAutoSelectDisplay = false
 #if canImport(UIKit)
                     // A new host connection starts unpaused; re-apply
                     // the current visibility even if the mode is unchanged.
@@ -551,8 +597,15 @@ struct StreamView: View {
                     }
 #endif
                 } else {
+                    didAutoSelectDisplay = false
                     controlRepeater.cancelAll()
                     inputManager.cancelPendingControls()
+                    if !monitorDrivesInput {
+                        showKeyboard = false
+                        showDisplaySidebar = false
+                        showMinimap = false
+                        session.thumbnailEnabled = false
+                    }
                 }
             }
         }
@@ -787,6 +840,14 @@ struct StreamView: View {
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: pendingPasteItems.count)
 #endif
+        .overlay {
+            if pillSession.state != .connected {
+                ZStack {
+                    Color.black.opacity(0.72).ignoresSafeArea()
+                    ConnectionFeedback(session: pillSession, name: host.name, close: disconnectViewer)
+                }
+            }
+        }
         // Opt out of SwiftUI keyboard avoidance: the soft keyboard
         // overlays the stream instead of squeezing the video into the
         // space above it.
@@ -1202,11 +1263,13 @@ struct StreamView: View {
     }
 
     /// Disconnect / close the stream.
+    private func disconnectViewer() {
+        session.disconnect()
+        onDisconnect?()
+    }
+
     private var closeButton: some View {
-        Button {
-            session.disconnect()
-            onDisconnect?()
-        } label: {
+        Button(action: disconnectViewer) {
             Image(systemName: "xmark.circle.fill")
                 .font(.title2)
                 .symbolRenderingMode(.hierarchical)
@@ -1264,7 +1327,7 @@ struct StreamView: View {
             return "\(fps) fps\(rtt)\(pd)"
         case .connecting: return "Connecting…"
         case .disconnected: return "Disconnected"
-        case .failed: return "Reconnecting…"
+        case .failed: return pillSession.retryAttempt > 0 ? "Reconnecting…" : "Connection failed"
         }
     }
 }

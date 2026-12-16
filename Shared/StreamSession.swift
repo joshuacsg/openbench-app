@@ -3,9 +3,8 @@
 // Uses Network.framework's native QUIC support (NWConnection with
 // NWProtocolQUIC). This is the platform-native path — no FFI to
 // quinn/rustls. The host's QUIC server (flux-host stream) presents
-// a self-signed cert; TLS verification uses TOFU cert pinning via
-// CertificateStore (fingerprint from Bonjour TXT record or user-approved
-// on first connection).
+// a self-signed cert. Peer metadata below is for display only and
+// does not establish trust.
 //
 // Architecture:
 //   1. Connect to the host's pixel port (QUIC, datagram-enabled).
@@ -41,11 +40,21 @@ import Security
 import CryptoKit
 #if canImport(UIKit)
 import UIKit
+#elseif os(macOS)
+import AppKit
 #endif
 
 @MainActor
 public final class StreamSession: ObservableObject {
     @Published public var state: ConnectionState = .disconnected
+    /// One-based scheduled/in-progress retry. Zero on a fresh dial or ready.
+    @Published public private(set) var retryAttempt: Int = 0
+    /// Wall-clock deadline for countdown UI, nil unless a retry is scheduled.
+    @Published public private(set) var retryDate: Date?
+    /// Live peer identification only. Neither value is evidence of trust.
+    @Published public private(set) var remoteHostIP: String?
+    @Published public private(set) var connectedPeerFingerprint: String?
+
     @Published public var stats = StreamStats()
     @Published public var rttMs: Int? = nil
 
@@ -74,17 +83,47 @@ public final class StreamSession: ObservableObject {
 
     /// Non-nil while the trust-prompt sheet should be displayed.
     /// The caller (e.g. StreamView) presents TrustPromptView from this binding.
-    @Published public var trustPrompt: TrustPrompt?
+    @Published public var trustPrompt: TrustPrompt? {
+        didSet {
+            // Interactive sheet dismissal is also a refusal. Bind both
+            // buttons to this exact prompt so a late tap cannot authorize
+            // or disconnect a replacement session.
+            guard var prompt = trustPrompt else {
+                if let cancel = cancelPrompt {
+                    disconnect()
+                    cancel()
+                }
+                return
+            }
+            guard prompt.id != oldValue?.id else { return }
+            let id = prompt.id
+            let accept = prompt.onTrust
+            cancelPrompt = prompt.onCancel
+            prompt.onTrust = { [weak self] in
+                guard let self, self.trustPrompt?.id == id else { return }
+                self.clearPrompt()
+                self.dialStarted = ProcessInfo.processInfo.systemUptime
+                accept()
+            }
+            prompt.onCancel = { [weak self] in
+                guard let self, self.trustPrompt?.id == id else { return }
+                self.trustPrompt = nil
+            }
+            trustPrompt = prompt
+        }
+    }
 
-    // MARK: Private TLS state
+    private var cancelPrompt: (() -> Void)?
+    private func clearPrompt() {
+        cancelPrompt = nil
+        guard trustPrompt != nil else { return }
+        trustPrompt = nil
+    }
 
-    /// The host name passed to connect(host:port:) — captured for use inside
-    /// the TLS verify block closure which has no reference to self.
-    private var connectingHost: String = ""
-
-    /// Completion block held while waiting for the user to respond to a
-    /// .firstSeen trust prompt. Released (called) after the user accepts.
     private var pendingTrustCompletion: ((Bool) -> Void)?
+    private var awaitingTrust: Bool {
+        trustPrompt != nil || pendingTrustCompletion != nil
+    }
 
     public enum ConnectionState: Equatable {
         case disconnected
@@ -124,7 +163,7 @@ public final class StreamSession: ObservableObject {
     // Ping/Pong RTT tracking
     private var pingTimer: Timer?
     private var pendingPingNonce: UInt64?
-    private var pendingPingTime: CFAbsoluteTime?
+    private var pendingPingTime: TimeInterval?
 
     // Loss recovery: ask the host for a keyframe when the reassembler
     // discards an incomplete frame, instead of showing corruption /
@@ -211,17 +250,18 @@ public final class StreamSession: ObservableObject {
     private var pendingRecvCount: UInt64 = 0
     private var lastStatsFlush: CFAbsoluteTime = 0
 
-    /// Wall time of the last datagram on the pixel connection (written
-    /// on the receive queue); lets the foreground check spot a zombie.
-    private var lastReceiveTime: CFAbsoluteTime = 0
+    /// Monotonic, under pipelineLock. Includes control traffic when video is paused.
+    private var lastReceiveTime: TimeInterval = 0
 
     /// Guards the decoder + reassembler + watchdog state, which the
     /// receive queue drives and resetDecodePipeline() (main) tears down.
     private let pipelineLock = NSLock()
 
-#if canImport(UIKit)
-    private var foregroundObserver: NSObjectProtocol?
-#endif
+    private var lifecycleObservers: [NSObjectProtocol] = []
+    private var isBackgrounded = false
+    private var watchdog: Timer?
+    private var dialStarted: TimeInterval = 0
+    private var foregroundProbe: TimeInterval?
 
     // Periodic QualityFeedback for the host's AIMD bitrate controller.
     private var feedbackTimer: DispatchSourceTimer?
@@ -320,17 +360,34 @@ public final class StreamSession: ObservableObject {
     private var fpsFrameCount: Int = 0
     private var fpsTimer: Timer?
 
+#if canImport(UIKit)
+    private let lifecycleCenter = NotificationCenter.default
+#elseif os(macOS)
+    private let lifecycleCenter = NSWorkspace.shared.notificationCenter
+#endif
+
     public init() {
 #if canImport(UIKit)
-        foregroundObserver = NotificationCenter.default.addObserver(
-            forName: UIApplication.willEnterForegroundNotification,
-            object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.handleForeground() }
-        }
+        isBackgrounded = UIApplication.shared.applicationState == .background
+        let background = UIApplication.didEnterBackgroundNotification
+        let foreground = UIApplication.willEnterForegroundNotification
+#elseif os(macOS)
+        let background = NSWorkspace.willSleepNotification
+        let foreground = NSWorkspace.didWakeNotification
 #endif
-        decoder.onDecodedFrame = { [weak self] pb, ts in
-            guard let self else { return }
+        lifecycleObservers = [
+            lifecycleCenter.addObserver(forName: background, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.handleBackground() }
+            },
+            lifecycleCenter.addObserver(forName: foreground, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.handleForeground() }
+            }
+        ]
+    }
+
+    private func installDecoderOutput(for conn: NWConnection) {
+        decoder.onDecodedFrame = { [weak self, weak conn] pb, ts in
+            guard let self, let conn else { return }
             // Stay off the main actor on this per-frame path: count
             // frames under a cheap lock (drained by the 1 Hz fps
             // timer) and only hop for rare events.
@@ -346,7 +403,8 @@ public final class StreamSession: ObservableObject {
             let frameSize = CGSize(width: w, height: h)
             if w > 0 && h > 0 && self.lastKnownCanvas != frameSize {
                 self.lastKnownCanvas = frameSize
-                Task { @MainActor [weak self] in
+                Task { @MainActor [weak self, weak conn] in
+                    guard let conn, conn === self?.pixelConnection else { return }
                     self?.canvasSize = frameSize
                 }
             }
@@ -360,7 +418,8 @@ public final class StreamSession: ObservableObject {
                 if now - self.lastThumbnailTime > 0.2 {
                     self.lastThumbnailTime = now
                     if let image = Self.thumbnailFromPixelBuffer(pb) {
-                        Task { @MainActor [weak self] in
+                        Task { @MainActor [weak self, weak conn] in
+                            guard let conn, conn === self?.pixelConnection else { return }
                             self?.thumbnail = image
                         }
                     }
@@ -372,22 +431,25 @@ public final class StreamSession: ObservableObject {
     }
 
     deinit {
-#if canImport(UIKit)
-        if let foregroundObserver {
-            NotificationCenter.default.removeObserver(foregroundObserver)
-        }
-#endif
+        for observer in lifecycleObservers { lifecycleCenter.removeObserver(observer) }
+        reconnectTask?.cancel()
+        watchdog?.invalidate()
+        feedbackTimer?.cancel()
+        recoveryTimer?.cancel()
+        pixelConnection?.cancel()
+        penConnection?.cancel()
+        pendingTrustCompletion?(false)
     }
 
-    private func startFpsCounter() {
+    private func startFpsCounter(on conn: NWConnection) {
         fpsTimer?.invalidate()
         decodeCountLock.lock()
         decodedSinceLastTick = 0
         decodeCountLock.unlock()
         let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
-            Task { @MainActor [weak self] in
-                guard let self else { return }
+            MainActor.assumeIsolated {
+                guard self.pixelConnection === conn else { return }
                 self.decodeCountLock.lock()
                 let n = self.decodedSinceLastTick
                 self.decodedSinceLastTick = 0
@@ -408,15 +470,15 @@ public final class StreamSession: ObservableObject {
         stats.currentFps = 0
     }
 
-    private func startPingLoop() {
+    private func startPingLoop(on conn: NWConnection) {
         pingTimer?.invalidate()
         let timer = Timer(timeInterval: 2.0, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
-            Task { @MainActor [weak self] in
-                guard let self, self.state == .connected else { return }
+            MainActor.assumeIsolated {
+                guard self.pixelConnection === conn, self.state == .connected, !self.isBackgrounded else { return }
                 let nonce = UInt64.random(in: 0...UInt64.max)
                 self.pendingPingNonce = nonce
-                self.pendingPingTime = CFAbsoluteTimeGetCurrent()
+                self.pendingPingTime = ProcessInfo.processInfo.systemUptime
                 self.sendControl(.ping(nonce: nonce))
             }
         }
@@ -424,9 +486,22 @@ public final class StreamSession: ObservableObject {
         pingTimer = timer
     }
 
+    private func handlePong(_ nonce: UInt64) {
+        if nonce == pendingPingNonce, let sent = pendingPingTime {
+            let rtt = Int(((ProcessInfo.processInfo.systemUptime - sent) * 1000).rounded())
+            rttMs = rtt
+            pipelineLock.withLock { receiveRttMs = UInt32(clamping: rtt) }
+            pendingPingNonce = nil
+            pendingPingTime = nil
+        }
+        onPong?(nonce)
+    }
+
     private func stopPingLoop() {
         pingTimer?.invalidate()
         pingTimer = nil
+        pendingPingTime = nil
+        pendingPingNonce = nil
         rttMs = nil
     }
 
@@ -475,7 +550,8 @@ public final class StreamSession: ObservableObject {
 
         let pd = rollingHostPdMs
         let queue = rollingHostQueueMs
-        Task { @MainActor [weak self] in
+        Task { @MainActor [weak self, weak conn = receiveConnection] in
+            guard let conn, conn === self?.pixelConnection else { return }
             self?.stats.hostPdMs = pd
             self?.stats.hostQueueMs = queue
         }
@@ -592,6 +668,11 @@ public final class StreamSession: ObservableObject {
         guard let conn = pixelConnection else { return }
         pipelineLock.lock()
         receiveConnection = conn
+        lastReceiveTime = ProcessInfo.processInfo.systemUptime
+        lastStatsFlush = 0
+        pendingRecvBytes = 0
+        pendingRecvCount = 0
+        thumbnailChunks.removeAll()
         lastFeedbackBytes = receiveBytes
         lastFeedbackDiscarded = reassembler.discarded
         lastFeedbackFrames = reassembler.delivered
@@ -694,52 +775,100 @@ public final class StreamSession: ObservableObject {
         pipelineLock.unlock()
     }
 
-    private func scheduleReconnect() {
-        reconnectTask?.cancel()
-        let delay = reconnectDelay
-        reconnectDelay = min(reconnectDelay * 2, 8.0) // cap at 8s
+    /// Retire the connection before publishing a failure. A receive error,
+    /// .waiting and .cancelled can all describe the same outage.
+    private func fail(_ conn: NWConnection, _ message: String, retry: Bool = true) {
+        guard conn === pixelConnection else { return }
+        let hadPendingTrust = awaitingTrust
+        stopTransport()
+        if retry, !hadPendingTrust, lastEndpoint != nil {
+            retryAttempt += 1
+            if !isBackgrounded {
+                let delay = reconnectDelay
+                reconnectDelay = min(delay * 2, 8)
+                retryDate = Date().addingTimeInterval(delay)
+                reconnectTask = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(delay))
+                    guard !Task.isCancelled else { return }
+                    self?.reconnect()
+                }
+            }
+        } else {
+            // A transport error during a prompt needs a fresh user action.
+            // Actual refusal goes through disconnect() and forgets the target.
+            retryAttempt = 0
+        }
+        state = .failed(message)
+    }
 
-        reconnectTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            guard let self, !Task.isCancelled else { return }
-            guard case .failed = self.state else { return }
-            self.reconnect()
+    private func fail(_ conn: NWConnection, error: NWError) {
+        // A TLS failure must never trigger another trust attempt on its own.
+        switch error {
+        case .tls:
+            fail(conn, error.localizedDescription, retry: false)
+        default:
+            fail(conn, error.localizedDescription)
         }
     }
 
-    /// Redial the last endpoint with the same pen port and server name,
-    /// keeping the current backoff (connect() from the UI resets it).
+    public var canRetry: Bool {
+        guard case .failed = state else { return false }
+        return lastEndpoint != nil && !isBackgrounded && !awaitingTrust
+    }
+
+    /// Skip backoff for a failed session. A deliberate disconnect or
+    /// cancelled trust decision requires a new explicit connect().
+    public func retryNow() {
+        guard canRetry else { return }
+        reconnectDelay = 0.5
+        if retryAttempt == 0 { retryAttempt = 1 }
+        reconnect()
+    }
+
     private func reconnect() {
-        guard let endpoint = lastEndpoint else { return }
+        guard let endpoint = lastEndpoint, !isBackgrounded, !awaitingTrust else { return }
         connect(endpoint: endpoint, hostName: lastHostName, penPort: penPort, isRetry: true)
     }
 
-    /// Called when the app returns to the foreground. iOS suspends the
-    /// app in the background, so the QUIC connection is usually dead by
-    /// now — the host drops it after its idle timeout, while this side
-    /// may still believe it's connected (or be parked mid-backoff).
-    /// Redial at once instead of waiting out a stale backoff or our own
-    /// much longer idle timeout.
+    private func handleBackground() {
+        isBackgrounded = true
+        cancelRetry()
+        foregroundProbe = nil
+    }
+
     private func handleForeground() {
-        guard lastEndpoint != nil else { return }
+        isBackgrounded = false
+        guard lastEndpoint != nil, !awaitingTrust else { return }
         switch state {
+        case .failed where retryAttempt == 0:
+            break // TLS or interrupted verification requires an explicit retry.
         case .failed, .connecting:
-            reconnectTask?.cancel()
-            reconnectDelay = 0.5
             reconnect()
         case .connected:
-            // A live stream delivers datagrams (frames, pongs) within a
-            // couple of seconds; silence means a zombie connection.
-            let foregroundedAt = CFAbsoluteTimeGetCurrent()
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
-                guard let self, self.state == .connected,
-                      self.lastReceiveTime < foregroundedAt else { return }
-                print("[StreamSession] no traffic after foreground — reconnecting")
-                self.reconnectDelay = 0.5
-                self.reconnect()
-            }
+            foregroundProbe = ProcessInfo.processInfo.systemUptime
         case .disconnected:
+            break
+        }
+    }
+
+    private func checkLiveness(on conn: NWConnection, now: TimeInterval) {
+        guard conn === pixelConnection, !isBackgrounded, !awaitingTrust else { return }
+        switch state {
+        case .connecting:
+            if now - dialStarted >= 15 { fail(conn, "Connection timed out") }
+        case .connected:
+            let last = pipelineLock.withLock { lastReceiveTime }
+            if let probe = foregroundProbe {
+                if last < probe {
+                    if now - probe >= 3 { fail(conn, "No traffic after resume") }
+                    return
+                }
+                foregroundProbe = nil
+            }
+            // Four missed ping intervals. Leave the monitor controller's
+            // shorter single-viewer rejection check in charge first.
+            if now - last >= 8 { fail(conn, "Stream stopped responding") }
+        default:
             break
         }
     }
@@ -760,27 +889,18 @@ public final class StreamSession: ObservableObject {
     }
 
     private func connect(endpoint: NWEndpoint, hostName: String, penPort: UInt16, isRetry: Bool) {
-        disconnect()
+        stopTransport()
         self.penPort = penPort
-        state = .connecting
-        connectingHost = hostName
         lastEndpoint = endpoint
         lastHostName = hostName
         // A retry keeps the growing backoff; a fresh connect resets it.
-        if !isRetry { reconnectDelay = 0.5 }
-
-        onPong = { [weak self] nonce in
-            guard let self,
-                  nonce == self.pendingPingNonce,
-                  let sent = self.pendingPingTime else { return }
-            let rtt = (CFAbsoluteTimeGetCurrent() - sent) * 1000
-            self.rttMs = Int(rtt.rounded())
-            self.pipelineLock.lock()
-            self.receiveRttMs = UInt32(clamping: self.rttMs ?? 0)
-            self.pipelineLock.unlock()
-            self.pendingPingNonce = nil
-            self.pendingPingTime = nil
+        if !isRetry {
+            reconnectDelay = 0.5
+            retryAttempt = 0
+            resolvedEndpoint = nil
         }
+        state = .connecting
+        guard !isBackgrounded else { return }
 
         // Configure QUIC with datagram support.
         let quicOptions = NWProtocolQUIC.Options(alpn: ["flux"])
@@ -802,61 +922,68 @@ public final class StreamSession: ObservableObject {
         pixelConnection = conn
 
         conn.stateUpdateHandler = { [weak self, weak conn] newState in
-            Task { @MainActor [weak self] in
-                guard let self, let conn, conn === self.pixelConnection else {
-                    // Stale callback from a replaced connection — a late
-                    // .failed/.cancelled here used to clobber the state
-                    // of the healthy new session and even tear it down
-                    // via a spurious reconnect.
-                    return
-                }
-                switch newState {
-                case .ready:
-                    // On RECONNECT (not first connect), clear stale decode
-                    // + watchdog state. A surviving lagBaselineUs or
-                    // skippingUntilKeyframe from the dead connection would
-                    // drop every frame until a keyframe — which on a
-                    // static screen can be seconds away. See RFC-0009 #2.
-                    if self.hasBecomeReady {
-                        self.resetDecodePipeline()
-                    }
-                    self.hasBecomeReady = true
-                    self.state = .connected
-                    self.reconnectDelay = 0.5
-                    self.reconnectTask = nil
-                    self.startFpsCounter()
-                    self.startPingLoop()
-                    self.startFeedbackLoop()
-                    self.startReceiving()
-                    self.startPenConnection()
-                    if case .hostPort(let h, let p)? = conn.currentPath?.remoteEndpoint {
-                        self.resolvedEndpoint = .hostPort(host: h, port: p)
-                        self.onResolvedEndpoint?("\(h)", p.rawValue)
-                    }
-                case .failed(let error):
-                    self.stopFeedbackLoop()
-                    self.state = .failed(error.localizedDescription)
-                    self.scheduleReconnect()
-                case .waiting(let error):
-                    self.stopFeedbackLoop()
-                    // Host unreachable (refused, no route). NWConnection
-                    // parks here and only retries on a network-path
-                    // change — not when the host comes back — so the
-                    // session sat at "Connecting…" forever. Treat it as
-                    // a failure and redial with backoff.
-                    print("[StreamSession] waiting (\(error)) — retrying with backoff")
-                    self.state = .failed(error.localizedDescription)
-                    self.scheduleReconnect()
-                case .cancelled:
-                    self.stopFeedbackLoop()
-                    self.state = .disconnected
-                default:
-                    break
-                }
+            // Preserve the order delivered by the serial receive queue.
+            DispatchQueue.main.async { [weak self, weak conn] in
+                guard let self, let conn else { return }
+                self.handleState(newState, on: conn)
             }
         }
-
+        dialStarted = ProcessInfo.processInfo.systemUptime
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self, weak conn] timer in
+            guard let self, let conn else { timer.invalidate(); return }
+            MainActor.assumeIsolated {
+                self.checkLiveness(on: conn, now: ProcessInfo.processInfo.systemUptime)
+            }
+        }
+        watchdog = timer
+        RunLoop.main.add(timer, forMode: .common)
         conn.start(queue: receiveQueue)
+    }
+
+    private func handleState(_ newState: NWConnection.State, on conn: NWConnection) {
+        guard conn === pixelConnection else { return }
+        switch newState {
+        case .ready:
+            guard state == .connecting else { return }
+            guard !awaitingTrust else {
+                fail(conn, "Trust decision still pending", retry: false)
+                return
+            }
+            if hasBecomeReady {
+                resetDecodePipeline()
+                // reset() drained the previous decoder's asynchronous output.
+                // Infer size again even if its last canvas update was discarded.
+                lastKnownCanvas = .zero
+            }
+            hasBecomeReady = true
+            installDecoderOutput(for: conn)
+            retryAttempt = 0
+            resolvedEndpoint = nil
+            if case .hostPort(let host, let port)? = conn.currentPath?.remoteEndpoint {
+                resolvedEndpoint = .hostPort(host: host, port: port)
+                switch host {
+                case .ipv4, .ipv6: remoteHostIP = String(describing: host)
+                default: break
+                }
+            }
+            connectedPeerFingerprint = Self.peerFingerprint(on: conn)
+            state = .connected
+            startFpsCounter(on: conn)
+            startPingLoop(on: conn)
+            startFeedbackLoop()
+            startReceiving()
+            startPenConnection()
+            if case .hostPort(let h, let p)? = resolvedEndpoint {
+                onResolvedEndpoint?("\(h)", p.rawValue)
+            }
+        case .failed(let error), .waiting(let error):
+            fail(conn, error: error)
+        case .cancelled:
+            // Locally cancelled connections have already been detached.
+            fail(conn, "Connection cancelled")
+        default:
+            break
+        }
     }
 
     /// Reset the decode pipeline (decoder + reassembler) so new frames
@@ -883,17 +1010,40 @@ public final class StreamSession: ObservableObject {
     }
 
     public func disconnect() {
+        lastEndpoint = nil
+        lastHostName = ""
+        retryAttempt = 0
+        stopTransport()
+        state = .disconnected
+    }
+
+    private func cancelRetry() {
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        retryDate = nil
+    }
+
+    private func stopTransport() {
+        cancelRetry()
+        watchdog?.invalidate()
+        watchdog = nil
+        foregroundProbe = nil
+        let old = pixelConnection
+        pixelConnection = nil
         stopFpsCounter()
         stopPingLoop()
         stopFeedbackLoop()
-        reconnectTask?.cancel()
-        reconnectTask = nil
-        pixelConnection?.cancel()
-        pixelConnection = nil
+        decoder.onDecodedFrame = nil
+        old?.cancel()
         penConnection?.cancel()
         penConnection = nil
         penReady = false
-        state = .disconnected
+        remoteHostIP = nil
+        connectedPeerFingerprint = nil
+        let completion = pendingTrustCompletion
+        pendingTrustCompletion = nil
+        clearPrompt()
+        completion?(false)
     }
 
     // MARK: - Pen flow (stylus)
@@ -1075,13 +1225,7 @@ public final class StreamSession: ObservableObject {
                 print("[StreamSession] receive error: \(error)")
                 Task { @MainActor [weak self] in
                     guard let self, conn === self.pixelConnection else { return }
-                    self.stopFeedbackLoop()
-                    self.state = .failed(error.localizedDescription)
-                    // The state handler doesn't always see a .failed
-                    // transition for receive-side errors; without this
-                    // the loop died and the stream froze with no
-                    // recovery.
-                    self.scheduleReconnect()
+                    self.fail(conn, error: error)
                 }
                 return
             }
@@ -1089,7 +1233,10 @@ public final class StreamSession: ObservableObject {
             guard let data = data, !data.isEmpty else {
                 print("[StreamSession] receive: empty data, isComplete=\(isComplete)")
                 if isComplete {
-                    // Stream ended — try to continue receiving new datagrams
+                    Task { @MainActor [weak self] in
+                        self?.fail(conn, "Stream ended")
+                    }
+                    return
                 }
                 self.receiveNextDatagram(on: conn)
                 return
@@ -1097,7 +1244,7 @@ public final class StreamSession: ObservableObject {
 
             // Accumulate on the receive queue; flush to @Published at
             // ~2 Hz instead of hopping to the main actor per datagram.
-            self.lastReceiveTime = CFAbsoluteTimeGetCurrent()
+            self.lastReceiveTime = ProcessInfo.processInfo.systemUptime
             self.pendingRecvBytes &+= UInt64(data.count)
             self.pendingRecvCount &+= 1
             self.receiveBytes &+= UInt64(data.count)
@@ -1110,6 +1257,8 @@ public final class StreamSession: ObservableObject {
                 self.pendingRecvCount = 0
                 Task { @MainActor [weak self] in
                     guard let self, conn === self.pixelConnection else { return }
+                    // A handshake alone can succeed repeatedly on a dead stream.
+                    self.reconnectDelay = 0.5
                     self.stats.framesReceived += count
                     self.stats.bytesReceived += bytes
                 }
@@ -1163,7 +1312,8 @@ public final class StreamSession: ObservableObject {
             let layout = fields["layout"] as? [String: Any]
             let cw = (layout?["canvas_width"]  as? CGFloat) ?? (fields["canvas_width"]  as? CGFloat) ?? 0
             let ch = (layout?["canvas_height"] as? CGFloat) ?? (fields["canvas_height"] as? CGFloat) ?? 0
-            Task { @MainActor [weak self] in
+            Task { @MainActor [weak self, weak conn = receiveConnection] in
+                guard let conn, conn === self?.pixelConnection else { return }
                 self?.trackpadGestures = fields["trackpad_gestures"] as? Bool ?? false
                 if cw > 0 && ch > 0 {
                     self?.canvasSize = CGSize(width: cw, height: ch)
@@ -1202,15 +1352,17 @@ public final class StreamSession: ObservableObject {
             guard let fields = value as? [String: Any],
                   let content = fields["content"] as? [String: Any],
                   let text    = content["Text"] as? String else { return }
-            Task { @MainActor [weak self] in
+            Task { @MainActor [weak self, weak conn = receiveConnection] in
+                guard let conn, conn === self?.pixelConnection else { return }
                 self?.onClipboardSync?(text)
             }
 
         case "Pong":
             guard let fields = value as? [String: Any],
                   let nonce  = fields["nonce"] as? UInt64 else { return }
-            Task { @MainActor [weak self] in
-                self?.onPong?(nonce)
+            Task { @MainActor [weak self, weak conn = receiveConnection] in
+                guard let conn, conn === self?.pixelConnection else { return }
+                self?.handlePong(nonce)
             }
 
         case "FrameTiming":
@@ -1273,7 +1425,8 @@ public final class StreamSession: ObservableObject {
             print("[StreamSession] thumbnail decode failed for display \(displayId)")
             return
         }
-        Task { @MainActor [weak self] in
+        Task { @MainActor [weak self, weak conn = receiveConnection] in
+            guard let conn, conn === self?.pixelConnection else { return }
             self?.displayThumbnails[displayId] = image
         }
     }
@@ -1300,34 +1453,18 @@ public final class StreamSession: ObservableObject {
 
     // MARK: - TLS certificate helpers
 
-    /// Extract the leaf (server) certificate from a `sec_trust_t` and return
-    /// its SHA-256 fingerprint as a lowercase hex string.
-    ///
-    /// Uses `sec_trust_copy_certificates()` to get the certificate chain from
-    /// the Network.framework `sec_trust_t` wrapper, then hashes the DER-encoded
-    /// bytes of the leaf certificate with CryptoKit's SHA256.
-    ///
-    /// - Parameter secTrust: The `sec_trust_t` value provided by the TLS
-    ///   verify block closure.
-    /// - Returns: Lowercase 64-character hex string, or `nil` on failure.
-    private static func sha256Fingerprint(from secTrust: sec_trust_t) -> String? {
-        // Bridge the Network.framework `sec_trust_t` to the Security
-        // framework `SecTrust` via sec_trust_copy_ref().
-        let trust = sec_trust_copy_ref(secTrust).takeRetainedValue()
-
-        // Get the certificate chain. SecTrustCopyCertificateChain is
-        // available on iOS 15+ / macOS 12+.
-        guard let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
-              let leaf = chain.first else {
-            return nil
+    /// Read only the presented leaf, never a saved pin or discovery hint.
+    private static func peerFingerprint(on conn: NWConnection) -> String? {
+        guard let metadata = conn.metadata(definition: NWProtocolQUIC.definition)
+                as? NWProtocolQUIC.Metadata else { return nil }
+        var fingerprint: String?
+        sec_protocol_metadata_access_peer_certificate_chain(metadata.securityProtocolMetadata) { certificate in
+            guard fingerprint == nil else { return }
+            let leaf = sec_certificate_copy_ref(certificate).takeRetainedValue()
+            let digest = SHA256.hash(data: SecCertificateCopyData(leaf) as Data)
+            fingerprint = digest.map { String(format: "%02x", $0) }.joined()
         }
-
-        // Get the DER encoding of the leaf certificate.
-        let derData = SecCertificateCopyData(leaf) as Data
-
-        // Hash with CryptoKit SHA-256 and hex-encode.
-        let digest = SHA256.hash(data: derData)
-        return digest.map { String(format: "%02x", $0) }.joined()
+        return fingerprint
     }
 }
 
