@@ -70,6 +70,9 @@ struct CompanionKey: Equatable, Sendable {
 }
 
 struct CompanionStatus: Codable, Equatable, Sendable {
+    // A queued status for the previous stream must never authorize input
+    // after a display restart. The host supplies this only once attached.
+    var streamFingerprint: String?
     var bundleID = ""
     var appName = ""
     var textFocused = false

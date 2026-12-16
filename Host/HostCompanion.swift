@@ -264,6 +264,7 @@ final class HostCompanion: ObservableObject {
                 attachment.pause()
                 return
             }
+            status.streamFingerprint = fingerprint
             connected = true
             status.supportsDisplay = displays.isSupported
             if #available(macOS 14.2, *) { status.supportsQuiet = true }

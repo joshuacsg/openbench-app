@@ -82,6 +82,10 @@ final class ViewerCompanion: ObservableObject {
             return
         }
         if ready, self.fingerprint == fingerprint { return }
+        // A replacement leaf can arrive before the old connection reports
+        // a disconnect. Stop local capture and discard the old app context
+        // even when the normal pause callback was skipped.
+        if let previous = self.fingerprint, previous != fingerprint { pause() }
         self.fingerprint = fingerprint
         retry?.cancel()
         state = .connecting
@@ -284,6 +288,7 @@ final class ViewerCompanion: ObservableObject {
         guard fingerprint != nil else { return }
         switch message {
         case .status(let value):
+            guard value.streamFingerprint == fingerprint else { return }
             attachmentCheck?.cancel()
             retries = 0
             if value.bundleID != status.bundleID { menuPaths = [] }
