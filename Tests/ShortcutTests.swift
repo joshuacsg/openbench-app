@@ -1,0 +1,172 @@
+// Offline, in-memory only. No viewer, remote session, or defaults writes.
+// d=$(mktemp -d) && swiftc -parse-as-library -module-cache-path "$d/cache" Shared/InputManager.swift iOS/CommandPalette.swift Tests/ShortcutTests.swift -o "$d/check" && "$d/check"
+import Foundation
+
+@main
+@MainActor
+private enum ShortcutTests {
+    static let safari = "com.apple.Safari"
+    static let zoom = ["View", "Zoom", "Zoom In"]
+    static let find = ["Edit", "Find", "Find…"]
+    static let copy = ViewerShortcut.keys("Copy selection", [.init("c")])
+    static let sequence = ViewerShortcut.keys("Three steps", [.init("a"), .init("c", 9), .init("v", 12)])
+
+    static func main() async throws {
+        presets()
+        validation()
+        try favorites()
+        refresh()
+        await execution()
+        print("Shortcut checks passed")
+    }
+
+    static func presets() {
+        for preset in ShortcutPreset.allCases {
+            let manual = ShortcutContext(bundle: "", manual: preset, paths: [zoom])
+            precondition(manual.preset == preset && manual.scope == preset.rawValue)
+            precondition(manual.menu.isEmpty, "Manual selection cannot grant menu access")
+            precondition(manual.suggestions.allSatisfy(\.valid))
+            precondition(manual.inline(ShortcutLibrary()).count == 3)
+            if preset != .general {
+                precondition(!preset.suggestions.isEmpty)
+                precondition(ShortcutPreset.selected(bundle: preset.rawValue, manual: .general) == preset)
+            }
+        }
+        precondition(ShortcutPreset.selected(bundle: "COM.APPLE.SAFARI", manual: .terminal) == .safari)
+        precondition(ShortcutPreset.selected(bundle: "com.microsoft.edgemac", manual: .notes) == .chrome)
+        let unknown = ShortcutContext(bundle: "org.example.Editor", manual: .xcode, paths: [])
+        precondition(unknown.preset == .general && unknown.scope == "org.example.Editor")
+        precondition(unknown.suggestions == ShortcutPreset.essentials)
+        precondition(ShortcutPreset.safari.suggestions.first?.detail() == "⌘L")
+        precondition(ShortcutPreset.xcode.suggestions.first?.detail() == "⌘B")
+        precondition(ShortcutPreset.code.suggestions.first?.detail() == "⇧⌘P")
+        precondition(ShortcutPreset.finder.suggestions.first?.detail() == "⇧⌘G")
+    }
+
+    static func validation() {
+        for steps: [ShortcutStep] in [
+            [], Array(repeating: .init("b"), count: 4), [.init("a", 0)], [.init("a", 16)],
+            [.init("a"), .init("multi-character input")], [.init("MissionControl")], [.init("\n")]
+        ] {
+            precondition(!ViewerShortcut.keys("Invalid", steps).valid)
+        }
+        precondition(!ViewerShortcut.keys(" \t", [.init("x")]).valid)
+        precondition(!ViewerShortcut.keys(String(repeating: "x", count: 61), [.init("x")]).valid)
+        precondition(ShortcutStep("ArrowLeft", 15).description(spoken: false) == "⌃⌥⇧⌘←")
+        precondition(sequence.valid && sequence.matches("three ⌘V"))
+        let menu = ViewerShortcut.menuItems([
+            zoom, ["View"], [], ["View", ""], ["View", "  "], ["View", "A\nB"],
+            ["View", String(repeating: "é", count: 33)], ["a", "b", "c", "d"], find, zoom
+        ], bundle: safari)
+        precondition(menu == [.menu(zoom, bundle: safari), .menu(find, bundle: safari)])
+        precondition(menu[0].matches("IN view zoo") && !menu[0].matches("zoom out"))
+        precondition(menu[1].matches("edit find") && menu[1].detail() == "Edit › Find")
+        precondition(!menu[0].available(in: [.menu(zoom, bundle: "other")]))
+    }
+
+    static func favorites() throws {
+        var machine = ShortcutLibrary()
+        machine.manual = .safari
+        let menu = ViewerShortcut.menu(zoom, bundle: safari)
+        machine.save(menu, in: "")
+        machine.save(menu, in: "other")
+        machine.save(.keys("Broken", []), in: "")
+        precondition(machine.favorites("").isEmpty && machine.favorites("other").isEmpty)
+        machine.save(copy, in: "")
+        machine.save(sequence, in: "")
+        machine.save(copy, in: "")
+        machine.save(menu, in: safari)
+        machine.save(sequence, in: safari)
+        machine.save(copy, in: "other")
+        precondition(machine.favorites("") == [copy, sequence])
+        machine.move(IndexSet(integer: 0), to: 2, in: safari)
+        precondition(machine.favorites(safari) == [sequence, menu])
+        machine.move(IndexSet(integer: 1), to: 0, in: "")
+        precondition(machine.favorites("") == [sequence, copy])
+        let active = ShortcutContext(bundle: safari, manual: .notes, paths: [zoom])
+        precondition(active.inline(machine).map(\.item) == [sequence, menu, copy])
+        let offline = ShortcutContext(bundle: "", manual: machine.manual, paths: [zoom])
+        precondition(offline.inline(machine).map(\.item) == [sequence, copy, offline.suggestions[0]])
+        machine.save(copy, in: safari, replacing: sequence)
+        precondition(machine.favorites(safari) == [copy, menu])
+        machine.remove(copy, from: safari)
+        precondition(machine.favorites(safari) == [menu] && machine.favorites("other") == [copy])
+        precondition(machine.favorites("") == [sequence, copy])
+        let data = try JSONEncoder().encode(machine)
+        let records = [ShortcutLibrary.storageKey("Mac A"): data]
+        precondition(ShortcutLibrary(data: records[ShortcutLibrary.storageKey("Mac A")]!) == machine)
+        precondition(records[ShortcutLibrary.storageKey("Mac B")] == nil)
+        precondition(ShortcutLibrary(data: Data([0xff])) == ShortcutLibrary())
+    }
+
+    static func refresh() {
+        let input = InputManager()
+        let closed = ShortcutSession(host: "A", bundle: "", scope: "", input: ObjectIdentifier(input),
+                                     connected: true, presented: false)
+        var open = closed
+        open.presented = true
+        precondition(open.needsRefresh(after: closed))
+        precondition(!open.needsRefresh(after: open) && !closed.needsRefresh(after: open))
+        var manual = open
+        manual.scope = safari
+        precondition(manual != open && !manual.needsRefresh(after: open))
+        var paired = manual
+        paired.bundle = safari
+        precondition(paired.needsRefresh(after: manual))
+        precondition(!paired.needsRefresh(after: paired))
+        var offline = paired
+        offline.connected = false
+        precondition(!offline.needsRefresh(after: paired))
+        precondition(paired.needsRefresh(after: offline))
+        var other = paired
+        other.host = "B"
+        precondition(other.needsRefresh(after: paired))
+        other.presented = false
+        other.bundle = "org.example.Editor"
+        precondition(other.needsRefresh(after: paired))
+    }
+
+    static func execution() async {
+        let input = InputManager()
+        var edges: [String] = []
+        input.sendControl = { message in
+            guard case .keyEvent(let key, let mask, let down) = message else {
+                preconditionFailure("Only key events are permitted")
+            }
+            edges.append("\(down ? "+" : "-")\(key)/\(mask)")
+        }
+        let runner = ShortcutRunner()
+        let menu = ViewerShortcut.menu(zoom, bundle: safari)
+        var calls: [ViewerShortcut] = []
+        func run(_ item: ViewerShortcut, connected: Bool = true, listing: [ViewerShortcut] = []) {
+            runner.run(item, connected: connected, menu: listing, input: input) {
+                calls.append(.menu($0, bundle: $1))
+            }
+        }
+        run(copy, connected: false)
+        run(.keys("Invalid", [.init("c"), .init("invalid")]))
+        run(menu, connected: false, listing: [menu])
+        run(menu, listing: [.menu(zoom, bundle: "other")])
+        run(menu)
+        precondition(edges.isEmpty && calls.isEmpty)
+        run(menu, listing: [menu])
+        precondition(calls == [menu] && edges.isEmpty)
+        run(sequence)
+        precondition(edges == ["+a/8", "-a/8"])
+        runner.cancel()
+        input.cancelPendingControls()
+        run(sequence)
+        run(copy) // Supersede an in-flight sequence.
+        try? await Task.sleep(for: .milliseconds(450))
+        // InputManager intentionally retries releases. Count presses separately.
+        precondition(edges.filter { $0.hasPrefix("+") } == ["+a/8", "+a/8", "+c/8"])
+        edges.removeAll()
+        run(sequence)
+        try? await Task.sleep(for: .milliseconds(600))
+        precondition(edges.filter { $0.hasPrefix("+") } == ["+a/8", "+c/9", "+v/12"])
+        for (index, edge) in edges.enumerated() where edge.hasPrefix("+") {
+            precondition(edges[index + 1] == "-" + edge.dropFirst())
+        }
+        precondition(calls == [menu])
+    }
+}

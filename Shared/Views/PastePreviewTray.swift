@@ -120,9 +120,10 @@ struct PastePreviewTray: View {
             }
 
             Text(item.displayName)
-                .font(.system(size: 10))
+                .font(.caption2)
                 .foregroundStyle(.white.opacity(0.7))
                 .lineLimit(1)
+                .truncationMode(.middle)
                 .frame(width: 84)
         }
     }
@@ -149,8 +150,8 @@ private enum AttachmentFailure: LocalizedError {
     case tooLarge, unreadable
     var errorDescription: String? {
         switch self {
-        case .tooLarge: return "Choose a smaller attachment. Each transfer can contain up to 50 MiB."
-        case .unreadable: return "This item couldn’t be opened. Try downloading it to your device first."
+        case .tooLarge: return String(localized: "Choose a smaller attachment. Each transfer can contain up to 50 MiB.")
+        case .unreadable: return String(localized: "This item couldn’t be opened. Try downloading it to your device first.")
         }
     }
 }
@@ -179,7 +180,7 @@ private extension PastePreviewItem {
         let name = url.lastPathComponent
         let blob = ClipboardBlobData(kind: .file, uti: type.identifier, filename: name, data: data)
         return Self(blob: blob, thumbnail: nil, displayName: name,
-                    typeBadge: (type.preferredFilenameExtension ?? "File").uppercased())
+                    typeBadge: (type.preferredFilenameExtension ?? String(localized: "File")).uppercased())
     }
 
     static func fromPhoto(_ image: UIImage) throws -> Self {
@@ -189,7 +190,7 @@ private extension PastePreviewItem {
         guard data.count <= ClipboardBlobData.maxBytes else { throw AttachmentFailure.tooLarge }
         let blob = ClipboardBlobData(kind: .image, uti: "public.png", filename: "", data: data)
         return Self(blob: blob, thumbnail: image.preparingThumbnail(of: CGSize(width: 180, height: 180)),
-                    displayName: "Photo", typeBadge: "PNG")
+                    displayName: String(localized: "Photo"), typeBadge: "PNG")
     }
 }
 
@@ -246,6 +247,7 @@ struct SendToMacMenu: View {
     let compose: () -> Void
     let paste: () -> Void
     let stage: (PastePreviewItem) -> Void
+    let prepareCamera: () -> Void
     @State private var selection: PhotosPickerItem?
     @State private var files = false
     @State private var camera = false
@@ -265,9 +267,10 @@ struct SendToMacMenu: View {
                 Button {
                     Task {
                         guard await AVCaptureDevice.requestAccess(for: .video) else {
-                            warning = "Allow Camera access in Settings to take a photo or video."
+                            warning = String(localized: "Allow Camera access in Settings to take a photo or video.")
                             return
                         }
+                        prepareCamera()
                         camera = true
                     }
                 } label: { Label("Camera", systemImage: "camera") }

@@ -80,6 +80,9 @@
 		2F737A511388C77DA157B654 /* HostCompanionControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF560AE829D06AF54A9F5AF2 /* HostCompanionControls.swift */; };
 		BB826528A75DEAE09FE66A2B /* KeyClicks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5975128728428A2D3627F7DC /* KeyClicks.swift */; };
 		412450C70A6C8DAE59D55250 /* MacPairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17C07C89FB5F7C39E664CBC7 /* MacPairingView.swift */; };
+		13692090D16034640191E27D /* ViewerCompanion.swift in Sources */ = {isa = PBXBuildFile; fileRef = D796309811FA7A68798E7ACF /* ViewerCompanion.swift */; };
+		0EBBE9D71FA1BDD511890AE6 /* CompanionSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDB6B96AACD38FECB0B59C32 /* CompanionSettings.swift */; };
+		DB228610C540E64620A1E4F3 /* CommandPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E9F85215B1B569121163739 /* CommandPalette.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -191,6 +194,9 @@
 		EF560AE829D06AF54A9F5AF2 /* HostCompanionControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostCompanionControls.swift"; sourceTree = SOURCE_ROOT; };
 		5975128728428A2D3627F7DC /* KeyClicks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/KeyClicks.swift"; sourceTree = SOURCE_ROOT; };
 		17C07C89FB5F7C39E664CBC7 /* MacPairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/MacPairingView.swift"; sourceTree = SOURCE_ROOT; };
+		D796309811FA7A68798E7ACF /* ViewerCompanion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerCompanion.swift"; sourceTree = SOURCE_ROOT; };
+		CDB6B96AACD38FECB0B59C32 /* CompanionSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/CompanionSettings.swift"; sourceTree = SOURCE_ROOT; };
+		0E9F85215B1B569121163739 /* CommandPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/CommandPalette.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -217,6 +223,9 @@
 				174DD43AE87872A28752CC99 /* ViewerAudio.swift */,
 				5975128728428A2D3627F7DC /* KeyClicks.swift */,
 				17C07C89FB5F7C39E664CBC7 /* MacPairingView.swift */,
+				D796309811FA7A68798E7ACF /* ViewerCompanion.swift */,
+				CDB6B96AACD38FECB0B59C32 /* CompanionSettings.swift */,
+				0E9F85215B1B569121163739 /* CommandPalette.swift */,
 				EE2E2F081BA30D040D08F35A /* TouchInputManager.swift */,
 				06D23CAEBAD61468B72E9069 /* ExternalDisplayController.swift */,
 				868EDEC831D31A64FD23AEF5 /* ExternalDisplayControls.swift */,
@@ -500,6 +509,9 @@
 				24DE4F6C13F59958BE83D3AF /* CompanionLink.swift in Sources */,
 				BB826528A75DEAE09FE66A2B /* KeyClicks.swift in Sources */,
 				412450C70A6C8DAE59D55250 /* MacPairingView.swift in Sources */,
+				13692090D16034640191E27D /* ViewerCompanion.swift in Sources */,
+				0EBBE9D71FA1BDD511890AE6 /* CompanionSettings.swift in Sources */,
+				DB228610C540E64620A1E4F3 /* CommandPalette.swift in Sources */,
 				FFA8E943BB04AA5A8D874E1E /* TouchInputManager.swift in Sources */,
 				A73096CD93F8C4CEB46027CC /* TrustPromptView.swift in Sources */,
 				9B190063017EC21972EB001E /* VideoDecoder.swift in Sources */,

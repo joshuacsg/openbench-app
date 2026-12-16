@@ -366,7 +366,7 @@ struct GlassButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .padding(.horizontal, 10)
-            .padding(.vertical, 7)
+            .frame(minWidth: 38, minHeight: 36)
             .background(
                 isActive
                     ? AnyShapeStyle(Color.accentColor.opacity(0.85))
@@ -493,6 +493,9 @@ struct StreamView: View {
 #if canImport(UIKit)
     @State private var profile: ViewerProfile
     @State private var showControls = false
+    @State private var showCompanion = false
+    @State private var showCommands = false
+    @StateObject private var companion = ViewerCompanion()
     @State private var showKeys = false
     @State private var compactChrome = false
     @State private var pictureSize: CGSize = .zero
@@ -500,6 +503,32 @@ struct StreamView: View {
         compactChrome ? 0 : (hSizeClass == .compact ? 99 : 58)
     }
     private var trackpadMode: Bool { profile.trackpad }
+
+    private var adaptiveRequest: AdaptiveRequest? {
+        guard !monitorAttached else { return nil }
+        return AdaptiveRequest(size: pictureSize, longEdge: profile.displaySize,
+                               followsViewport: profile.followViewport)
+    }
+
+    private var presentingControls: Bool {
+        showControls || showCompanion || showCommands || showPasteModal ||
+            showDisplaySidebar || showDisplayArrangement
+    }
+
+    private func connectCompanion() {
+        companion.attach(address: session.remoteHostIP, fingerprint: session.connectedPeerFingerprint)
+    }
+
+    @discardableResult
+    private func selectAdaptiveDisplay(_ displays: [DisplayInfo]) -> Bool {
+        guard !monitorAttached, let id = companion.status.displayID,
+              displays.contains(where: { $0.id == id }) else { return false }
+        if !didAutoSelectDisplay || selectedDisplayID != id {
+            didAutoSelectDisplay = true
+            selectDisplay(id, remember: false)
+        }
+        return true
+    }
 #endif
 
     init(host: FluxHost, onDisconnect: (() -> Void)? = nil) {
@@ -573,6 +602,55 @@ struct StreamView: View {
     }
 
     var body: some View {
+#if canImport(UIKit)
+        streamingView
+            .sheet(isPresented: $showCompanion) {
+                CompanionSettings(companion: companion, profile: $profile, name: host.name,
+                                  displays: session.availableDisplays, request: adaptiveRequest,
+                                  monitorAttached: monitorAttached)
+            }
+            .onChange(of: viewerPhase) { _, phase in
+                if phase == .background {
+                    companion.stop()
+                    cancelInput()
+                } else if phase == .active, session.state == .connected {
+                    connectCompanion()
+                }
+            }
+            .onChange(of: companion.status.displayID) { old, current in
+                if current != nil {
+                    selectAdaptiveDisplay(session.availableDisplays)
+                } else if let old, old == selectedDisplayID {
+                    didAutoSelectDisplay = false
+                    restoreDisplay(session.availableDisplays.filter { $0.id != old })
+                }
+            }
+            .onChange(of: adaptiveRequest) { _, next in companion.resize(next) }
+            .onChange(of: companion.status.textFocused) { _, focused in
+                guard focused, profile.autoKeyboard, !showKeys, !presentingControls,
+                      viewerPhase == .active, pillSession.state == .connected else { return }
+                showKeyboard = true
+            }
+            .onChange(of: showPasteModal) { _, open in
+                if open { companion.stopMedia() }
+                KeyClicks.shared.isMuted = open || companion.listening || companion.sharingMicrophone
+            }
+            .overlay(alignment: .bottom) {
+                if let notice = companion.notice, !showCompanion {
+                    Text(notice)
+                        .font(.callout.weight(.medium))
+                        .padding(12)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                        .padding()
+                        .allowsHitTesting(false)
+                }
+            }
+#else
+        streamingView
+#endif
+    }
+
+    private var streamingView: some View {
         ZStack {
             Color(white: 0.08).ignoresSafeArea()
 
@@ -621,36 +699,15 @@ struct StreamView: View {
             // (Spacer), and a Rectangle shape would swallow taps in
             // the empty strip between controls — right where the Mac
             // menu bar renders. Buttons hit-test on their own.
-            .onReceive(session.$availableDisplays) { displays in
-                // Restore the display the user last picked on this host;
-                // otherwise default to the first display (zero-copy
-                // single-display path) instead of the unified composite.
-                guard !didAutoSelectDisplay, let first = displays.first else { return }
-                didAutoSelectDisplay = true
-                let target: UInt32?
-                switch rememberedDisplay {
-                case .some(.none):
-                    target = nil // "All Displays"
-                case .some(.some(let id)) where displays.contains(where: { $0.id == id }):
-                    target = id
-                case .some(.some):
-                    // IDs aren't stable for every display — a virtual
-                    // display gets a fresh one each time it's created —
-                    // so fall back to the remembered name.
-                    let name = UserDefaults.standard.string(forKey: rememberedNameKey)
-                    target = displays.first(where: { !$0.name.isEmpty && $0.name == name })?.id ?? first.id
-                default:
-                    target = first.id
-                }
-                selectedDisplayID = target
-                session.resetDecodePipeline()
-                controlRepeater.send(.setActiveDisplay(displayId: target)) { [weak session] in
-                    session?.sendControl($0)
-                }
+            .onChange(of: session.availableDisplays, initial: true) { _, displays in
+                restoreDisplay(displays)
             }
-            .onReceive(session.$state.removeDuplicates()) { state in
+            // Observe transitions rather than resubscribing to a current-value
+            // publisher on every redraw. Attaching the companion updates this view.
+            .onChange(of: session.state, initial: true) { _, state in
                 if state == .connected {
 #if canImport(UIKit)
+                    if viewerPhase == .active { connectCompanion() }
                     // A new host connection starts unpaused; re-apply
                     // the current visibility even if the mode is unchanged.
                     session.isDecodePaused = monitorDrivesInput
@@ -662,10 +719,19 @@ struct StreamView: View {
                     didAutoSelectDisplay = false
                     controlRepeater.cancelAll()
                     inputManager.cancelPendingControls()
-                    if !monitorDrivesInput {
-                        showKeyboard = false
 #if canImport(UIKit)
-                        showKeys = false
+                    cancelInput()
+                    if state == .disconnected { companion.stop() }
+                    else { companion.pause() }
+#endif
+                    if !monitorDrivesInput {
+#if canImport(UIKit)
+                        if companion.status.displayID == nil {
+                            showKeys = false
+                            showKeyboard = false
+                        }
+#else
+                        showKeyboard = false
 #endif
                         showDisplaySidebar = false
                         showMinimap = false
@@ -742,7 +808,7 @@ struct StreamView: View {
         .sheet(isPresented: $showControls) {
             ViewerPreferences(hostName: host.name, profile: $profile)
         }
-        .onChange(of: showControls || showPasteModal || showDisplaySidebar || showDisplayArrangement) { _, presenting in
+        .onChange(of: presentingControls) { _, presenting in
             if presenting { cancelInput() }
         }
         .onChange(of: profile) { _, value in value.save(ViewerProfile.key(for: host)) }
@@ -852,6 +918,7 @@ struct StreamView: View {
             controlRepeater.cancelAll()
 #if canImport(UIKit)
             cancelInput()
+            companion.stop()
             CompanionBridge.shared.removeSession(watchSessionID)
             external.detachPrimary(session)
             session.isDecodePaused = false
@@ -923,18 +990,55 @@ struct StreamView: View {
         .ignoresSafeArea(.keyboard)
     }
 
+    private func restoreDisplay(_ displays: [DisplayInfo]) {
+#if canImport(UIKit)
+        if !didAutoSelectDisplay && selectAdaptiveDisplay(displays) { return }
+#endif
+        // Restore the display the user last picked on this host;
+        // otherwise default to the first display (zero-copy
+        // single-display path) instead of the unified composite.
+        guard !didAutoSelectDisplay, let first = displays.first else { return }
+        didAutoSelectDisplay = true
+        let target: UInt32?
+        switch rememberedDisplay {
+        case .some(.none):
+            target = nil // "All Displays"
+        case .some(.some(let id)) where displays.contains(where: { $0.id == id }):
+            target = id
+        case .some(.some):
+            // IDs aren't stable for every display — a virtual
+            // display gets a fresh one each time it's created —
+            // so fall back to the remembered name.
+            let name = UserDefaults.standard.string(forKey: rememberedNameKey)
+            target = displays.first(where: { !$0.name.isEmpty && $0.name == name })?.id ?? first.id
+        default:
+            target = first.id
+        }
+        selectedDisplayID = target
+        session.resetDecodePipeline()
+        controlRepeater.send(.setActiveDisplay(displayId: target)) { [weak session] in
+            session?.sendControl($0)
+        }
+    }
+
     /// Point the iPad's stream at a host display (nil = All Displays)
     /// and remember it for this host.
-    private func selectDisplay(_ displayID: UInt32?) {
+    private func selectDisplay(_ displayID: UInt32?, remember: Bool = true) {
 #if canImport(UIKit)
         cancelInput()
 #endif
         selectedDisplayID = displayID
-        rememberedDisplay = .some(displayID)
-        UserDefaults.standard.set(
-            session.availableDisplays.first(where: { $0.id == displayID })?.name,
-            forKey: rememberedNameKey
-        )
+        var persistent = remember
+#if canImport(UIKit)
+        if let displayID, displayID == companion.status.displayID { persistent = false }
+#endif
+        if persistent {
+            rememberedDisplay = .some(displayID)
+            UserDefaults.standard.set(
+                session.availableDisplays.first(where: { $0.id == displayID })?.name,
+                forKey: rememberedNameKey
+            )
+        }
 #if canImport(UIKit)
         // Set now, not via onChange, so the external display menu's
         // snapshot in this same render already marks it.
@@ -1023,8 +1127,7 @@ struct StreamView: View {
     }
 
     private var watchRegistration: WatchRegistration {
-        let available = viewerPhase == .active && !showControls && !showPasteModal && !showDisplaySidebar
-            && !showDisplayArrangement && pendingPasteItems.isEmpty && session.trustPrompt == nil
+        let available = viewerPhase == .active && !presentingControls && pendingPasteItems.isEmpty && session.trustPrompt == nil
         return WatchRegistration(connected: pillSession.state == .connected && available,
                                  enabled: watchEnabled, monitor: monitorDrivesInput)
     }
@@ -1204,6 +1307,7 @@ struct StreamView: View {
         if compactChrome {
             HStack {
                 Spacer()
+                mediaStopButton
                 collapseButton
             }
         } else if hSizeClass == .compact {
@@ -1212,22 +1316,18 @@ struct StreamView: View {
                     displaysButton
                     streamSettingsButton
                     externalDisplayButton
-                    statusPill
+                    companionButton
                     Spacer(minLength: 2)
+                    mediaStopButton
                     collapseButton
                     closeButton
                 }
-                // The host-action cluster has more buttons than fit
-                // across a phone, so scroll it horizontally instead of
-                // clipping off-edge. `.scrollClipDisabled` lets the
-                // GlassButton glow/shadow bleed past the row edge.
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         actionButtons
                     }
                     .padding(.horizontal, 2)
                 }
-                .scrollClipDisabled()
             }
         } else {
             regularControlBar
@@ -1244,14 +1344,15 @@ struct StreamView: View {
             displaysButton
             streamSettingsButton
             externalDisplayButton
-            statusPill
 #if canImport(UIKit)
+            companionButton
+            mediaStopButton
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) { actionButtons }
             }
-            .scrollClipDisabled()
             collapseButton
 #else
+            statusPill
             Spacer()
 #endif
             closeButton
@@ -1286,6 +1387,7 @@ struct StreamView: View {
                 .foregroundStyle(.white.opacity(0.85))
             }
             .buttonStyle(GlassButtonStyle(isActive: showDisplaySidebar))
+            .accessibilityLabel("Displays")
         }
     }
 
@@ -1350,8 +1452,8 @@ struct StreamView: View {
                 showKeyboard = false
                 showKeys.toggle()
             } label: {
-                Image(systemName: "command")
-                    .font(.subheadline.weight(.medium)).foregroundStyle(.white)
+                Text(verbatim: "Mac")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.white)
             }
             .buttonStyle(GlassButtonStyle(isActive: showKeys))
             .accessibilityLabel(showKeys ? "Hide Mac keys" : "Show Mac keys")
@@ -1371,7 +1473,14 @@ struct StreamView: View {
         SendToMacMenu(compose: {
             draftText = ""
             showPasteModal = true
-        }, paste: handlePasteToHost, stage: stageAttachment)
+        }, paste: handlePasteToHost, stage: stageAttachment, prepareCamera: companion.stopMedia)
+
+        ViewerCommandBar(hostKey: ViewerProfile.key(for: host),
+                         bundleID: companion.status.bundleID, appName: companion.status.appName,
+                         menuPaths: companion.menuPaths,
+                         connected: viewerPhase == .active && pillSession.state == .connected,
+                         input: inputManager, isPresented: $showCommands,
+                         refresh: companion.requestCommands, runMenu: companion.runMenu)
 
         if !monitorDrivesInput {
             Button {
@@ -1383,6 +1492,7 @@ struct StreamView: View {
                     .foregroundStyle(.white.opacity(0.85))
             }
             .buttonStyle(GlassButtonStyle(isActive: showMinimap))
+        .accessibilityLabel("Overview and zoom")
         }
         Button {
             inputManager.tapHostAction("SpaceLeft")
@@ -1392,6 +1502,7 @@ struct StreamView: View {
                 .foregroundStyle(.white.opacity(0.85))
         }
         .buttonStyle(GlassButtonStyle())
+        .accessibilityLabel("Previous Space")
 
         Button {
             inputManager.tapHostAction("SpaceRight")
@@ -1401,6 +1512,7 @@ struct StreamView: View {
                 .foregroundStyle(.white.opacity(0.85))
         }
         .buttonStyle(GlassButtonStyle())
+        .accessibilityLabel("Next Space")
 
         Button {
             inputManager.tapHostAction("MissionControl")
@@ -1410,6 +1522,7 @@ struct StreamView: View {
                 .foregroundStyle(.white.opacity(0.85))
         }
         .buttonStyle(GlassButtonStyle())
+        .accessibilityLabel("Mission Control")
 
         Button {
             inputManager.tapHostAction("Launchpad")
@@ -1419,11 +1532,34 @@ struct StreamView: View {
                 .foregroundStyle(.white.opacity(0.85))
         }
         .buttonStyle(GlassButtonStyle())
+        .accessibilityLabel("Launchpad")
 
 #endif
     }
 
 #if canImport(UIKit)
+    private var companionButton: some View {
+        Button { showCompanion = true } label: { statusPill }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Mac companion and connection status")
+            .accessibilityValue(statusText)
+    }
+
+    @ViewBuilder private var mediaStopButton: some View {
+        if companion.sharingMicrophone || companion.listening {
+            Button { companion.stopMedia() } label: {
+                HStack(spacing: 3) {
+                    if companion.sharingMicrophone { Image(systemName: "mic.fill") }
+                    if companion.listening { Image(systemName: "speaker.wave.2.fill") }
+                }
+                .font(.caption.bold())
+                .foregroundStyle(.orange)
+            }
+            .buttonStyle(GlassButtonStyle())
+            .accessibilityLabel("Stop shared audio and microphone")
+        }
+    }
+
     private var collapseButton: some View {
         Button { compactChrome.toggle() } label: {
             Image(systemName: compactChrome ? "ellipsis" : "arrow.up.left.and.arrow.down.right")
@@ -1439,6 +1575,7 @@ struct StreamView: View {
     /// Disconnect / close the stream.
     private func disconnectViewer() {
 #if canImport(UIKit)
+        companion.stop()
         cancelInput()
 #endif
         session.disconnect()
@@ -1453,6 +1590,7 @@ struct StreamView: View {
                 .foregroundStyle(.white.opacity(0.7))
         }
         .buttonStyle(GlassButtonStyle())
+        .accessibilityLabel("Disconnect")
     }
 
     private var statusPill: some View {
@@ -1462,14 +1600,18 @@ struct StreamView: View {
                 .fill(statusColor)
                 .frame(width: 8, height: 8)
                 .shadow(color: statusColor.opacity(0.6), radius: 4)
+#if canImport(UIKit)
+            Image(systemName: companion.ready ? "desktopcomputer" : "info.circle")
+                .font(.caption).foregroundStyle(.white.opacity(0.85))
+#endif
             Text(statusText)
                 .lineLimit(1).minimumScaleFactor(0.72)
                 .font(.system(.caption, design: .rounded, weight: .medium))
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.9))
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 10)
+        .frame(minHeight: 36)
         .background(.ultraThinMaterial)
         .clipShape(Capsule())
         .overlay(

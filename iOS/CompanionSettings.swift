@@ -1,0 +1,203 @@
+import SwiftUI
+
+struct CompanionSettings: View {
+    @ObservedObject var companion: ViewerCompanion
+    @Binding var profile: ViewerProfile
+    let name: String
+    let displays: [DisplayInfo]
+    let request: AdaptiveRequest?
+    let monitorAttached: Bool
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmingForget = false
+    @State private var quiet = false
+    @State private var asDefault = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent {
+                        Text(name).foregroundStyle(.secondary)
+                    } label: {
+                        Label("Mac", systemImage: "desktopcomputer")
+                    }
+                    connection
+                    if let notice = companion.notice {
+                        Label(notice, systemImage: "exclamationmark.triangle")
+                            .font(.callout).foregroundStyle(.orange)
+                    }
+                }
+                if companion.ready {
+                    workspace
+                    app
+                    sound
+                    mic
+                }
+                if companion.state != .unpaired && companion.state != .missingCertificate {
+                    Section {
+                        Button("Forget pairing", role: .destructive) { confirmingForget = true }
+                    } footer: {
+                        Text("Removing this pairing stops shared audio and releases the temporary display. The video stream stays available.")
+                    }
+                }
+            }
+            .navigationTitle("Mac companion")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .confirmationDialog("Forget this pairing?", isPresented: $confirmingForget) {
+                Button("Forget pairing", role: .destructive) { companion.forget() }
+            }
+            .onAppear {
+                quiet = companion.status.quiet
+                asDefault = companion.status.defaultInput
+            }
+        }
+    }
+
+    @ViewBuilder private var connection: some View {
+        switch companion.state {
+        case .unpaired:
+            Label("Pair to use adaptive displays, Mac menus and audio.", systemImage: "qrcode.viewfinder")
+            Text("End this session and stop streaming on your Mac. From the Mac menu bar choose Pair iPhone or iPad, then use Pair Mac on the host list.")
+                .font(.callout).foregroundStyle(.secondary)
+        case .connecting:
+            HStack { ProgressView(); Text("Checking pairing…") }
+        case .ready:
+            Label("Companion connected", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+        case .missingCertificate:
+            Text("The viewer couldn’t identify the active video stream. Reconnect to the Mac.")
+        case .offline, .busy:
+            if companion.state == .busy {
+                Text("Another viewer is using this Mac’s companion. Disconnect it before trying again.")
+            } else {
+                Text("Check that pairing is enabled on the Mac and that TCP port 9003 is reachable. If the Mac revoked access, pair again.")
+            }
+            Button("Try again") { companion.retryNow() }
+        }
+    }
+
+    @ViewBuilder private var workspace: some View {
+        Section {
+            if companion.status.supportsDisplay {
+                Picker("Desktop size", selection: $profile.displaySize) {
+                    ForEach(AdaptiveRequest.sizes, id: \.self) { edge in
+                        Text(verbatim: "\(edge) pt").tag(edge)
+                    }
+                }
+                Toggle("Match the viewer’s shape", isOn: $profile.followViewport)
+                if let request {
+                    LabeledContent("Resolution", value: "\(request.points) pt · 2×")
+                        .font(.callout)
+                }
+                if companion.resizing {
+                    HStack { ProgressView(); Text("Updating display…") }
+                } else if companion.status.displayID != nil {
+                    Button("Restore Mac workspace") { companion.restoreDisplay() }
+                } else {
+                    Button {
+                        companion.resize(request, starting: true)
+                    } label: {
+                        Label("Start adaptive display", systemImage: "display.and.arrow.down")
+                    }
+                    .disabled(request == nil || monitorAttached)
+                }
+            } else {
+                Text("This Mac doesn’t support virtual displays.")
+            }
+        } header: {
+            Text("Temporary display")
+        } footer: {
+            if monitorAttached {
+                Text("Disconnect your external monitor to start an adaptive display.")
+            } else {
+                Text("Smaller sizes make text larger. Disable matching for a fixed 16∶10 desktop. Display changes briefly restart streaming and stop shared audio. Disconnecting releases the extra screen.")
+            }
+        }
+    }
+
+    @ViewBuilder private var app: some View {
+        Section {
+            if !companion.status.appName.isEmpty {
+                LabeledContent("Active app", value: companion.status.appName)
+            }
+            Toggle("Show keyboard for text fields", isOn: $profile.autoKeyboard)
+                .disabled(!companion.status.accessibility)
+            if displays.count > 1 {
+                Menu {
+                    Button("Next display") { companion.moveWindow(to: nil) }
+                    ForEach(displays) { display in
+                        Button {
+                            companion.moveWindow(to: display.id)
+                        } label: {
+                            Text(display.name.isEmpty ? "Display \(display.id)" : "\(display.name) · \(display.width) × \(display.height)")
+                        }
+                    }
+                } label: {
+                    Label("Move focused window", systemImage: "macwindow.on.rectangle")
+                }
+                .disabled(!companion.status.accessibility || companion.status.bundleID.isEmpty)
+            }
+        } header: {
+            Text("Mac apps")
+        } footer: {
+            if companion.status.accessibility {
+                Text("Use the shortcut bar to search supported menu items. Protected fields and some apps don’t report focus.")
+            } else {
+                Text("Allow Accessibility for the host in Mac System Settings to use Mac menu items, text focus and window movement.")
+            }
+        }
+    }
+
+    private var sound: some View {
+        Section {
+            Toggle(isOn: Binding(get: { companion.listening },
+                                 set: { companion.setListening($0, quiet: quiet) })) {
+                Label("Listen to Mac audio", systemImage: "speaker.wave.2")
+            }
+            if companion.status.supportsQuiet {
+                Toggle("Quiet on Mac", isOn: $quiet)
+                    .onChange(of: quiet) { _, new in
+                        if companion.listening && new != companion.status.quiet {
+                            companion.setListening(true, quiet: new)
+                        }
+                    }
+            }
+            if companion.listening && !companion.status.listening {
+                HStack { ProgressView(); Text("Waiting for Mac audio…") }
+            }
+        } header: {
+            Text("Mac audio")
+        } footer: {
+            Text("Quiet mode silences captured sound on the Mac while you listen. It requires macOS 14.2 or later.")
+        }
+    }
+
+    private var mic: some View {
+        Section {
+            if companion.status.supportsMicrophone {
+                Toggle(isOn: Binding(get: { companion.sharingMicrophone },
+                                     set: { companion.setMicrophone($0, useAsDefault: asDefault) })) {
+                    Label("Use this microphone on Mac", systemImage: "mic")
+                }
+                Toggle("Use as Mac’s default input", isOn: $asDefault)
+                    .disabled(companion.sharingMicrophone)
+                if companion.sharingMicrophone && !companion.status.microphone {
+                    HStack { ProgressView(); Text("Starting microphone…") }
+                }
+            } else {
+                Text("Install the optional FastPort Microphone driver on your Mac, then reconnect.")
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Microphone")
+        } footer: {
+            if companion.status.supportsMicrophone {
+                Text("Select FastPort Microphone in a Mac app or temporarily use it as the default. Other apps with microphone access can listen. Returning to the background stops sharing.")
+            }
+        }
+    }
+}

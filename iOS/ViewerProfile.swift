@@ -11,6 +11,8 @@ struct ViewerProfile: Equatable {
     var keyClicks = false
     var receiveClipboard = true
     var autoKeyboard = false
+    var followViewport = true
+    var displaySize = 1280
     var padHeight: CGFloat = 186
     var keysHeight: CGFloat = 244
 
@@ -29,6 +31,10 @@ struct ViewerProfile: Equatable {
         profile.keyClicks = values["keyClicks"] as? Bool ?? false
         profile.receiveClipboard = values["receiveClipboard"] as? Bool ?? true
         profile.autoKeyboard = values["autoKeyboard"] as? Bool ?? false
+        profile.followViewport = values["followViewport"] as? Bool ?? true
+        if let edge = values["displaySize"] as? Int, AdaptiveRequest.sizes.contains(edge) {
+            profile.displaySize = edge
+        }
         func number(_ key: String, fallback: CGFloat, limits: ClosedRange<CGFloat>) -> CGFloat {
             guard let n = values[key] as? NSNumber, n.doubleValue.isFinite else { return fallback }
             return min(limits.upperBound, max(limits.lowerBound, CGFloat(n.doubleValue)))
@@ -44,6 +50,7 @@ struct ViewerProfile: Equatable {
                       "followPointer": followPointer, "trackingSpeed": Double(trackingSpeed),
                       "keyClicks": keyClicks, "receiveClipboard": receiveClipboard,
                       "autoKeyboard": autoKeyboard, "padHeight": Double(padHeight),
+                      "followViewport": followViewport, "displaySize": displaySize,
                       "keysHeight": Double(keysHeight)] as [String: Any], forKey: key)
     }
 }
