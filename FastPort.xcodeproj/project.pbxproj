@@ -144,6 +144,7 @@
 /* End PBXTargetDependency section */
 
 /* Begin PBXFileReference section */
+		1D76AC56A0124A368B6557BB /* FastPortHost.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FastPortHost.entitlements; sourceTree = "<group>"; };
 		05E9258EB559C4E4AE42A3F6 /* InputManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputManager.swift; sourceTree = "<group>"; };
 		1C881804F771B7AEDBD14C58 /* DisplayPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayPickerView.swift; sourceTree = "<group>"; };
 		3B5E0F9FAFD5DB1BFCFB8EC2 /* PasteModalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteModalView.swift; sourceTree = "<group>"; };
@@ -326,6 +327,7 @@
 				EF560AE829D06AF54A9F5AF2 /* HostCompanionControls.swift */,
 				8F5C198C5E5DF9E8F1EB0182 /* MacClipboardBridge.swift */,
 				46175A35F34B87EBA3CAA3A1 /* HostManager.swift */,
+				1D76AC56A0124A368B6557BB /* FastPortHost.entitlements */,
 				A1C0FFEE0000000000000002 /* HostControl.swift */,
 				98BC4B06800EF5D7458C2A67 /* PermissionChecker.swift */,
 				C818CBFD122986257DB7E0B4 /* VirtualDisplay.swift */,
@@ -857,6 +859,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 6T4Q524WV2;
 				GENERATE_INFOPLIST_FILE = YES;
+				CODE_SIGN_ENTITLEMENTS = Host/FastPortHost.entitlements;
 				INFOPLIST_FILE = Host/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "FastPort Host";
 				INFOPLIST_KEY_LSUIElement = YES;
@@ -903,6 +906,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 6T4Q524WV2;
 				GENERATE_INFOPLIST_FILE = YES;
+				CODE_SIGN_ENTITLEMENTS = Host/FastPortHost.entitlements;
 				INFOPLIST_FILE = Host/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "FastPort Host";
 				INFOPLIST_KEY_LSUIElement = YES;

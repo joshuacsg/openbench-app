@@ -144,6 +144,7 @@
 /* End PBXTargetDependency section */
 
 /* Begin PBXFileReference section */
+		1D76AC56A0124A368B6557BB /* FastPortHost.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FastPortHost.entitlements; sourceTree = "<group>"; };
 		04DA354EE6A15711CB2FB9F3 /* OpenBench.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = OpenBench.entitlements; sourceTree = "<group>"; };
 		0D47C4DE40AA3DDD80951AF6 /* DisplayPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayPickerView.swift; sourceTree = "<group>"; };
 		189EA967E89C24F30695DB06 /* HostManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostManager.swift; sourceTree = "<group>"; };
@@ -266,6 +267,7 @@
 				EF560AE829D06AF54A9F5AF2 /* HostCompanionControls.swift */,
 				8F5C198C5E5DF9E8F1EB0182 /* MacClipboardBridge.swift */,
 				189EA967E89C24F30695DB06 /* HostManager.swift */,
+				1D76AC56A0124A368B6557BB /* FastPortHost.entitlements */,
 				A1C0FFEE0000000000000002 /* HostControl.swift */,
 				7FF94738FCE7DEF235BAB120 /* PermissionChecker.swift */,
 				B0680F5CFEA74BDE140F4051 /* VirtualDisplay.swift */,
@@ -775,7 +777,9 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6T4Q524WV2;
 				GENERATE_INFOPLIST_FILE = YES;
+				CODE_SIGN_ENTITLEMENTS = Host/FastPortHost.entitlements;
 				INFOPLIST_FILE = Host/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "OpenBench Host";
 				INFOPLIST_KEY_LSUIElement = YES;
@@ -878,7 +882,9 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6T4Q524WV2;
 				GENERATE_INFOPLIST_FILE = YES;
+				CODE_SIGN_ENTITLEMENTS = Host/FastPortHost.entitlements;
 				INFOPLIST_FILE = Host/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "OpenBench Host";
 				INFOPLIST_KEY_LSUIElement = YES;

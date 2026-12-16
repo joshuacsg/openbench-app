@@ -89,15 +89,33 @@ cargo build --release -p flux-host --manifest-path "$FLUX_ROOT/Cargo.toml"
 [[ -x "$FLUX_BIN" ]] || { echo "✗ flux-host not found at $FLUX_BIN" >&2; exit 1; }
 
 # --- archive the Host app ---------------------------------------------------
-# Hardened runtime is mandatory for notarization. The archive's own signature
-# is replaced below, so its identity doesn't matter.
+# The signed host needs an app-specific keychain group and a profile
+# authorizing it. Embedding flux-host will require another signing pass.
 echo "→ archiving FastPort Host..."
 xcodebuild -project "$REPO_ROOT/FastPort.xcodeproj" -scheme "FastPort Host" \
   -configuration Release -destination 'generic/platform=macOS' \
   archive -archivePath "$ARCHIVE" -allowProvisioningUpdates \
   ENABLE_HARDENED_RUNTIME=YES -quiet
 
-ditto "$ARCHIVE/Products/Applications/$APP_NAME" "$APP"
+if [[ "$SIGN_IDENTITY" == *"Developer ID Application"* ]]; then
+  # The archive uses a development profile. Ask Xcode to export a
+  # Developer ID profile before we embed the out-of-tree helper.
+  cat > "$OUT_DIR/ExportOptions.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+    <key>method</key><string>developer-id</string>
+    <key>signingStyle</key><string>automatic</string>
+    <key>teamID</key><string>6T4Q524WV2</string>
+</dict>
+</plist>
+PLIST
+  xcodebuild -exportArchive -archivePath "$ARCHIVE" -allowProvisioningUpdates \
+    -exportOptionsPlist "$OUT_DIR/ExportOptions.plist" -exportPath "$OUT_DIR/export"
+  ditto "$OUT_DIR/export/$APP_NAME" "$APP"
+else
+  ditto "$ARCHIVE/Products/Applications/$APP_NAME" "$APP"
+fi
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")"
 DMG="$OUT_DIR/FastPort-Host-$VERSION.dmg"
 
@@ -109,9 +127,18 @@ echo "→ signing..."
 codesign --force --timestamp --options runtime \
   --identifier "$FLUX_IDENTIFIER" --sign "$SIGN_IDENTITY" \
   "$APP/Contents/MacOS/flux-host"
-codesign --force --timestamp --options runtime \
+codesign --force --timestamp --options runtime --preserve-metadata=entitlements \
   --sign "$SIGN_IDENTITY" "$APP"
 codesign --verify --strict --deep --verbose=2 "$APP"
+
+# A valid signature alone does not guarantee the host can save a pairing.
+EXPECTED_GROUP="6T4Q524WV2.com.joshiee.fastport.host"
+codesign --display --entitlements - --xml "$APP" > "$OUT_DIR/Host-entitlements.plist"
+if [[ ! -s "$APP/Contents/embedded.provisionprofile" ]] ||
+   [[ "$(plutil -extract keychain-access-groups.0 raw -o - "$OUT_DIR/Host-entitlements.plist")" != "$EXPECTED_GROUP" ]]; then
+  echo "Missing host provisioning profile or pairing Keychain group." >&2
+  exit 1
+fi
 
 # --- DMG --------------------------------------------------------------------
 echo "→ building $DMG..."
