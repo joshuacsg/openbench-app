@@ -186,7 +186,7 @@ struct HostPickerView: View {
                     .disabled(manualHost.isEmpty)
                 }
             }
-            .navigationTitle("OpenBench")
+            .navigationTitle(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "OpenBench")
             .onAppear { saved.refresh() }
             .refreshable { saved.refresh() }
             .toolbar {
@@ -423,6 +423,9 @@ struct StreamView: View {
 
     /// Media-paste (image/file) staging tray + flow state.
 #if canImport(UIKit)
+    @State private var draftText = ""
+    @State private var dictationHistory: [String] = []
+    @State private var transferFailed = false
     @State private var pendingPasteItems: [PastePreviewItem] = []
 #endif
     @State private var showPasteTooLarge = false
@@ -750,16 +753,21 @@ struct StreamView: View {
         }
         .sheet(isPresented: $showPasteModal) {
             pasteModalContent
-                .presentationDetents([.medium])
+                .presentationDetents([.large])
         }
 #if canImport(UIKit)
         .sheet(isPresented: $showDisplayArrangement) {
             DisplayArrangementView(controller: external)
         }
+        .alert("Couldn’t send the attachment", isPresented: $transferFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your attachment is still in the tray. Check the connection before retrying.")
+        }
         .alert("Too large to paste", isPresented: $showPasteTooLarge) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("This item is over 50 MB, the limit for pasting to the Mac.")
+            Text("Keep the combined size of attachments below 50 MiB.")
         }
         .confirmationDialog("Send over cellular?", isPresented: $showPasteCellularConfirm, titleVisibility: .visible) {
             Button("Send anyway") { dispatchPendingPasteItems() }
@@ -771,6 +779,7 @@ struct StreamView: View {
             if !pendingPasteItems.isEmpty {
                 PastePreviewTray(
                     items: $pendingPasteItems,
+                    destination: host.name, connected: session.state == .connected,
                     onSend: { sendPendingPasteItems() },
                     onRemove: { item in pendingPasteItems.removeAll { $0.id == item.id } }
                 )
@@ -919,7 +928,7 @@ struct StreamView: View {
         }
 
         // 2. A file / arbitrary data item (Files app, documents, video).
-        if let (data, uti, name) = firstFileItem(pb) {
+        if !pb.hasStrings, let (data, uti, name) = firstFileItem(pb) {
             let badge = (UTType(uti)?.preferredFilenameExtension ?? "file").uppercased()
             stagePaste(
                 ClipboardBlobData(kind: .file, uti: uti, filename: name, data: data),
@@ -928,7 +937,8 @@ struct StreamView: View {
             return
         }
 
-        // 3. Plain text → existing modal.
+        // 3. Show the pasted text for review before sending.
+        draftText = pb.string ?? ""
         showPasteModal = true
     }
 
@@ -949,13 +959,16 @@ struct StreamView: View {
 
     /// Add an item to the staging tray (or reject if over the size cap).
     private func stagePaste(_ blob: ClipboardBlobData, thumbnail: UIImage?, name: String, badge: String) {
-        guard blob.data.count <= ClipboardBlobData.maxBytes else {
+        stageAttachment(PastePreviewItem(blob: blob, thumbnail: thumbnail, displayName: name, typeBadge: badge))
+    }
+
+    private func stageAttachment(_ item: PastePreviewItem) {
+        let staged = pendingPasteItems.reduce(0) { $0 + $1.blob.data.count }
+        guard item.blob.data.count + staged <= ClipboardBlobData.maxBytes else {
             showPasteTooLarge = true
             return
         }
-        pendingPasteItems.append(PastePreviewItem(
-            blob: blob, thumbnail: thumbnail, displayName: name, typeBadge: badge
-        ))
+        pendingPasteItems.append(item)
     }
 
     /// Send the whole tray, with a one-time cellular confirmation.
@@ -969,14 +982,22 @@ struct StreamView: View {
     }
 
     private func dispatchPendingPasteItems() {
-        for idx in pendingPasteItems.indices { pendingPasteItems[idx].isSending = true }
-        for item in pendingPasteItems where item.isSending {
-            session.sendClipboardBlob(item.blob) { success in
-                if success {
-                    pendingPasteItems.removeAll { $0.id == item.id }
-                } else if let i = pendingPasteItems.firstIndex(where: { $0.id == item.id }) {
-                    pendingPasteItems[i].isSending = false // keep for retry
-                }
+        guard session.state == .connected, !pendingPasteItems.contains(where: \.isSending) else { return }
+        for index in pendingPasteItems.indices { pendingPasteItems[index].isSending = true }
+        sendNextAttachment()
+    }
+
+    /// Keep the Mac pasteboard from being overwritten by concurrent transfers.
+    private func sendNextAttachment() {
+        guard let item = pendingPasteItems.first(where: \.isSending) else { return }
+        session.sendClipboardBlob(item.blob) { success in
+            guard pendingPasteItems.contains(where: { $0.id == item.id && $0.isSending }) else { return }
+            if success {
+                pendingPasteItems.removeAll { $0.id == item.id }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { sendNextAttachment() }
+            } else {
+                for i in pendingPasteItems.indices { pendingPasteItems[i].isSending = false }
+                transferFailed = true
             }
         }
     }
@@ -991,7 +1012,8 @@ struct StreamView: View {
     @ViewBuilder
     private var pasteModalContent: some View {
 #if canImport(UIKit)
-        PasteModalView { text in
+        PasteModalView(destination: host.name, initialText: draftText,
+                       connected: session.state == .connected, history: $dictationHistory) { text in
             inputManager.textInput(text)
         }
 #else
@@ -1163,14 +1185,10 @@ struct StreamView: View {
         }
         .buttonStyle(GlassButtonStyle(isActive: showKeyboard))
 
-        Button {
-            handlePasteToHost()
-        } label: {
-            Image(systemName: "doc.on.clipboard")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.85))
-        }
-        .buttonStyle(GlassButtonStyle())
+        SendToMacMenu(compose: {
+            draftText = ""
+            showPasteModal = true
+        }, paste: handlePasteToHost, stage: stageAttachment)
 
         if !monitorDrivesInput {
             Button {

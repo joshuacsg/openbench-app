@@ -116,7 +116,7 @@ public struct StreamSettingsView: View {
         }
         .menuStyle(.borderlessButton)
         #if os(iOS)
-        .fullScreenCover(isPresented: $practicing) {
+        .sheet(isPresented: $practicing) {
             GesturePractice()
         }
         #endif

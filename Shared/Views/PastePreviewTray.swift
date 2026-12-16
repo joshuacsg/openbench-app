@@ -6,6 +6,10 @@
 
 #if canImport(UIKit)
 import SwiftUI
+import PhotosUI
+import UniformTypeIdentifiers
+import AVFoundation
+import ImageIO
 
 /// One staged clipboard item awaiting send.
 struct PastePreviewItem: Identifiable {
@@ -23,13 +27,32 @@ struct PastePreviewItem: Identifiable {
 
 struct PastePreviewTray: View {
     @Binding var items: [PastePreviewItem]
+    let destination: String
+    let connected: Bool
     var onSend: () -> Void
     var onRemove: (PastePreviewItem) -> Void
 
     private var anySending: Bool { items.contains { $0.isSending } }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label(destination, systemImage: "desktopcomputer").lineLimit(1)
+                Spacer()
+                Text(ByteCountFormatter.string(fromByteCount: Int64(items.reduce(0) { $0 + $1.blob.data.count }), countStyle: .file))
+                    .monospacedDigit()
+            }
+            .font(.caption.weight(.medium))
+            tray
+        }
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .shadow(color: .black.opacity(0.3), radius: 14, y: 5)
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var tray: some View {
+        HStack(alignment: .center, spacing: 12) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(items) { item in
@@ -42,13 +65,6 @@ struct PastePreviewTray: View {
             sendButton
                 .padding(.top, 4)
         }
-        .padding(12)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20)
-                .strokeBorder(.white.opacity(0.12), lineWidth: 0.5)
-        )
-        .shadow(color: .black.opacity(0.4), radius: 18, y: 6)
     }
 
     private func chip(_ item: PastePreviewItem) -> some View {
@@ -99,7 +115,7 @@ struct PastePreviewTray: View {
                             .foregroundStyle(.white, Color(white: 0.25))
                     }
                     .buttonStyle(.plain)
-                    .offset(x: 7, y: -7)
+                    .accessibilityLabel("Remove \(item.displayName)")
                 }
             }
 
@@ -124,7 +140,188 @@ struct PastePreviewTray: View {
                 )
         }
         .buttonStyle(.plain)
-        .disabled(items.isEmpty || anySending)
+        .accessibilityLabel("Send to \(destination)")
+        .disabled(items.isEmpty || anySending || !connected)
+    }
+}
+
+private enum AttachmentFailure: LocalizedError {
+    case tooLarge, unreadable
+    var errorDescription: String? {
+        switch self {
+        case .tooLarge: return "Choose a smaller attachment. Each transfer can contain up to 50 MiB."
+        case .unreadable: return "This item couldn’t be opened. Try downloading it to your device first."
+        }
+    }
+}
+
+private extension PastePreviewItem {
+    static func fromFile(_ url: URL, photo: Bool) throws -> Self {
+        let metadata = try url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey, .isRegularFileKey])
+        guard metadata.isRegularFile == true else { throw AttachmentFailure.unreadable }
+        guard (metadata.fileSize ?? 0) <= ClipboardBlobData.maxBytes else { throw AttachmentFailure.tooLarge }
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        guard let data = try file.read(upToCount: ClipboardBlobData.maxBytes + 1), !data.isEmpty else {
+            throw AttachmentFailure.unreadable
+        }
+        guard data.count <= ClipboardBlobData.maxBytes else { throw AttachmentFailure.tooLarge }
+        let type = metadata.contentType ?? UTType(filenameExtension: url.pathExtension) ?? .data
+        if photo, type.conforms(to: .image) {
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],
+                  let w = properties[kCGImagePropertyPixelWidth as String] as? Int,
+                  let h = properties[kCGImagePropertyPixelHeight as String] as? Int,
+                  w > 0, h > 0, w <= 50_000_000 / h,
+                  let image = UIImage(data: data) else { throw AttachmentFailure.unreadable }
+            return try fromPhoto(image)
+        }
+        let name = url.lastPathComponent
+        let blob = ClipboardBlobData(kind: .file, uti: type.identifier, filename: name, data: data)
+        return Self(blob: blob, thumbnail: nil, displayName: name,
+                    typeBadge: (type.preferredFilenameExtension ?? "File").uppercased())
+    }
+
+    static func fromPhoto(_ image: UIImage) throws -> Self {
+        // The Mac's image pasteboard path requires PNG. Sending an image
+        // via Files instead preserves the original file and encoding.
+        guard let data = image.pngData() else { throw AttachmentFailure.unreadable }
+        guard data.count <= ClipboardBlobData.maxBytes else { throw AttachmentFailure.tooLarge }
+        let blob = ClipboardBlobData(kind: .image, uti: "public.png", filename: "", data: data)
+        return Self(blob: blob, thumbnail: image.preparingThumbnail(of: CGSize(width: 180, height: 180)),
+                    displayName: "Photo", typeBadge: "PNG")
+    }
+}
+
+/// File representations are only guaranteed to exist within the provider
+/// callback. Read bounded bytes here, before the selection goes out of scope.
+private struct SelectedMedia: Transferable {
+    let item: PastePreviewItem
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image) { received in
+            Self(item: try PastePreviewItem.fromFile(received.file, photo: true))
+        }
+        FileRepresentation(importedContentType: .movie) { received in
+            Self(item: try PastePreviewItem.fromFile(received.file, photo: false))
+        }
+    }
+}
+
+private struct CameraSheet: UIViewControllerRepresentable {
+    let completion: (Result<PastePreviewItem, Error>?) -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(completion) }
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let view = UIImagePickerController()
+        view.sourceType = .camera
+        view.mediaTypes = UIImagePickerController.availableMediaTypes(for: .camera) ?? [UTType.image.identifier]
+        view.videoMaximumDuration = 45
+        view.videoQuality = .typeMedium
+        view.delegate = context.coordinator
+        return view
+    }
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let completion: (Result<PastePreviewItem, Error>?) -> Void
+        init(_ completion: @escaping (Result<PastePreviewItem, Error>?) -> Void) { self.completion = completion }
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { completion(nil) }
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            let url = info[.mediaURL] as? URL
+            let image = info[.originalImage] as? UIImage
+            Task {
+                let result = await Task.detached(priority: .userInitiated) {
+                    Result<PastePreviewItem, Error> {
+                        if let url { return try PastePreviewItem.fromFile(url, photo: false) }
+                        if let image { return try PastePreviewItem.fromPhoto(image) }
+                        throw AttachmentFailure.unreadable
+                    }
+                }.value
+                completion(result)
+            }
+        }
+    }
+}
+
+struct SendToMacMenu: View {
+    let compose: () -> Void
+    let paste: () -> Void
+    let stage: (PastePreviewItem) -> Void
+    @State private var selection: PhotosPickerItem?
+    @State private var files = false
+    @State private var camera = false
+    @State private var warning: String?
+    @State private var loading = false
+
+    var body: some View {
+        Menu {
+            Button(action: compose) { Label("Type or dictate", systemImage: "mic") }
+            Button(action: paste) { Label("Review clipboard", systemImage: "doc.on.clipboard") }
+            Divider()
+            PhotosPicker(selection: $selection, matching: .any(of: [.images, .videos])) {
+                Label("Photos and videos", systemImage: "photo.on.rectangle")
+            }
+            Button { files = true } label: { Label("Files", systemImage: "folder") }
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button {
+                    Task {
+                        guard await AVCaptureDevice.requestAccess(for: .video) else {
+                            warning = "Allow Camera access in Settings to take a photo or video."
+                            return
+                        }
+                        camera = true
+                    }
+                } label: { Label("Camera", systemImage: "camera") }
+            }
+        } label: {
+            Group {
+                if loading { ProgressView().controlSize(.small) }
+                else { Image(systemName: "paperclip") }
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.white)
+            .frame(width: 40, height: 36)
+            .background(.ultraThinMaterial, in: Capsule())
+        }
+        .accessibilityLabel("Send to Mac")
+        .disabled(loading)
+        .task(id: selection) {
+            guard let selection else { return }
+            loading = true
+            defer { loading = false; self.selection = nil }
+            do {
+                guard let media = try await selection.loadTransferable(type: SelectedMedia.self) else {
+                    throw AttachmentFailure.unreadable
+                }
+                if !Task.isCancelled { stage(media.item) }
+            } catch { if !Task.isCancelled { warning = error.localizedDescription } }
+        }
+        .fileImporter(isPresented: $files, allowedContentTypes: [.item]) { result in
+            loading = true
+            Task {
+                defer { loading = false }
+                do {
+                    let url = try result.get()
+                    let item = try await Task.detached(priority: .userInitiated) {
+                        let accessed = url.startAccessingSecurityScopedResource()
+                        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                        return try PastePreviewItem.fromFile(url, photo: false)
+                    }.value
+                    stage(item)
+                } catch { warning = error.localizedDescription }
+            }
+        }
+        .sheet(isPresented: $camera) {
+            CameraSheet { result in
+                camera = false
+                guard let result else { return }
+                do { stage(try result.get()) }
+                catch { warning = error.localizedDescription }
+            }
+            .ignoresSafeArea()
+        }
+        .alert("Unable to attach", isPresented: Binding(get: { warning != nil }, set: { if !$0 { warning = nil } })) {
+            Button("OK") { warning = nil }
+        } message: { Text(warning ?? "") }
     }
 }
 #endif
