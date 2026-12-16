@@ -21,3 +21,6 @@ Package.resolved
 
 # FluxCore.xcframework is built locally from ../flux/
 FluxCore.xcframework/
+
+# Local workspace search data
+.zvec-grep/

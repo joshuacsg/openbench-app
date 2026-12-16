@@ -54,9 +54,9 @@ def verify(path, output, usage=None):
                 check(FORMAT.findall(value) == FORMAT.findall(source)
                       and value.count("%") == source.count("%"), f"{where}: format mismatch")
                 check(value.count("**") == source.count("**"), f"{where}: bold markup mismatch")
+                check(shortcut_tokens(source) == shortcut_tokens(value), f"{where}: intent token mismatch")
             if path.stem == "AppShortcuts":
-                check(shortcut_tokens(source) == shortcut_tokens(value)
-                      and shortcut_tokens(value).count("${applicationName}") == 1,
+                check(shortcut_tokens(value).count("${applicationName}") == 1,
                       f"{where}: App Shortcut parameter mismatch")
             expected[lang][key] = value
 
