@@ -70,24 +70,32 @@ def verify(path, output, usage=None):
     return set(entries)
 
 
+def check_permissions(bundle, expected, compiled):
+    info = plistlib.loads((bundle / "Info.plist").read_bytes())
+    for key, value in expected.items():
+        check(info.get(key) == value, f"{bundle}: missing or incorrect {key}")
+    resources = bundle / "Resources" if bundle.name == "Contents" else bundle
+    for lang in LANGUAGES:
+        table = Path(f"{lang}.lproj/InfoPlist.strings")
+        # macOS products may contain UTF-16 strings tables. Let plutil
+        # decode the on-disk format without changing the bundle.
+        actual = plistlib.loads(subprocess.check_output(
+            ["plutil", "-convert", "binary1", "-o", "-", str(resources / table)]))
+        check(actual == plistlib.loads((compiled / table).read_bytes()), f"{bundle}: incorrect {table}")
+    print(f"{bundle}: verified bundled permission keys and all localized tables")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--extracted", type=Path, nargs="+", metavar="DIR",
                         help="one Swift .stringsdata directory per target")
     parser.add_argument("--app", type=Path, help="Validate app shortcut phrases against a built iOS .app")
+    parser.add_argument("--host", type=Path, help="Validate permission strings in a built macOS host .app")
     args = parser.parse_args()
     info = plistlib.loads((ROOT / "iOS/Info.plist").read_bytes())
     usage = {k: v for k, v in info.items() if k.endswith("UsageDescription")}
     mac = plistlib.loads((ROOT / "Host/Info.plist").read_bytes())
     host_usage = {k: v for k, v in mac.items() if k.endswith("UsageDescription")}
-    # Generated usage strings name the specific product, while the shared
-    # catalog uses brand-neutral wording. Both projects need the same keys.
-    host_keys = []
-    for product in ("FastPort", "OpenBench"):
-        settings = (ROOT / f"{product}.xcodeproj/project.pbxproj").read_text()
-        host_keys.append(set(re.findall(r"INFOPLIST_KEY_(NS\w+UsageDescription) =", settings)))
-    check(host_keys[0] == host_keys[1], "Host permission keys differ between projects")
-    host_usage.update({k: None for k in host_keys[0]})
     with tempfile.TemporaryDirectory(prefix="openbench-localizations-") as temp:
         folder = ROOT / "Localizations"
         keys = verify(folder / "Localizable.xcstrings", Path(temp))
@@ -97,6 +105,10 @@ def main():
         host_output = Path(temp) / "mac"
         host_output.mkdir()
         verify(folder / "MacHost/InfoPlist.xcstrings", host_output, host_usage)
+        if args.host:
+            check_permissions(args.host / "Contents", host_usage, host_output)
+        if args.app:
+            check_permissions(args.app, usage, Path(temp))
     if args.app:
         metadata = args.app.resolve() / "Metadata.appintents"
         check(metadata.is_dir(), f"No App Intents metadata in {args.app}")

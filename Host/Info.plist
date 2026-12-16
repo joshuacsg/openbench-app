@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Merged with the generated Info.plist (GENERATE_INFOPLIST_FILE):
-     only keys INFOPLIST_KEY_* can't express live here. -->
+     keep all permission text here so both projects bundle the same defaults. -->
 <plist version="1.0">
 <dict>
 	<key>CFBundleURLTypes</key>
@@ -15,6 +15,12 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSAccessibilityUsageDescription</key>
+	<string>Accessibility access lets connected viewers control this Mac with a mouse and keyboard.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Local network access lets viewers discover and connect to this Mac.</string>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>This app captures your Mac’s screen to stream it live to connected viewers.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Share this Mac’s audio with the paired viewer when you enable listening.</string>
 </dict>

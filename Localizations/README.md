@@ -9,11 +9,11 @@ Both Xcode projects use individual catalogs. English is the development language
 | `iOS/AppShortcuts.xcstrings` | iOS/iPadOS Siri phrases |
 | `MacHost/InfoPlist.xcstrings` | macOS Host permissions |
 
-Copy Bundle Resources includes each applicable catalog once per target. The iOS permission strings follow the five usage descriptions in `iOS/Info.plist`. The Mac host combines a static audio description with three Xcode-generated permissions. Keep each shortcut parameter and the application name token exactly once where present in the original phrase. Translations can reorder these tokens.
+Copy Bundle Resources includes each applicable catalog once per target. The iOS permission strings follow the five usage descriptions in `iOS/Info.plist`. The Mac host uses all four descriptions from `Host/Info.plist` in both projects. Keep each shortcut parameter and the application name token exactly once where present in the original phrase. Translations can reorder these tokens.
 
 ## Verification
 
-From the repository root with Xcode selected, run `Scripts/test-localizations.py`. It compiles all four catalogs with `xcrun xcstringstool` in a fresh temporary directory and compares all compiled tables to the source values. It also checks locale sets, translation states, ordered format tokens, duplicate JSON keys, permission keys and Siri tokens. Pass `--app path/to/FastPort.app` to validate phrases against the App Intents metadata from a built iOS viewer.
+From the repository root with Xcode selected, run `Scripts/test-localizations.py`. It compiles all four catalogs with `xcrun xcstringstool` in a fresh temporary directory and compares all compiled tables to the source values. It also checks locale sets, translation states, ordered format tokens, duplicate JSON keys, permission keys and Siri tokens. Pass `--app path/to/FastPort.app` to validate phrases against the App Intents metadata from a built iOS viewer. Pass `--host 'path/to/FastPort Host.app'` to verify macOS permission strings. Both options check the final Info.plist defaults and every bundled InfoPlist.strings table.
 
 For coverage, pass directories containing Swift frontend `.stringsdata` from the relevant targets to `Scripts/test-localizations.py --extracted DIR [DIR ...]`. Use fresh outputs from `-emit-localized-strings -emit-localized-strings-path DIR` with object emission. Keep outputs from separate targets in separate directories. This checks the Localizable table and permits extra manual keys.
 
