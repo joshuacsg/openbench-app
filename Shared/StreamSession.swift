@@ -30,6 +30,7 @@
 //   and back-pressure guarantees.
 
 import Foundation
+import os
 import QuartzCore
 import Network
 import Combine
@@ -71,14 +72,9 @@ public final class StreamSession: ObservableObject {
     /// Populated on demand after sending .requestDisplayThumbnails.
     @Published public var displayThumbnails: [UInt32: CGImage] = [:]
 
-    /// In-flight thumbnail chunk reassembly, keyed by display id.
-    /// Only touched from the receive queue.
-    private var thumbnailChunks: [UInt32: (generation: UInt32, total: Int, parts: [Int: String])] = [:]
-
 #if canImport(UIKit)
     /// Low-rate thumbnail for the minimap (~5 fps).
     @Published public var thumbnail: UIImage?
-    private var lastThumbnailTime: CFAbsoluteTime = 0
 #endif
 
     /// Non-nil while the trust-prompt sheet should be displayed.
@@ -148,11 +144,10 @@ public final class StreamSession: ObservableObject {
 
     private var pixelConnection: NWConnection?
     private let receiveQueue = DispatchQueue(label: "FastPort.stream.receive", qos: .userInteractive)
-    /// Active receive generation; protected by pipelineLock so old
-    /// callbacks/timers cannot alter a replacement connection's counters.
-    private var receiveConnection: NWConnection?
-    private let reassembler = FrameReassembler()
-    private let decoder = HEVCDecoder()
+
+    // The reassembler and decoder are not Sendable. Their mutable state
+    // stays inside this lock across receive, timer and main-thread resets.
+    private let pipeline = OSAllocatedUnfairLock(uncheckedState: ReceivePipeline())
 
     // Pen flow: dedicated QUIC connection (RFC-0002 dual-flow) so
     // 240 Hz stylus samples never queue behind pixel traffic.
@@ -165,97 +160,55 @@ public final class StreamSession: ObservableObject {
     private var pendingPingNonce: UInt64?
     private var pendingPingTime: TimeInterval?
 
-    // Loss recovery: ask the host for a keyframe when the reassembler
-    // discards an incomplete frame, instead of showing corruption /
-    // freeze until the next interval keyframe. Retried until an IDR.
-    private var lastSeenDiscarded: UInt64 = 0
-
-    // Drop-to-live watchdog. The decode chain cannot skip P-frames, so
-    // when decoding falls behind arrival the backlog hides inside
-    // Network.framework and end-to-end delay grows without bound. We
-    // measure lag drift via host frame timestamps (constant clock
-    // offset cancels out against the session minimum) and, past the
-    // threshold, stop decoding, drain to live, and resync on a fresh
-    // keyframe.
-    private var lagBaselineUs: Int64?
-    private var skippingUntilKeyframe = false
-    private static let maxLagMs: Double = 500
-
-    // Host-side FrameTiming correlation. The host (flux-stream, only
-    // when FLUX_FRAME_TIMING is set) sends a FrameTiming control message
-    // per frame; we stash it keyed by capture_us — which equals the
-    // frame's capture timestamp_us carried in the video packet header /
-    // ReassembledFrame.timestampUs — then look it up when that frame is
-    // displayed to break the latency down by host stage.
-    //
-    // All accessed on the receive queue (handleIncomingControl and
-    // handleCompletedFrame both run there), so no extra locking is
-    // needed. Bounded to the most recent entries; lossy QUIC datagrams
-    // mean some timing messages or frames go missing, so eviction is
-    // by age (insertion order) rather than exact pairing.
-    private struct HostFrameTiming {
-        let encodeDoneUs: UInt64
-        let sentUs: UInt64
-    }
-    private var frameTimings: [UInt64: HostFrameTiming] = [:]
-    private var frameTimingOrder: [UInt64] = []   // capture_us, oldest first
-    private static let maxFrameTimings = 240       // ~2 s at 120 fps
-    /// Rolling host PD / queue, exponentially smoothed. Flushed to the
-    /// @Published stats only on change of the displayed frame so the HUD
-    /// doesn't churn the main actor.
-    private var rollingHostPdMs: Double?
-    private var rollingHostQueueMs: Double?
-    /// Require this many CONSECUTIVE over-threshold frames before
-    /// dropping to live, so a single anomalous timestamp (e.g. a host
-    /// idle re-emit) can't trigger a spurious keyframe storm on an
-    /// otherwise-healthy stream. See RFC-0009 #1 (defense in depth).
-    private var consecutiveLaggedFrames = 0
-    private static let lagTripCount = 3
     /// True once any connection has reached `.ready`; gates the
     /// reconnect-only decode-pipeline reset. See RFC-0009 #2.
     private var hasBecomeReady = false
 
-    /// Single-flight limit for ALL keyframe requests (loss detector +
-    /// lag watchdog): once one is sent, no other goes out until a
-    /// keyframe arrives (this resets to 0) or the timeout passes
-    /// (max(1 s, 3 x RTT)), so a slow IDR isn't re-requested while it
-    /// is still arriving.
-    private var nextKeyframeRequestTime: TimeInterval = 0
-    private var keyframeInFlight: Bool {
-        nextKeyframeRequestTime > ProcessInfo.processInfo.systemUptime
-    }
-    /// True when the current skip-to-keyframe was started by the lag
-    /// watchdog (as opposed to loss / decode error / unpause), which is
-    /// the only case where a still-lagged keyframe means standing delay.
-    private var skipCausedByLag = false
-    private var receiveRttMs: UInt32 = 0
-
     /// Set by the UI when the minimap is visible; thumbnail generation
     /// is skipped entirely otherwise (it was costing a full-resolution
     /// CIContext render per tick even when hidden).
-    public var thumbnailEnabled = false
+    public var thumbnailEnabled = false {
+        didSet {
+            let enabled = thumbnailEnabled
+            output.withLock { $0.thumbnailEnabled = enabled }
+        }
+    }
 
-    /// Decode-thread frame counter, drained by the 1 Hz fps timer —
-    /// avoids a MainActor hop per decoded frame.
-    private let decodeCountLock = NSLock()
-    private var decodedSinceLastTick: Int = 0
-    private var lastKnownCanvas: CGSize = .zero
-    private static let thumbnailCIContext = CIContext(options: [.useSoftwareRenderer: false])
+    // VT can run while reset holds the pipeline lock waiting for output.
+    // Never acquire that lock from a decoder callback or call the renderer
+    // under the output lock. The renderer retains its off-main contract.
+    private struct DecoderOutput {
+        weak var connection: NWConnection?
+        var handler: ((CVPixelBuffer, UInt64) -> Void)?
+        var thumbnailEnabled = false
+        var lastThumbnailTime: CFAbsoluteTime = 0
+        var canvas: CGSize = .zero
+        var count = 0
 
-    // Stats accumulated on the receive queue and flushed to the
-    // @Published struct at ~2 Hz — a per-datagram MainActor hop (450/s
-    // at 5 Mbps) is real overhead on the path that must outrun the
-    // network.
-    private var pendingRecvBytes: UInt64 = 0
-    private var pendingRecvCount: UInt64 = 0
-    private var lastStatsFlush: CFAbsoluteTime = 0
-
-    /// Monotonic, under pipelineLock. Includes control traffic when video is paused.
-    private var lastReceiveTime: TimeInterval = 0
-
-    /// Guards the decoder + reassembler + watchdog state, which the
-    /// receive queue drives and resetDecodePipeline() (main) tears down.
-    private let pipelineLock = NSLock()
+        // Snapshot only the work for this frame. Rendering and image
+        // conversion must both run after the lock has been released.
+        mutating func record(_ size: CGSize, on conn: NWConnection)
+            -> (resize: Bool, thumbnail: Bool, handler: ((CVPixelBuffer, UInt64) -> Void)?)? {
+            guard connection === conn else { return nil }
+            count += 1
+            let resize = size.width > 0 && size.height > 0 && canvas != size
+            if resize { canvas = size }
+            var thumbnail = false
+#if canImport(UIKit)
+            if thumbnailEnabled {
+                let now = CFAbsoluteTimeGetCurrent()
+                if now - lastThumbnailTime > 0.2 {
+                    lastThumbnailTime = now
+                    thumbnail = true
+                }
+            }
+#endif
+            return (resize, thumbnail, handler)
+        }
+    }
+    // Only the legacy renderer closure needs unchecked transfer. Its
+    // replacement and snapshot are synchronized, invocation is VT-serial.
+    private let output = OSAllocatedUnfairLock(uncheckedState: DecoderOutput())
 
     private var lifecycleObservers: [NSObjectProtocol] = []
     private var isBackgrounded = false
@@ -266,26 +219,6 @@ public final class StreamSession: ObservableObject {
     // Periodic QualityFeedback for the host's AIMD bitrate controller.
     private var feedbackTimer: DispatchSourceTimer?
     private var recoveryTimer: DispatchSourceTimer?
-    private var receiveBytes: UInt64 = 0
-    private var lastFeedbackBytes: UInt64 = 0
-    private var lastFeedbackDiscarded: UInt64 = 0
-    private var lastFeedbackFrames: UInt64 = 0
-    private var lastFeedbackFragments: UInt64 = 0
-    private var lastFeedbackLostFragments: UInt64 = 0
-    private var lastFeedbackTime: TimeInterval = 0
-    /// Raw counter deltas for the last few 250 ms feedback slots. Loss
-    /// ratios are computed over this ~1 s window so a window of 4 frames
-    /// can't swing between 0 % and 100 %.
-    private struct FeedbackSlot {
-        var delivered: UInt64 = 0
-        var discards: UInt64 = 0
-        var fragments: UInt64 = 0
-        var lostFragments: UInt64 = 0
-    }
-    private static let feedbackWindowSlots = 4
-    private var feedbackSlots: [FeedbackSlot] = []
-    private var lastReportedLossPct: Float = 0
-    private var lastReportedRawLossPct: Float = 0
 
     // Auto-reconnect with exponential backoff
     private var reconnectTask: Task<Void, Never>?
@@ -295,7 +228,7 @@ public final class StreamSession: ObservableObject {
 
     // Datagram type-byte constants.
     private static let typeVideo:   UInt8 = 0x01
-    private static let typeControl: UInt8 = 0x02
+    private nonisolated static let typeControl: UInt8 = 0x02
 
     /// When true (default) the effective settings the host reports in
     /// Welcome are written to UserDefaults (stream.fps / stream.bitrateKbps
@@ -304,8 +237,14 @@ public final class StreamSession: ObservableObject {
     /// user's preferences.
     public var persistsStreamSettings = true
 
-    /// Called on every decoded frame with the CVPixelBuffer.
-    public var onDecodedFrame: ((CVPixelBuffer, UInt64) -> Void)?
+    /// Invoked serially on the decoder thread. The renderer must be safe
+    /// to call off-main and must not synchronously wait for the main actor.
+    public var onDecodedFrame: ((CVPixelBuffer, UInt64) -> Void)? {
+        didSet {
+            let handler = onDecodedFrame
+            output.withLockUnchecked { $0.handler = handler }
+        }
+    }
 
     /// Called when the host sends a ClipboardSync message.
     public var onClipboardSync: ((String) -> Void)?
@@ -345,14 +284,9 @@ public final class StreamSession: ObservableObject {
     /// hidden. Un-pausing resyncs on a fresh keyframe.
     public var isDecodePaused = false {
         didSet {
-            guard isDecodePaused != oldValue, !isDecodePaused else { return }
-            // P-frames were skipped while paused — wait for (and ask
-            // for) a keyframe instead of decoding against stale refs.
-            pipelineLock.lock()
-            skippingUntilKeyframe = true
-            consecutiveLaggedFrames = 0
-            requestKeyframe()
-            pipelineLock.unlock()
+            guard isDecodePaused != oldValue else { return }
+            let paused = isDecodePaused
+            pipeline.withLock { $0.setPaused(paused) }
         }
     }
 
@@ -385,52 +319,38 @@ public final class StreamSession: ObservableObject {
         ]
     }
 
-    private func installDecoderOutput(for conn: NWConnection) {
-        decoder.onDecodedFrame = { [weak self, weak conn] pb, ts in
-            guard let self, let conn else { return }
-            // Stay off the main actor on this per-frame path: count
-            // frames under a cheap lock (drained by the 1 Hz fps
-            // timer) and only hop for rare events.
-            self.decodeCountLock.lock()
-            self.decodedSinceLastTick += 1
-            self.decodeCountLock.unlock()
-
-            // Infer canvas size from the first decoded frame (and on
-            // change) so InputCaptureView.mapToCanvas() works even when
-            // the host doesn't send a Welcome.
-            let w = CVPixelBufferGetWidth(pb)
-            let h = CVPixelBufferGetHeight(pb)
-            let frameSize = CGSize(width: w, height: h)
-            if w > 0 && h > 0 && self.lastKnownCanvas != frameSize {
-                self.lastKnownCanvas = frameSize
-                Task { @MainActor [weak self, weak conn] in
-                    guard let conn, conn === self?.pixelConnection else { return }
-                    self?.canvasSize = frameSize
-                }
-            }
-#if canImport(UIKit)
-            // Minimap thumbnail at ~5 fps, only while the minimap is
-            // visible. Render off-main with a cached CIContext at
-            // minimap scale (was: fresh CIContext + full-res render on
-            // the main thread, even when hidden).
-            if self.thumbnailEnabled {
-                let now = CFAbsoluteTimeGetCurrent()
-                if now - self.lastThumbnailTime > 0.2 {
-                    self.lastThumbnailTime = now
-                    if let image = Self.thumbnailFromPixelBuffer(pb) {
-                        Task { @MainActor [weak self, weak conn] in
-                            guard let conn, conn === self?.pixelConnection else { return }
-                            self?.thumbnail = image
-                        }
+    private nonisolated func installDecoderOutput(for conn: NWConnection) {
+        output.withLock {
+            $0.connection = conn
+            $0.canvas = .zero
+            $0.count = 0
+            $0.lastThumbnailTime = 0
+        }
+        pipeline.withLock { state in
+            state.decoder.onDecodedFrame = { [weak self, weak conn, output] pb, ts in
+                guard let conn else { return }
+                let size = CGSize(width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb))
+                guard let frame = output.withLockUnchecked({ $0.record(size, on: conn) }) else { return }
+                if frame.resize {
+                    Task { @MainActor [weak self] in
+                        guard self?.pixelConnection === conn else { return }
+                        self?.canvasSize = size
                     }
                 }
-            }
+#if canImport(UIKit)
+                if frame.thumbnail, let image = Self.thumbnailFromPixelBuffer(pb) {
+                    Task { @MainActor [weak self] in
+                        guard self?.pixelConnection === conn else { return }
+                        self?.thumbnail = image
+                    }
+                }
 #endif
-            self.onDecodedFrame?(pb, ts)
+                frame.handler?(pb, ts)
+            }
         }
     }
 
-    deinit {
+    isolated deinit {
         for observer in lifecycleObservers { lifecycleCenter.removeObserver(observer) }
         reconnectTask?.cancel()
         watchdog?.invalidate()
@@ -443,17 +363,14 @@ public final class StreamSession: ObservableObject {
 
     private func startFpsCounter(on conn: NWConnection) {
         fpsTimer?.invalidate()
-        decodeCountLock.lock()
-        decodedSinceLastTick = 0
-        decodeCountLock.unlock()
         let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
             MainActor.assumeIsolated {
                 guard self.pixelConnection === conn else { return }
-                self.decodeCountLock.lock()
-                let n = self.decodedSinceLastTick
-                self.decodedSinceLastTick = 0
-                self.decodeCountLock.unlock()
+                let n = self.output.withLock { state in
+                    defer { state.count = 0 }
+                    return state.count
+                }
                 self.stats.currentFps = Double(n)
                 self.stats.framesDecoded += UInt64(n)
             }
@@ -490,7 +407,7 @@ public final class StreamSession: ObservableObject {
         if nonce == pendingPingNonce, let sent = pendingPingTime {
             let rtt = Int(((ProcessInfo.processInfo.systemUptime - sent) * 1000).rounded())
             rttMs = rtt
-            pipelineLock.withLock { receiveRttMs = UInt32(clamping: rtt) }
+            pipeline.withLock { $0.receiveRttMs = UInt32(clamping: rtt) }
             pendingPingNonce = nil
             pendingPingTime = nil
         }
@@ -505,274 +422,43 @@ public final class StreamSession: ObservableObject {
         rttMs = nil
     }
 
-    /// Store one host FrameTiming, keyed by capture_us, with age-bounded
-    /// eviction. Runs on the receive queue.
-    private func storeFrameTiming(captureUs: UInt64, encodeDoneUs: UInt64, sentUs: UInt64) {
-        if frameTimings[captureUs] == nil {
-            frameTimingOrder.append(captureUs)
-        }
-        frameTimings[captureUs] = HostFrameTiming(encodeDoneUs: encodeDoneUs, sentUs: sentUs)
-        while frameTimingOrder.count > Self.maxFrameTimings {
-            let oldest = frameTimingOrder.removeFirst()
-            frameTimings.removeValue(forKey: oldest)
-        }
-    }
-
-    /// Correlate the displayed frame's capture timestamp with a stored
-    /// host FrameTiming and fold the host PD / queue split into the
-    /// rolling values. Returns true if a matching timing was found (so
-    /// the HUD breakdown becomes available). Runs on the receive queue.
-    @discardableResult
-    private func correlateHostTiming(captureUs: UInt64) -> Bool {
-        guard let t = frameTimings[captureUs] else { return false }
-        // Host-monotonic µs from the same clock: differences are valid
-        // even though the host clock base differs from ours. Guard
-        // against a non-monotonic pair (clock glitch / reordered fields)
-        // producing a negative span.
-        let pdMs    = t.encodeDoneUs >= captureUs
-            ? Double(t.encodeDoneUs &- captureUs) / 1000.0 : 0
-        let queueMs = t.sentUs >= t.encodeDoneUs
-            ? Double(t.sentUs &- t.encodeDoneUs) / 1000.0 : 0
-
-        // Light EMA so the HUD reads a stable number, not per-frame jitter.
-        let alpha = 0.2
-        rollingHostPdMs    = rollingHostPdMs.map    { $0 * (1 - alpha) + pdMs * alpha }    ?? pdMs
-        rollingHostQueueMs = rollingHostQueueMs.map { $0 * (1 - alpha) + queueMs * alpha } ?? queueMs
-
-        // Drop the consumed entry (and anything older — those frames are
-        // already on screen or were dropped) to keep the map small.
-        if let idx = frameTimingOrder.firstIndex(of: captureUs) {
-            for key in frameTimingOrder[...idx] { frameTimings.removeValue(forKey: key) }
-            frameTimingOrder.removeSubrange(...idx)
-        } else {
-            frameTimings.removeValue(forKey: captureUs)
-        }
-
-        let pd = rollingHostPdMs
-        let queue = rollingHostQueueMs
-        Task { @MainActor [weak self, weak conn = receiveConnection] in
-            guard let conn, conn === self?.pixelConnection else { return }
-            self?.stats.hostPdMs = pd
-            self?.stats.hostQueueMs = queue
-        }
-        return true
-    }
-
-    /// Decode a reassembled frame, unless we've fallen behind live —
-    /// then drain without decoding until the next keyframe so delay
-    /// stays bounded instead of compounding.
-    private func handleCompletedFrame(_ frame: FrameReassembler.ReassembledFrame) {
-        // Correlate host timing for this frame (no-op unless the host is
-        // emitting FrameTiming). frame.timestampUs IS the capture_us key.
-        correlateHostTiming(captureUs: frame.timestampUs)
-
-        if isDecodePaused { return }
-        if frame.isKeyframe {
-            nextKeyframeRequestTime = 0
-        }
-
-        // Monotonic clock: CFAbsoluteTime is wall time and NTP steps
-        // would permanently poison the lag baseline (a backwards step
-        // ratchets the minimum down → every later frame reads as lagged
-        // → endless resync slideshow).
-        let nowUs = Int64(CACurrentMediaTime() * 1_000_000)
-        let offset = nowUs &- Int64(bitPattern: UInt64(frame.timestampUs))
-
-        // Track the session-minimum offset as the "zero lag" baseline;
-        // clock bases differ between host and viewer but the offset is
-        // constant, so growth above the minimum is pure queueing delay.
-        if let base = lagBaselineUs {
-            if offset < base { lagBaselineUs = offset }
-            // A wildly different offset (> 60 s either way) means the
-            // host's timestamp base changed (pipeline restart on the
-            // legacy path) — re-baseline rather than skip forever.
-            if abs(offset - base) > 60_000_000 { lagBaselineUs = offset }
-        } else {
-            lagBaselineUs = offset
-        }
-        let lagMs = Double(offset - (lagBaselineUs ?? offset)) / 1000.0
-
-        if skippingUntilKeyframe {
-            if frame.isKeyframe {
-                skippingUntilKeyframe = false
-                consecutiveLaggedFrames = 0
-                let lagInitiated = skipCausedByLag
-                skipCausedByLag = false
-                // If a lag-initiated drain finished and lag STILL exceeds
-                // the threshold, it's standing transport delay (path
-                // change, bufferbloat), not decoder queueing — re-anchor
-                // the baseline instead of resyncing forever. A loss
-                // recovery keyframe is late only because the IDR itself
-                // is big, so it must not re-anchor to that elevated delay.
-                if lagInitiated && lagMs > Self.maxLagMs {
-                    lagBaselineUs = offset
-                    print("[StreamSession] re-anchored lag baseline (+\(Int(lagMs)) ms standing delay)")
-                } else {
-                    print("[StreamSession] resynced to live on keyframe (lag was \(Int(lagMs)) ms)")
-                }
-            } else {
-                return // draining to live — skip decode entirely
-            }
-        } else if lagMs > Self.maxLagMs && !keyframeInFlight {
-            // Only drop to live after several consecutive lagged frames:
-            // a lone bad timestamp shouldn't storm the host. Not while a
-            // requested keyframe is still in flight: its burst is what
-            // queues the frames behind it, and another request would
-            // only start the next burst.
-            consecutiveLaggedFrames += 1
-            if consecutiveLaggedFrames >= Self.lagTripCount {
-                skippingUntilKeyframe = !frame.isKeyframe
-                skipCausedByLag = skippingUntilKeyframe
-                print("[StreamSession] \(Int(lagMs)) ms behind live (\(consecutiveLaggedFrames)×) — dropping to live, requesting keyframe")
-                requestKeyframe()
-                if skippingUntilKeyframe { return }
-            }
-        } else {
-            consecutiveLaggedFrames = 0
-        }
-
-        do {
-            try decoder.decode(annexB: frame.data, timestampUs: frame.timestampUs)
-        } catch {
-            print("[StreamSession] decode error: \(error)")
-            skippingUntilKeyframe = true
-            requestKeyframe()
-        }
-    }
-
-    /// Check before decoding the next frame: its references may include
-    /// a partially or wholly lost predecessor. Called under pipelineLock.
-    private func requestKeyframeIfLossDetected(recoveredByKeyframe: Bool = false) {
-        let discarded = reassembler.discarded
-        guard discarded > lastSeenDiscarded else { return }
-        lastSeenDiscarded = discarded
-        guard !recoveredByKeyframe else { return }
-        skippingUntilKeyframe = true
-        print("[StreamSession] frame lost (discards=\(discarded), FEC recoveries=\(reassembler.recovered)) — requesting keyframe")
-        requestKeyframe()
-    }
-
-    /// One single-flight gate for loss, decode errors and the lag
-    /// watchdog. The receive timer retries (after the timeout) even
-    /// when the host sends no more video.
-    /// Called under pipelineLock.
-    private func requestKeyframe() {
-        let now = ProcessInfo.processInfo.systemUptime
-        guard let conn = receiveConnection, now >= nextKeyframeRequestTime else { return }
-        sendReceiveControl(.requestKeyframe, on: conn)
-        nextKeyframeRequestTime = now + max(1.0, 3.0 * Double(receiveRttMs) / 1000.0)
-    }
-
-    private func startFeedbackLoop() {
-        stopFeedbackLoop()
-        guard let conn = pixelConnection else { return }
-        pipelineLock.lock()
-        receiveConnection = conn
-        lastReceiveTime = ProcessInfo.processInfo.systemUptime
-        lastStatsFlush = 0
-        pendingRecvBytes = 0
-        pendingRecvCount = 0
-        thumbnailChunks.removeAll()
-        lastFeedbackBytes = receiveBytes
-        lastFeedbackDiscarded = reassembler.discarded
-        lastFeedbackFrames = reassembler.delivered
-        lastFeedbackFragments = reassembler.totalDataFragments
-        lastFeedbackLostFragments = reassembler.lostDataFragments
-        lastFeedbackTime = ProcessInfo.processInfo.systemUptime
-        feedbackSlots.removeAll()
-        lastReportedLossPct = 0
-        lastReportedRawLossPct = 0
-        // Advertise FEC support before starting to drain the first IDR.
-        sendReceiveControl(.qualityFeedback(rttMs: receiveRttMs, lossPct: 0,
-                                           bandwidthKbps: 0, rawLossPct: 0), on: conn)
-        pipelineLock.unlock()
+    private func startReceivePipeline(on conn: NWConnection) {
+        installDecoderOutput(for: conn)
+        pipeline.withLock { $0.start(conn, owner: self) }
 
         let timer = DispatchSource.makeTimerSource(queue: receiveQueue)
         timer.schedule(deadline: .now() + 0.25, repeating: 0.25)
-        timer.setEventHandler { [weak self, weak conn] in
-            guard let self, let conn else { return }
-            self.pipelineLock.lock()
-            defer { self.pipelineLock.unlock() }
-            guard self.receiveConnection === conn else { return }
-            self.sendQualityFeedback(on: conn)
+        timer.setEventHandler { @Sendable [weak self, weak conn] in
+            guard let conn else { return }
+            self?.pipeline.withLock { state in
+                guard state.receiveConnection === conn else { return }
+                state.sendQualityFeedback(on: conn)
+            }
         }
         feedbackTimer = timer
         timer.resume()
 
         let recovery = DispatchSource.makeTimerSource(queue: receiveQueue)
         recovery.schedule(deadline: .now() + 0.02, repeating: 0.02)
-        recovery.setEventHandler { [weak self, weak conn] in
-            guard let self, let conn else { return }
-            self.pipelineLock.lock()
-            defer { self.pipelineLock.unlock() }
-            guard self.receiveConnection === conn else { return }
-            self.reassembler.expireStalledFrames(timeout: FrameReassembler.recoveryTimeout(rttMs: self.receiveRttMs))
-            self.requestKeyframeIfLossDetected()
-            if self.skippingUntilKeyframe && !self.isDecodePaused { self.requestKeyframe() }
+        recovery.setEventHandler { @Sendable [weak self, weak conn] in
+            guard let conn else { return }
+            self?.pipeline.withLock { state in
+                guard state.receiveConnection === conn else { return }
+                state.recover()
+            }
         }
         recoveryTimer = recovery
         recovery.resume()
+        receiveNextDatagram(on: conn)
     }
 
-    /// Receive-side counters and actual elapsed time avoid HUD flush lag
-    /// and the old datagram/delivered-frame baseline mismatch on reconnect.
-    private func sendQualityFeedback(on conn: NWConnection) {
-        let now = ProcessInfo.processInfo.systemUptime
-        let elapsed = max(0.001, now - lastFeedbackTime)
-        let dBytes = receiveBytes &- lastFeedbackBytes
-        let dDelivered = reassembler.delivered &- lastFeedbackFrames
-        let dDiscards = reassembler.discarded &- lastFeedbackDiscarded
-        let dFragments = reassembler.totalDataFragments &- lastFeedbackFragments
-        let dLostFragments = reassembler.lostDataFragments &- lastFeedbackLostFragments
-        lastFeedbackTime = now
-        lastFeedbackBytes = receiveBytes
-        lastFeedbackFrames = reassembler.delivered
-        lastFeedbackDiscarded = reassembler.discarded
-        lastFeedbackFragments = reassembler.totalDataFragments
-        lastFeedbackLostFragments = reassembler.lostDataFragments
-        feedbackSlots.append(FeedbackSlot(delivered: dDelivered, discards: dDiscards,
-                                          fragments: dFragments, lostFragments: dLostFragments))
-        if feedbackSlots.count > Self.feedbackWindowSlots {
-            feedbackSlots.removeFirst(feedbackSlots.count - Self.feedbackWindowSlots)
-        }
-        let wDelivered = feedbackSlots.reduce(0) { $0 + $1.delivered }
-        let wDiscards = feedbackSlots.reduce(0) { $0 + $1.discards }
-        let wFragments = feedbackSlots.reduce(0) { $0 + $1.fragments }
-        let wLost = feedbackSlots.reduce(0) { $0 + $1.lostFragments }
-        // No traffic at all in the window: carry the last values rather
-        // than fabricating a clean (0 %) or total (100 %) loss report.
-        if wDiscards + wDelivered > 0 {
-            lastReportedLossPct = Float(wDiscards) / Float(wDiscards + wDelivered) * 100
-        }
-        if wFragments > 0 {
-            lastReportedRawLossPct = Float(wLost) / Float(wFragments) * 100
-        }
-        let lossPct = lastReportedLossPct
-        let rawLossPct = lastReportedRawLossPct
-        let kbps = min(Double(UInt32.max), Double(dBytes) * 8 / elapsed / 1000)
-        sendReceiveControl(.qualityFeedback(rttMs: receiveRttMs, lossPct: lossPct,
-                                           bandwidthKbps: UInt32(kbps), rawLossPct: rawLossPct), on: conn)
-    }
-
-    private func sendReceiveControl(_ message: ControlMessage, on conn: NWConnection) {
-        guard let json = message.toJSON() else { return }
-        var packet = Data([Self.typeControl])
-        packet.append(json)
-        conn.send(content: packet, completion: .contentProcessed { error in
-            if let error { print("[StreamSession] receive control send error: \(error)") }
-        })
-    }
-
-    private func stopFeedbackLoop() {
+    private func stopReceivePipeline() {
         feedbackTimer?.cancel()
         feedbackTimer = nil
         recoveryTimer?.cancel()
         recoveryTimer = nil
-        pipelineLock.lock()
-        receiveConnection = nil
-        receiveRttMs = 0
-        nextKeyframeRequestTime = 0
-        pipelineLock.unlock()
+        output.withLock { $0.connection = nil }
+        pipeline.withLock { $0.stop() }
     }
 
     /// Retire the connection before publishing a failure. A receive error,
@@ -857,7 +543,7 @@ public final class StreamSession: ObservableObject {
         case .connecting:
             if now - dialStarted >= 15 { fail(conn, "Connection timed out") }
         case .connected:
-            let last = pipelineLock.withLock { lastReceiveTime }
+            let last = pipeline.withLock { $0.lastReceiveTime }
             if let probe = foregroundProbe {
                 if last < probe {
                     if now - probe >= 3 { fail(conn, "No traffic after resume") }
@@ -951,12 +637,8 @@ public final class StreamSession: ObservableObject {
             }
             if hasBecomeReady {
                 resetDecodePipeline()
-                // reset() drained the previous decoder's asynchronous output.
-                // Infer size again even if its last canvas update was discarded.
-                lastKnownCanvas = .zero
             }
             hasBecomeReady = true
-            installDecoderOutput(for: conn)
             retryAttempt = 0
             resolvedEndpoint = nil
             if case .hostPort(let host, let port)? = conn.currentPath?.remoteEndpoint {
@@ -970,8 +652,7 @@ public final class StreamSession: ObservableObject {
             state = .connected
             startFpsCounter(on: conn)
             startPingLoop(on: conn)
-            startFeedbackLoop()
-            startReceiving()
+            startReceivePipeline(on: conn)
             startPenConnection()
             if case .hostPort(let h, let p)? = resolvedEndpoint {
                 onResolvedEndpoint?("\(h)", p.rawValue)
@@ -993,20 +674,7 @@ public final class StreamSession: ObservableObject {
         // The receive queue may be mid-decode on the session reset()
         // invalidates — that raced into EXC_BAD_ACCESS inside
         // VTDecompressionSessionDecodeFrame on display switches.
-        pipelineLock.lock()
-        defer { pipelineLock.unlock() }
-        decoder.reset()
-        reassembler.reset()
-        lagBaselineUs = nil
-        skippingUntilKeyframe = false
-        skipCausedByLag = false
-        nextKeyframeRequestTime = 0
-        lastSeenDiscarded = reassembler.discarded
-        consecutiveLaggedFrames = 0
-        frameTimings.removeAll()
-        frameTimingOrder.removeAll()
-        rollingHostPdMs = nil
-        rollingHostQueueMs = nil
+        pipeline.withLock { $0.reset() }
     }
 
     public func disconnect() {
@@ -1032,8 +700,7 @@ public final class StreamSession: ObservableObject {
         pixelConnection = nil
         stopFpsCounter()
         stopPingLoop()
-        stopFeedbackLoop()
-        decoder.onDecodedFrame = nil
+        stopReceivePipeline()
         old?.cancel()
         penConnection?.cancel()
         penConnection = nil
@@ -1122,6 +789,7 @@ public final class StreamSession: ObservableObject {
             using: NWParameters(quic: quicOptions)
         )
         let payload = blob.encodeWire()
+        let finish: @MainActor @Sendable (Bool) -> Void = { onComplete?($0) }
         conn.stateUpdateHandler = { newState in
             switch newState {
             case .ready:
@@ -1135,7 +803,7 @@ public final class StreamSession: ObservableObject {
                     } else {
                         print("[StreamSession] clipboard blob sent (\(payload.count) bytes)")
                     }
-                    if let onComplete { DispatchQueue.main.async { onComplete(ok) } }
+                    DispatchQueue.main.async { finish(ok) }
                     // Let the FIN flush before tearing the connection down.
                     DispatchQueue.global().asyncAfter(deadline: .now() + 0.4) {
                         conn.cancel()
@@ -1143,7 +811,7 @@ public final class StreamSession: ObservableObject {
                 })
             case .failed(let e):
                 print("[StreamSession] clipboard connection failed: \(e)")
-                if let onComplete { DispatchQueue.main.async { onComplete(false) } }
+                DispatchQueue.main.async { finish(false) }
                 conn.cancel()
             default:
                 break
@@ -1205,236 +873,603 @@ public final class StreamSession: ObservableObject {
 
     // MARK: - Datagram receive loop
 
-    private func startReceiving() {
-        guard let conn = pixelConnection else { return }
-        receiveNextDatagram(on: conn)
-    }
-
-    private func receiveNextDatagram(on conn: NWConnection) {
+    private nonisolated func receiveNextDatagram(on conn: NWConnection) {
         // Use receive() instead of receiveMessage() — QUIC datagrams
         // (sent via quinn's send_datagram) arrive as unreliable frames,
         // not stream messages. receiveMessage may only fire for stream
         // data. receive() captures both.
-        conn.receive(minimumIncompleteLength: 1, maximumLength: 65535) { [weak self] data, context, isComplete, error in
-            guard let self = self else { return }
-            self.pipelineLock.lock()
-            defer { self.pipelineLock.unlock() }
-            guard self.receiveConnection === conn else { return }
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 65535) { [weak self] data, _, complete, error in
+            guard let self, self.handleReceive(data, complete: complete, error: error, on: conn) else { return }
+            self.receiveNextDatagram(on: conn)
+        }
+    }
 
-            if let error = error {
+    /// Only re-arm an active receive, after releasing the pipeline lock.
+    private nonisolated func handleReceive(_ data: Data?, complete: Bool, error: NWError?,
+                                           on conn: NWConnection) -> Bool {
+        pipeline.withLock { state in
+            guard state.receiveConnection === conn else { return false }
+            if let error {
                 print("[StreamSession] receive error: \(error)")
-                Task { @MainActor [weak self] in
-                    guard let self, conn === self.pixelConnection else { return }
-                    self.fail(conn, error: error)
-                }
-                return
+                Task { @MainActor [weak self] in self?.fail(conn, error: error) }
+                return false
+            }
+            guard let data, !data.isEmpty else {
+                guard complete else { return true }
+                Task { @MainActor [weak self] in self?.fail(conn, "Stream ended") }
+                return false
+            }
+            state.consume(data)
+            return true
+        }
+    }
+
+    // MARK: - Receive pipeline
+
+    private final class ReceivePipeline {
+        private weak var owner: StreamSession?
+        private var isDecodePaused = false
+        private(set) var receiveConnection: NWConnection?
+        private let reassembler = FrameReassembler()
+        let decoder = HEVCDecoder()
+        /// In-flight thumbnail chunk reassembly, keyed by display id.
+        private var thumbnailChunks: [UInt32: (generation: UInt32, total: Int, parts: [Int: String])] = [:]
+
+        // Loss recovery: ask the host for a keyframe when the reassembler
+        // discards an incomplete frame, instead of showing corruption /
+        // freeze until the next interval keyframe. Retried until an IDR.
+        private var lastSeenDiscarded: UInt64 = 0
+
+        // Drop-to-live watchdog. The decode chain cannot skip P-frames, so
+        // when decoding falls behind arrival the backlog hides inside
+        // Network.framework and end-to-end delay grows without bound. We
+        // measure lag drift via host frame timestamps (constant clock
+        // offset cancels out against the session minimum) and, past the
+        // threshold, stop decoding, drain to live, and resync on a fresh
+        // keyframe.
+        private var lagBaselineUs: Int64?
+        private var skippingUntilKeyframe = false
+        private static let maxLagMs: Double = 500
+
+        // Host-side FrameTiming correlation. The host (flux-stream, only
+        // when FLUX_FRAME_TIMING is set) sends a FrameTiming control message
+        // per frame; we stash it keyed by capture_us — which equals the
+        // frame's capture timestamp_us carried in the video packet header /
+        // ReassembledFrame.timestampUs — then look it up when that frame is
+        // displayed to break the latency down by host stage.
+        //
+        // Bounded to the most recent entries; lossy QUIC datagrams
+        // mean some timing messages or frames go missing, so eviction is
+        // by age (insertion order) rather than exact pairing.
+        private struct HostFrameTiming {
+            let encodeDoneUs: UInt64
+            let sentUs: UInt64
+        }
+        private var frameTimings: [UInt64: HostFrameTiming] = [:]
+        private var frameTimingOrder: [UInt64] = []   // capture_us, oldest first
+        private static let maxFrameTimings = 240       // ~2 s at 120 fps
+        /// Rolling host PD / queue, exponentially smoothed. Flushed to the
+        /// @Published stats only on change of the displayed frame so the HUD
+        /// doesn't churn the main actor.
+        private var rollingHostPdMs: Double?
+        private var rollingHostQueueMs: Double?
+        /// Require this many CONSECUTIVE over-threshold frames before
+        /// dropping to live, so a single anomalous timestamp (e.g. a host
+        /// idle re-emit) can't trigger a spurious keyframe storm on an
+        /// otherwise-healthy stream. See RFC-0009 #1 (defense in depth).
+        private var consecutiveLaggedFrames = 0
+        private static let lagTripCount = 3
+
+        /// Single-flight limit for ALL keyframe requests (loss detector +
+        /// lag watchdog): once one is sent, no other goes out until a
+        /// keyframe arrives (this resets to 0) or the timeout passes
+        /// (max(1 s, 3 x RTT)), so a slow IDR isn't re-requested while it
+        /// is still arriving.
+        private var nextKeyframeRequestTime: TimeInterval = 0
+        private var keyframeInFlight: Bool {
+            nextKeyframeRequestTime > ProcessInfo.processInfo.systemUptime
+        }
+        /// True when the current skip-to-keyframe was started by the lag
+        /// watchdog (as opposed to loss / decode error / unpause), which is
+        /// the only case where a still-lagged keyframe means standing delay.
+        private var skipCausedByLag = false
+        var receiveRttMs: UInt32 = 0
+
+        // Stats accumulated on the receive queue and flushed to the
+        // @Published struct at ~2 Hz — a per-datagram MainActor hop (450/s
+        // at 5 Mbps) is real overhead on the path that must outrun the
+        // network.
+        private var pendingRecvBytes: UInt64 = 0
+        private var pendingRecvCount: UInt64 = 0
+        private var lastStatsFlush: CFAbsoluteTime = 0
+
+        /// Monotonic, under the pipeline lock. Includes control traffic when video is paused.
+        var lastReceiveTime: TimeInterval = 0
+
+        private var receiveBytes: UInt64 = 0
+        private var lastFeedbackBytes: UInt64 = 0
+        private var lastFeedbackDiscarded: UInt64 = 0
+        private var lastFeedbackFrames: UInt64 = 0
+        private var lastFeedbackFragments: UInt64 = 0
+        private var lastFeedbackLostFragments: UInt64 = 0
+        private var lastFeedbackTime: TimeInterval = 0
+        /// Raw counter deltas for the last few 250 ms feedback slots. Loss
+        /// ratios are computed over this ~1 s window so a window of 4 frames
+        /// can't swing between 0 % and 100 %.
+        private struct FeedbackSlot {
+            var delivered: UInt64 = 0
+            var discards: UInt64 = 0
+            var fragments: UInt64 = 0
+            var lostFragments: UInt64 = 0
+        }
+        private static let feedbackWindowSlots = 4
+        private var feedbackSlots: [FeedbackSlot] = []
+        private var lastReportedLossPct: Float = 0
+        private var lastReportedRawLossPct: Float = 0
+
+
+        // Snapshot the source before leaving the lock. Recheck it on main
+        // because a reconnect can retire this generation while work is queued.
+        private func publish(_ update: @escaping @MainActor @Sendable (StreamSession) -> Void) {
+            Task { @MainActor [weak owner, weak conn = receiveConnection] in
+                guard let owner, let conn, owner.pixelConnection === conn else { return }
+                update(owner)
+            }
+        }
+
+        func start(_ conn: NWConnection, owner: StreamSession) {
+            self.owner = owner
+            receiveConnection = conn
+            lastReceiveTime = ProcessInfo.processInfo.systemUptime
+            lastStatsFlush = 0
+            pendingRecvBytes = 0
+            pendingRecvCount = 0
+            thumbnailChunks.removeAll()
+            lastFeedbackBytes = receiveBytes
+            lastFeedbackDiscarded = reassembler.discarded
+            lastFeedbackFrames = reassembler.delivered
+            lastFeedbackFragments = reassembler.totalDataFragments
+            lastFeedbackLostFragments = reassembler.lostDataFragments
+            lastFeedbackTime = ProcessInfo.processInfo.systemUptime
+            feedbackSlots.removeAll()
+            lastReportedLossPct = 0
+            lastReportedRawLossPct = 0
+            // Advertise FEC support before starting to drain the first IDR.
+            sendReceiveControl(.qualityFeedback(rttMs: receiveRttMs, lossPct: 0,
+                                               bandwidthKbps: 0, rawLossPct: 0), on: conn)
+        }
+
+        func stop() {
+            decoder.onDecodedFrame = nil
+            receiveConnection = nil
+            receiveRttMs = 0
+            nextKeyframeRequestTime = 0
+        }
+
+        func setPaused(_ paused: Bool) {
+            isDecodePaused = paused
+            guard !paused else { return }
+            // Resync after skipping P-frames during pause.
+            skippingUntilKeyframe = true
+            consecutiveLaggedFrames = 0
+            requestKeyframe()
+        }
+
+        func recover() {
+            reassembler.expireStalledFrames(timeout: FrameReassembler.recoveryTimeout(rttMs: receiveRttMs))
+            requestKeyframeIfLossDetected()
+            if skippingUntilKeyframe && !isDecodePaused { requestKeyframe() }
+        }
+
+        func reset() {
+            decoder.reset()
+            reassembler.reset()
+            lagBaselineUs = nil
+            skippingUntilKeyframe = false
+            skipCausedByLag = false
+            nextKeyframeRequestTime = 0
+            lastSeenDiscarded = reassembler.discarded
+            consecutiveLaggedFrames = 0
+            frameTimings.removeAll()
+            frameTimingOrder.removeAll()
+            rollingHostPdMs = nil
+            rollingHostQueueMs = nil
+        }
+
+        /// Store one host FrameTiming, keyed by capture_us, with age-bounded
+        /// eviction. Runs on the receive queue.
+        private func storeFrameTiming(captureUs: UInt64, encodeDoneUs: UInt64, sentUs: UInt64) {
+            if frameTimings[captureUs] == nil {
+                frameTimingOrder.append(captureUs)
+            }
+            frameTimings[captureUs] = HostFrameTiming(encodeDoneUs: encodeDoneUs, sentUs: sentUs)
+            while frameTimingOrder.count > Self.maxFrameTimings {
+                let oldest = frameTimingOrder.removeFirst()
+                frameTimings.removeValue(forKey: oldest)
+            }
+        }
+
+        /// Correlate the displayed frame's capture timestamp with a stored
+        /// host FrameTiming and fold the host PD / queue split into the
+        /// rolling values. Returns true if a matching timing was found (so
+        /// the HUD breakdown becomes available). Runs on the receive queue.
+        @discardableResult
+        private func correlateHostTiming(captureUs: UInt64) -> Bool {
+            guard let t = frameTimings[captureUs] else { return false }
+            // Host-monotonic µs from the same clock: differences are valid
+            // even though the host clock base differs from ours. Guard
+            // against a non-monotonic pair (clock glitch / reordered fields)
+            // producing a negative span.
+            let pdMs    = t.encodeDoneUs >= captureUs
+                ? Double(t.encodeDoneUs &- captureUs) / 1000.0 : 0
+            let queueMs = t.sentUs >= t.encodeDoneUs
+                ? Double(t.sentUs &- t.encodeDoneUs) / 1000.0 : 0
+
+            // Light EMA so the HUD reads a stable number, not per-frame jitter.
+            let alpha = 0.2
+            rollingHostPdMs    = rollingHostPdMs.map    { $0 * (1 - alpha) + pdMs * alpha }    ?? pdMs
+            rollingHostQueueMs = rollingHostQueueMs.map { $0 * (1 - alpha) + queueMs * alpha } ?? queueMs
+
+            // Drop the consumed entry (and anything older — those frames are
+            // already on screen or were dropped) to keep the map small.
+            if let idx = frameTimingOrder.firstIndex(of: captureUs) {
+                for key in frameTimingOrder[...idx] { frameTimings.removeValue(forKey: key) }
+                frameTimingOrder.removeSubrange(...idx)
+            } else {
+                frameTimings.removeValue(forKey: captureUs)
             }
 
-            guard let data = data, !data.isEmpty else {
-                print("[StreamSession] receive: empty data, isComplete=\(isComplete)")
-                if isComplete {
-                    Task { @MainActor [weak self] in
-                        self?.fail(conn, "Stream ended")
+            let pd = rollingHostPdMs
+            let queue = rollingHostQueueMs
+            publish { session in
+                session.stats.hostPdMs = pd
+                session.stats.hostQueueMs = queue
+            }
+            return true
+        }
+
+        /// Decode a reassembled frame, unless we've fallen behind live —
+        /// then drain without decoding until the next keyframe so delay
+        /// stays bounded instead of compounding.
+        private func handleCompletedFrame(_ frame: FrameReassembler.ReassembledFrame) {
+            // Correlate host timing for this frame (no-op unless the host is
+            // emitting FrameTiming). frame.timestampUs IS the capture_us key.
+            correlateHostTiming(captureUs: frame.timestampUs)
+
+            if isDecodePaused { return }
+            if frame.isKeyframe {
+                nextKeyframeRequestTime = 0
+            }
+
+            // Monotonic clock: CFAbsoluteTime is wall time and NTP steps
+            // would permanently poison the lag baseline (a backwards step
+            // ratchets the minimum down → every later frame reads as lagged
+            // → endless resync slideshow).
+            let nowUs = Int64(CACurrentMediaTime() * 1_000_000)
+            let offset = nowUs &- Int64(bitPattern: UInt64(frame.timestampUs))
+
+            // Track the session-minimum offset as the "zero lag" baseline;
+            // clock bases differ between host and viewer but the offset is
+            // constant, so growth above the minimum is pure queueing delay.
+            if let base = lagBaselineUs {
+                if offset < base { lagBaselineUs = offset }
+                // A wildly different offset (> 60 s either way) means the
+                // host's timestamp base changed (pipeline restart on the
+                // legacy path) — re-baseline rather than skip forever.
+                if abs(offset - base) > 60_000_000 { lagBaselineUs = offset }
+            } else {
+                lagBaselineUs = offset
+            }
+            let lagMs = Double(offset - (lagBaselineUs ?? offset)) / 1000.0
+
+            if skippingUntilKeyframe {
+                if frame.isKeyframe {
+                    skippingUntilKeyframe = false
+                    consecutiveLaggedFrames = 0
+                    let lagInitiated = skipCausedByLag
+                    skipCausedByLag = false
+                    // If a lag-initiated drain finished and lag STILL exceeds
+                    // the threshold, it's standing transport delay (path
+                    // change, bufferbloat), not decoder queueing — re-anchor
+                    // the baseline instead of resyncing forever. A loss
+                    // recovery keyframe is late only because the IDR itself
+                    // is big, so it must not re-anchor to that elevated delay.
+                    if lagInitiated && lagMs > Self.maxLagMs {
+                        lagBaselineUs = offset
+                        print("[StreamSession] re-anchored lag baseline (+\(Int(lagMs)) ms standing delay)")
+                    } else {
+                        print("[StreamSession] resynced to live on keyframe (lag was \(Int(lagMs)) ms)")
                     }
-                    return
+                } else {
+                    return // draining to live — skip decode entirely
                 }
-                self.receiveNextDatagram(on: conn)
-                return
+            } else if lagMs > Self.maxLagMs && !keyframeInFlight {
+                // Only drop to live after several consecutive lagged frames:
+                // a lone bad timestamp shouldn't storm the host. Not while a
+                // requested keyframe is still in flight: its burst is what
+                // queues the frames behind it, and another request would
+                // only start the next burst.
+                consecutiveLaggedFrames += 1
+                if consecutiveLaggedFrames >= Self.lagTripCount {
+                    skippingUntilKeyframe = !frame.isKeyframe
+                    skipCausedByLag = skippingUntilKeyframe
+                    print("[StreamSession] \(Int(lagMs)) ms behind live (\(consecutiveLaggedFrames)×) — dropping to live, requesting keyframe")
+                    requestKeyframe()
+                    if skippingUntilKeyframe { return }
+                }
+            } else {
+                consecutiveLaggedFrames = 0
             }
 
+            do {
+                try decoder.decode(annexB: frame.data, timestampUs: frame.timestampUs)
+            } catch {
+                print("[StreamSession] decode error: \(error)")
+                skippingUntilKeyframe = true
+                requestKeyframe()
+            }
+        }
+
+        /// Check before decoding the next frame: its references may include
+        /// a partially or wholly lost predecessor. Called under the pipeline lock.
+        private func requestKeyframeIfLossDetected(recoveredByKeyframe: Bool = false) {
+            let discarded = reassembler.discarded
+            guard discarded > lastSeenDiscarded else { return }
+            lastSeenDiscarded = discarded
+            guard !recoveredByKeyframe else { return }
+            skippingUntilKeyframe = true
+            print("[StreamSession] frame lost (discards=\(discarded), FEC recoveries=\(reassembler.recovered)) — requesting keyframe")
+            requestKeyframe()
+        }
+
+        /// One single-flight gate for loss, decode errors and the lag
+        /// watchdog. The receive timer retries (after the timeout) even
+        /// when the host sends no more video.
+        /// Called under the pipeline lock.
+        private func requestKeyframe() {
+            let now = ProcessInfo.processInfo.systemUptime
+            guard let conn = receiveConnection, now >= nextKeyframeRequestTime else { return }
+            sendReceiveControl(.requestKeyframe, on: conn)
+            nextKeyframeRequestTime = now + max(1.0, 3.0 * Double(receiveRttMs) / 1000.0)
+        }
+
+        /// Receive-side counters and actual elapsed time avoid HUD flush lag
+        /// and the old datagram/delivered-frame baseline mismatch on reconnect.
+        func sendQualityFeedback(on conn: NWConnection) {
+            let now = ProcessInfo.processInfo.systemUptime
+            let elapsed = max(0.001, now - lastFeedbackTime)
+            let dBytes = receiveBytes &- lastFeedbackBytes
+            let dDelivered = reassembler.delivered &- lastFeedbackFrames
+            let dDiscards = reassembler.discarded &- lastFeedbackDiscarded
+            let dFragments = reassembler.totalDataFragments &- lastFeedbackFragments
+            let dLostFragments = reassembler.lostDataFragments &- lastFeedbackLostFragments
+            lastFeedbackTime = now
+            lastFeedbackBytes = receiveBytes
+            lastFeedbackFrames = reassembler.delivered
+            lastFeedbackDiscarded = reassembler.discarded
+            lastFeedbackFragments = reassembler.totalDataFragments
+            lastFeedbackLostFragments = reassembler.lostDataFragments
+            feedbackSlots.append(FeedbackSlot(delivered: dDelivered, discards: dDiscards,
+                                              fragments: dFragments, lostFragments: dLostFragments))
+            if feedbackSlots.count > Self.feedbackWindowSlots {
+                feedbackSlots.removeFirst(feedbackSlots.count - Self.feedbackWindowSlots)
+            }
+            let wDelivered = feedbackSlots.reduce(0) { $0 + $1.delivered }
+            let wDiscards = feedbackSlots.reduce(0) { $0 + $1.discards }
+            let wFragments = feedbackSlots.reduce(0) { $0 + $1.fragments }
+            let wLost = feedbackSlots.reduce(0) { $0 + $1.lostFragments }
+            // No traffic at all in the window: carry the last values rather
+            // than fabricating a clean (0 %) or total (100 %) loss report.
+            if wDiscards + wDelivered > 0 {
+                lastReportedLossPct = Float(wDiscards) / Float(wDiscards + wDelivered) * 100
+            }
+            if wFragments > 0 {
+                lastReportedRawLossPct = Float(wLost) / Float(wFragments) * 100
+            }
+            let lossPct = lastReportedLossPct
+            let rawLossPct = lastReportedRawLossPct
+            let kbps = min(Double(UInt32.max), Double(dBytes) * 8 / elapsed / 1000)
+            sendReceiveControl(.qualityFeedback(rttMs: receiveRttMs, lossPct: lossPct,
+                                               bandwidthKbps: UInt32(kbps), rawLossPct: rawLossPct), on: conn)
+        }
+
+        private func sendReceiveControl(_ message: ControlMessage, on conn: NWConnection) {
+            guard let json = message.toJSON() else { return }
+            var packet = Data([StreamSession.typeControl])
+            packet.append(json)
+            conn.send(content: packet, completion: .contentProcessed { error in
+                if let error { print("[StreamSession] receive control send error: \(error)") }
+            })
+        }
+
+        func consume(_ data: Data) {
             // Accumulate on the receive queue; flush to @Published at
             // ~2 Hz instead of hopping to the main actor per datagram.
-            self.lastReceiveTime = ProcessInfo.processInfo.systemUptime
-            self.pendingRecvBytes &+= UInt64(data.count)
-            self.pendingRecvCount &+= 1
-            self.receiveBytes &+= UInt64(data.count)
+            lastReceiveTime = ProcessInfo.processInfo.systemUptime
+            pendingRecvBytes &+= UInt64(data.count)
+            pendingRecvCount &+= 1
+            receiveBytes &+= UInt64(data.count)
             let nowAbs = CFAbsoluteTimeGetCurrent()
-            if nowAbs - self.lastStatsFlush >= 0.5 {
-                self.lastStatsFlush = nowAbs
-                let bytes = self.pendingRecvBytes
-                let count = self.pendingRecvCount
-                self.pendingRecvBytes = 0
-                self.pendingRecvCount = 0
-                Task { @MainActor [weak self] in
-                    guard let self, conn === self.pixelConnection else { return }
+            if nowAbs - lastStatsFlush >= 0.5 {
+                lastStatsFlush = nowAbs
+                let bytes = pendingRecvBytes
+                let count = pendingRecvCount
+                pendingRecvBytes = 0
+                pendingRecvCount = 0
+                publish { session in
                     // A handshake alone can succeed repeatedly on a dead stream.
-                    self.reconnectDelay = 0.5
-                    self.stats.framesReceived += count
-                    self.stats.bytesReceived += bytes
+                    session.reconnectDelay = 0.5
+                    session.stats.framesReceived += count
+                    session.stats.bytesReceived += bytes
                 }
             }
 
             // Dispatch by type byte: 0x01 = video, 0x02 = control JSON.
             let typeByte = data[data.startIndex]
-            if typeByte == Self.typeControl {
+            if typeByte == StreamSession.typeControl {
                 // Strip the type byte and handle the JSON payload.
                 let json = data.dropFirst()
-                self.handleIncomingControl(Data(json))
+                handleIncomingControl(Data(json))
             } else {
                 // Video fragment — pass full datagram (including type byte)
                 // to the reassembler.
                 // Serialised against resetDecodePipeline() (main thread).
-                let frame = self.reassembler.push(data)
-                self.requestKeyframeIfLossDetected(recoveredByKeyframe: frame?.isKeyframe ?? false)
+                let frame = reassembler.push(data)
+                requestKeyframeIfLossDetected(recoveredByKeyframe: frame?.isKeyframe ?? false)
                 if let frame {
-                    self.handleCompletedFrame(frame)
+                    handleCompletedFrame(frame)
                 }
             }
-
-            // Continue draining.
-            self.receiveNextDatagram(on: conn)
-        }
-    }
-
-    // MARK: - Incoming control message dispatch
-
-    /// Parse a raw JSON payload received from the host and update published
-    /// state or invoke callbacks as appropriate.
-    private func handleIncomingControl(_ data: Data) {
-        // Try the unit-variant fast path first.
-        if let str = String(data: data, encoding: .utf8)?
-                        .trimmingCharacters(in: .whitespacesAndNewlines),
-           str == "\"ExecutePasteShortcut\"" {
-            // Unexpected direction — host should not send this. Ignore.
-            return
         }
 
-        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let (key, value) = obj.first else {
-            print("[StreamSession] handleIncomingControl: could not parse JSON")
-            return
-        }
+        // MARK: - Incoming control message dispatch
 
-        switch key {
-        case "Welcome":
-            guard let fields = value as? [String: Any] else { return }
-            // canvas_width/height are inside the "layout" sub-object.
-            let layout = fields["layout"] as? [String: Any]
-            let cw = (layout?["canvas_width"]  as? CGFloat) ?? (fields["canvas_width"]  as? CGFloat) ?? 0
-            let ch = (layout?["canvas_height"] as? CGFloat) ?? (fields["canvas_height"] as? CGFloat) ?? 0
-            Task { @MainActor [weak self, weak conn = receiveConnection] in
-                guard let conn, conn === self?.pixelConnection else { return }
-                self?.trackpadGestures = fields["trackpad_gestures"] as? Bool ?? false
-                if cw > 0 && ch > 0 {
-                    self?.canvasSize = CGSize(width: cw, height: ch)
+        /// Parse a raw JSON payload received from the host and update published
+        /// state or invoke callbacks as appropriate.
+        private func handleIncomingControl(_ data: Data) {
+            // Try the unit-variant fast path first.
+            if let str = String(data: data, encoding: .utf8)?
+                            .trimmingCharacters(in: .whitespacesAndNewlines),
+               str == "\"ExecutePasteShortcut\"" {
+                // Unexpected direction — host should not send this. Ignore.
+                return
+            }
+
+            guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let (key, value) = obj.first else {
+                print("[StreamSession] handleIncomingControl: could not parse JSON")
+                return
+            }
+
+            switch key {
+            case "Welcome":
+                guard let fields = value as? [String: Any] else { return }
+                // canvas_width/height are inside the "layout" sub-object.
+                let layout = fields["layout"] as? [String: Any]
+                let cw = (layout?["canvas_width"]  as? CGFloat) ?? (fields["canvas_width"]  as? CGFloat) ?? 0
+                let ch = (layout?["canvas_height"] as? CGFloat) ?? (fields["canvas_height"] as? CGFloat) ?? 0
+                let gestures = fields["trackpad_gestures"] as? Bool ?? false
+                let fps = fields["fps"] as? Int
+                let bitrate = fields["bitrate_kbps"] as? Int
+                let dimension = fields["max_dimension"] as? Int ?? 0
+                let address = fields["host_tailscale_ip"] as? String
+                let displays = (fields["available_displays"] as? [[String: Any]])?.compactMap { d -> DisplayInfo? in
+                    guard let id = d["id"] as? UInt32,
+                          let w = d["width"] as? Int,
+                          let h = d["height"] as? Int else { return nil }
+                    return DisplayInfo(id: id, name: d["name"] as? String ?? "", width: w, height: h)
                 }
-                if let displaysRaw = fields["available_displays"] as? [[String: Any]] {
-                    self?.availableDisplays = displaysRaw.compactMap { d in
-                        guard let id = d["id"] as? UInt32,
-                              let w  = d["width"]  as? Int,
-                              let h  = d["height"] as? Int else { return nil }
-                        let name = d["name"] as? String ?? ""
-                        return DisplayInfo(id: id, name: name, width: w, height: h)
+                publish { session in
+                    session.trackpadGestures = gestures
+                    if cw > 0 && ch > 0 {
+                        session.canvasSize = CGSize(width: cw, height: ch)
+                    }
+                    if let displays { session.availableDisplays = displays }
+                    // Two-way settings: adopt the host's current settings into
+                    // the picker (the host is the source of truth). Only when
+                    // the host actually reports them — older hosts omit them.
+                    if session.persistsStreamSettings, let hostFps = fps {
+                        UserDefaults.standard.set(hostFps, forKey: "stream.fps")
+                        if let hostBitrate = bitrate {
+                            UserDefaults.standard.set(hostBitrate, forKey: "stream.bitrateKbps")
+                        }
+                        // null/absent max_dimension = native (0 in the picker).
+                        UserDefaults.standard.set(
+                            dimension, forKey: "stream.maxDimension")
+                    }
+                    // The host's Tailscale address (if Tailscale is up) — save
+                    // it so the app can reconnect off-LAN (e.g. cellular)
+                    // without manual entry. Bonjour can't reach the tailnet, so
+                    // this Welcome field is the only way the viewer learns it.
+                    if let tsIP = address, !tsIP.isEmpty {
+                        session.onTailscaleAddress?(tsIP)
                     }
                 }
-                // Two-way settings: adopt the host's current settings into
-                // the picker (the host is the source of truth). Only when
-                // the host actually reports them — older hosts omit them.
-                if self?.persistsStreamSettings ?? true, let hostFps = fields["fps"] as? Int {
-                    UserDefaults.standard.set(hostFps, forKey: "stream.fps")
-                    if let hostBitrate = fields["bitrate_kbps"] as? Int {
-                        UserDefaults.standard.set(hostBitrate, forKey: "stream.bitrateKbps")
-                    }
-                    // null/absent max_dimension = native (0 in the picker).
-                    UserDefaults.standard.set(
-                        fields["max_dimension"] as? Int ?? 0, forKey: "stream.maxDimension")
+
+            case "ClipboardSync":
+                guard let fields = value as? [String: Any],
+                      let content = fields["content"] as? [String: Any],
+                      let text    = content["Text"] as? String else { return }
+                publish { session in
+                    session.onClipboardSync?(text)
                 }
-                // The host's Tailscale address (if Tailscale is up) — save
-                // it so the app can reconnect off-LAN (e.g. cellular)
-                // without manual entry. Bonjour can't reach the tailnet, so
-                // this Welcome field is the only way the viewer learns it.
-                if let tsIP = fields["host_tailscale_ip"] as? String, !tsIP.isEmpty {
-                    self?.onTailscaleAddress?(tsIP)
+
+            case "Pong":
+                guard let fields = value as? [String: Any],
+                      let nonce  = fields["nonce"] as? UInt64 else { return }
+                publish { session in
+                    session.handlePong(nonce)
                 }
+
+            case "FrameTiming":
+                // Host timing breakdown (only when FLUX_FRAME_TIMING is set
+                // on the host). Stash keyed by capture_us; correlated when
+                // the matching frame is displayed in handleCompletedFrame.
+                guard let fields = value as? [String: Any],
+                      let captureUs    = fields["capture_us"]     as? UInt64,
+                      let encodeDoneUs = fields["encode_done_us"] as? UInt64,
+                      let sentUs       = fields["sent_us"]        as? UInt64 else { return }
+                storeFrameTiming(captureUs: captureUs,
+                                 encodeDoneUs: encodeDoneUs, sentUs: sentUs)
+
+            case "DisplayThumbnailChunk":
+                guard let fields = value as? [String: Any],
+                      let displayId  = fields["display_id"] as? UInt32,
+                      let generation = fields["generation"] as? UInt32,
+                      let seq        = fields["seq"] as? Int,
+                      let total      = fields["total"] as? Int,
+                      let dataB64    = fields["data_b64"] as? String,
+                      total > 0, seq >= 0, seq < total else { return }
+                handleThumbnailChunk(
+                    displayId: displayId, generation: generation,
+                    seq: seq, total: total, dataB64: dataB64
+                )
+
+            default:
+                print("[StreamSession] handleIncomingControl: unhandled message type '\(key)'")
             }
+        }
 
-        case "ClipboardSync":
-            guard let fields = value as? [String: Any],
-                  let content = fields["content"] as? [String: Any],
-                  let text    = content["Text"] as? String else { return }
-            Task { @MainActor [weak self, weak conn = receiveConnection] in
-                guard let conn, conn === self?.pixelConnection else { return }
-                self?.onClipboardSync?(text)
+        /// Reassemble one display-thumbnail chunk; when all chunks of a
+        /// generation have arrived, decode the JPEG and publish it.
+        /// Datagrams are lossy — an incomplete generation just sits until
+        /// the next sweep supersedes it. Runs on the receive queue.
+        private func handleThumbnailChunk(
+            displayId: UInt32, generation: UInt32, seq: Int, total: Int, dataB64: String
+        ) {
+            var entry = thumbnailChunks[displayId]
+                ?? (generation: generation, total: total, parts: [:])
+            if entry.generation != generation || entry.total != total {
+                // Stale chunk from an older sweep, or a fresh sweep
+                // superseding a partial one — keep only the newest.
+                if generation < entry.generation { return }
+                entry = (generation: generation, total: total, parts: [:])
             }
-
-        case "Pong":
-            guard let fields = value as? [String: Any],
-                  let nonce  = fields["nonce"] as? UInt64 else { return }
-            Task { @MainActor [weak self, weak conn = receiveConnection] in
-                guard let conn, conn === self?.pixelConnection else { return }
-                self?.handlePong(nonce)
+            entry.parts[seq] = dataB64
+            if entry.parts.count < total {
+                thumbnailChunks[displayId] = entry
+                return
             }
+            thumbnailChunks[displayId] = nil
 
-        case "FrameTiming":
-            // Host timing breakdown (only when FLUX_FRAME_TIMING is set
-            // on the host). Stash keyed by capture_us; correlated when
-            // the matching frame is displayed in handleCompletedFrame.
-            // Runs on the receive queue, same as handleCompletedFrame —
-            // no locking needed.
-            guard let fields = value as? [String: Any],
-                  let captureUs    = fields["capture_us"]     as? UInt64,
-                  let encodeDoneUs = fields["encode_done_us"] as? UInt64,
-                  let sentUs       = fields["sent_us"]        as? UInt64 else { return }
-            storeFrameTiming(captureUs: captureUs,
-                             encodeDoneUs: encodeDoneUs, sentUs: sentUs)
-
-        case "DisplayThumbnailChunk":
-            guard let fields = value as? [String: Any],
-                  let displayId  = fields["display_id"] as? UInt32,
-                  let generation = fields["generation"] as? UInt32,
-                  let seq        = fields["seq"] as? Int,
-                  let total      = fields["total"] as? Int,
-                  let dataB64    = fields["data_b64"] as? String,
-                  total > 0, seq >= 0, seq < total else { return }
-            handleThumbnailChunk(
-                displayId: displayId, generation: generation,
-                seq: seq, total: total, dataB64: dataB64
-            )
-
-        default:
-            print("[StreamSession] handleIncomingControl: unhandled message type '\(key)'")
-        }
-    }
-
-    /// Reassemble one display-thumbnail chunk; when all chunks of a
-    /// generation have arrived, decode the JPEG and publish it.
-    /// Datagrams are lossy — an incomplete generation just sits until
-    /// the next sweep supersedes it. Runs on the receive queue.
-    private func handleThumbnailChunk(
-        displayId: UInt32, generation: UInt32, seq: Int, total: Int, dataB64: String
-    ) {
-        var entry = thumbnailChunks[displayId]
-            ?? (generation: generation, total: total, parts: [:])
-        if entry.generation != generation || entry.total != total {
-            // Stale chunk from an older sweep, or a fresh sweep
-            // superseding a partial one — keep only the newest.
-            if generation < entry.generation { return }
-            entry = (generation: generation, total: total, parts: [:])
-        }
-        entry.parts[seq] = dataB64
-        if entry.parts.count < total {
-            thumbnailChunks[displayId] = entry
-            return
-        }
-        thumbnailChunks[displayId] = nil
-
-        let joined = (0..<total).compactMap { entry.parts[$0] }.joined()
-        guard let jpeg = Data(base64Encoded: joined),
-              let source = CGImageSourceCreateWithData(jpeg as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-            print("[StreamSession] thumbnail decode failed for display \(displayId)")
-            return
-        }
-        Task { @MainActor [weak self, weak conn = receiveConnection] in
-            guard let conn, conn === self?.pixelConnection else { return }
-            self?.displayThumbnails[displayId] = image
+            let joined = (0..<total).compactMap { entry.parts[$0] }.joined()
+            guard let jpeg = Data(base64Encoded: joined),
+                  let source = CGImageSourceCreateWithData(jpeg as CFData, nil),
+                  let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+                print("[StreamSession] thumbnail decode failed for display \(displayId)")
+                return
+            }
+            publish { session in
+                session.displayThumbnails[displayId] = image
+            }
         }
     }
 
 #if canImport(UIKit)
     // MARK: - Thumbnail generation
 
-    private static func thumbnailFromPixelBuffer(_ pb: CVPixelBuffer) -> UIImage? {
+    private nonisolated static let thumbnailCIContext = CIContext(options: [.useSoftwareRenderer: false])
+    private nonisolated static func thumbnailFromPixelBuffer(_ pb: CVPixelBuffer) -> UIImage? {
         // Cached CIContext (creating one per call sets up a Metal
         // pipeline each time) and render at minimap scale instead of
         // full stream resolution (a 4K BGRA render is ~33 MB a tick).

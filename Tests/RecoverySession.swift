@@ -5,11 +5,103 @@ private enum RecoveryTests {
     @MainActor static func main() async throws {
         let session = StreamSession()
         try await session.exerciseRecovery()
+        try await StreamSession().exerciseReceiveReplacement()
+        try await StreamSession().exerciseDecoderReplacement()
         print("StreamSession recovery checks passed")
     }
 }
 
 private extension StreamSession {
+    var lastReceiveTime: TimeInterval {
+        get { pipeline.withLock { $0.lastReceiveTime } }
+        set { pipeline.withLock { $0.lastReceiveTime = newValue } }
+    }
+
+    nonisolated func inject(_ json: String, on conn: NWConnection) -> Bool {
+        handleReceive(Data([Self.typeControl]) + Data(json.utf8), complete: true, error: nil, on: conn)
+    }
+
+    func exerciseReceiveReplacement() async throws {
+        persistsStreamSettings = false
+        isDecodePaused = true
+        var pongs: [UInt64] = []
+        onPong = { pongs.append($0) }
+        connect(host: "127.0.0.1", port: 9000)
+        let old = pixelConnection!
+        handleState(.ready, on: old)
+        precondition(handleReceive(nil, complete: false, error: nil, on: old))
+        // Queue stats, control delivery and failure before main can service them.
+        precondition(inject(#"{"Pong":{"nonce":10}}"#, on: old))
+        precondition(!handleReceive(nil, complete: true, error: nil, on: old))
+        connect(host: "127.0.0.2", port: 9002)
+        let current = pixelConnection!
+        handleState(.ready, on: current)
+        defer { disconnect() }
+        let initial = lastReceiveTime
+        let pong = #"{"Pong":{"nonce":11}}"#
+        await withCheckedContinuation { continuation in
+            receiveQueue.async { [self] in
+                precondition(!inject(pong, on: old))
+                precondition(!handleReceive(nil, complete: true, error: .posix(.ECONNRESET), on: old))
+                precondition(pipeline.withLock { $0.lastReceiveTime == initial })
+                precondition(inject(pong, on: current))
+                precondition(inject(#"{"Welcome":{"layout":{"canvas_width":640,"canvas_height":480}}}"#, on: current))
+                continuation.resume()
+            }
+        }
+        try await Task.sleep(for: .milliseconds(30))
+        precondition(state == .connected && retryDate == nil && pongs == [11])
+        precondition(stats.framesReceived == 1 && stats.bytesReceived == UInt64(pong.utf8.count + 1))
+        precondition(canvasSize == CGSize(width: 640, height: 480))
+        precondition(!handleReceive(nil, complete: false, error: .posix(.ECONNRESET), on: current))
+        try await Task.sleep(for: .milliseconds(30))
+        precondition(retryAttempt == 1 && retryDate != nil && pixelConnection == nil)
+        print("Passed stale datagrams, queued stats, EOF, paused controls and receive failure")
+    }
+
+    nonisolated static func testBuffer() -> CVPixelBuffer {
+        var buffer: CVPixelBuffer?
+        let status = CVPixelBufferCreate(nil, 16, 12, kCVPixelFormatType_32BGRA, nil, &buffer)
+        precondition(status == kCVReturnSuccess)
+        return buffer!
+    }
+
+    func exerciseDecoderReplacement() async throws {
+        persistsStreamSettings = false
+        connect(host: "127.0.0.1", port: 9000)
+        let original = pixelConnection!
+        defer { withExtendedLifetime(original) {} }
+        handleState(.ready, on: original)
+        let oldOutput = pipeline.withLockUnchecked { $0.decoder.onDecodedFrame! }
+        oldOutput(Self.testBuffer(), 1) // Queue a canvas update, then replace before it runs.
+        connect(host: "127.0.0.2", port: 9002)
+        handleState(.ready, on: pixelConnection!)
+        defer { disconnect() }
+        let timestamps = OSAllocatedUnfairLock(initialState: [UInt64]())
+        onDecodedFrame = { @Sendable _, timestamp in
+            dispatchPrecondition(condition: .notOnQueue(.main))
+            timestamps.withLock { $0.append(timestamp) }
+        }
+        oldOutput(Self.testBuffer(), 2)
+        try await Task.sleep(for: .milliseconds(30))
+        precondition(canvasSize == .zero && output.withLock { $0.count == 0 })
+        await withCheckedContinuation { continuation in
+            receiveQueue.async { [self] in
+                // Simulate VT delivering output while reset holds the pipeline
+                // lock. The callback must finish without taking that lock.
+                pipeline.withLock { state in
+                    state.decoder.onDecodedFrame!(Self.testBuffer(), 3)
+                }
+                continuation.resume()
+            }
+        }
+        try await Task.sleep(for: .milliseconds(30))
+        precondition(timestamps.withLock { $0 == [3] })
+        precondition(canvasSize == CGSize(width: 16, height: 12))
+        precondition(output.withLock { $0.count == 1 })
+        print("Passed decoder generation, canvas inference and off-main renderer delivery")
+    }
+
     func exerciseRecovery() async throws {
         tlsServerName = "monitor"
         persistsStreamSettings = false
@@ -45,16 +137,16 @@ private extension StreamSession {
         checkLiveness(on: automatic, now: lastReceiveTime + 100)
         checkLiveness(on: manual, now: lastReceiveTime + 7)
         precondition(state == .connected)
-        handleIncomingControl(Data(#"{"Pong":{"nonce":1}}"#.utf8))
+        precondition(inject(#"{"Pong":{"nonce":1}}"#, on: manual))
         try await Task.sleep(for: .milliseconds(30))
         precondition(pongs == [1])
-        handleIncomingControl(Data(#"{"Pong":{"nonce":2}}"#.utf8))
+        precondition(inject(#"{"Pong":{"nonce":2}}"#, on: manual))
         var clipboard = ""
         onClipboardSync = { clipboard = $0 }
-        handleIncomingControl(Data(#"{"ClipboardSync":{"content":{"Text":"old"}}}"#.utf8))
-        handleIncomingControl(Data(#"{"Welcome":{"canvas_width":99,"canvas_height":99}}"#.utf8))
+        precondition(inject(#"{"ClipboardSync":{"content":{"Text":"old"}}}"#, on: manual))
+        precondition(inject(#"{"Welcome":{"canvas_width":99,"canvas_height":99}}"#, on: manual))
         checkLiveness(on: manual, now: lastReceiveTime + 8)
-        precondition(retryAttempt == 1 && retryDate != nil && receiveConnection == nil)
+        precondition(retryAttempt == 1 && retryDate != nil && pipeline.withLock { $0.receiveConnection == nil })
         precondition(pingTimer == nil && fpsTimer == nil && watchdog == nil && feedbackTimer == nil)
         handleBackground()
         precondition(retryDate == nil)
