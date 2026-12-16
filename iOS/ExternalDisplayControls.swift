@@ -197,6 +197,8 @@ struct ExternalDisplayMenu: View, Equatable {
 struct ExternalTrackpadSurface: View {
     @ObservedObject var controller: ExternalDisplayController
     let inputManager: InputManager
+    var profile: ViewerProfile
+    var surfaces: NSHashTable<InputCaptureView>
     var showKeyboard: Bool
 
     @StateObject private var keyboard = DockedKeyboardTracker()
@@ -243,6 +245,8 @@ struct ExternalTrackpadSurface: View {
             InputCaptureViewRepresentable(
                 inputManager: inputManager,
                 canvasSize: controller.monitorSession.canvasSize,
+                profile: profile,
+                surfaces: surfaces,
                 showKeyboard: showKeyboard,
                 trackpadMode: true,
                 trackpadGestures: controller.monitorSession.trackpadGestures,

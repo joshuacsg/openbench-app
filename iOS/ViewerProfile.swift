@@ -1,0 +1,101 @@
+import SwiftUI
+
+/// Preferences belong to the named Mac, so the same machine can be
+/// reached over Bonjour, a saved LAN address or its Tailscale address.
+struct ViewerProfile: Equatable {
+    var trackpad = false
+    var dedicatedPad = false
+    var dragLock = true
+    var followPointer = true
+    var trackingSpeed: CGFloat = 1
+    var keyClicks = false
+    var receiveClipboard = true
+    var autoKeyboard = false
+    var padHeight: CGFloat = 186
+    var keysHeight: CGFloat = 244
+
+    static func key(for host: FluxHost) -> String {
+        let name = host.name.isEmpty ? host.id : host.name
+        return "viewer.profile.v1.\(host.pixelPort).\(name)"
+    }
+
+    static func load(_ key: String, defaults: UserDefaults = .standard) -> Self {
+        var profile = ViewerProfile()
+        let values = defaults.dictionary(forKey: key) ?? [:]
+        profile.trackpad = values["trackpad"] as? Bool ?? defaults.bool(forKey: "input.trackpadMode")
+        profile.dedicatedPad = values["dedicatedPad"] as? Bool ?? false
+        profile.dragLock = values["dragLock"] as? Bool ?? true
+        profile.followPointer = values["followPointer"] as? Bool ?? true
+        profile.keyClicks = values["keyClicks"] as? Bool ?? false
+        profile.receiveClipboard = values["receiveClipboard"] as? Bool ?? true
+        profile.autoKeyboard = values["autoKeyboard"] as? Bool ?? false
+        func number(_ key: String, fallback: CGFloat, limits: ClosedRange<CGFloat>) -> CGFloat {
+            guard let n = values[key] as? NSNumber, n.doubleValue.isFinite else { return fallback }
+            return min(limits.upperBound, max(limits.lowerBound, CGFloat(n.doubleValue)))
+        }
+        profile.trackingSpeed = number("trackingSpeed", fallback: 1, limits: 0.25...4)
+        profile.padHeight = number("padHeight", fallback: 186, limits: 90...500)
+        profile.keysHeight = number("keysHeight", fallback: 244, limits: 165...420)
+        return profile
+    }
+
+    func save(_ key: String, defaults: UserDefaults = .standard) {
+        defaults.set(["trackpad": trackpad, "dedicatedPad": dedicatedPad, "dragLock": dragLock,
+                      "followPointer": followPointer, "trackingSpeed": Double(trackingSpeed),
+                      "keyClicks": keyClicks, "receiveClipboard": receiveClipboard,
+                      "autoKeyboard": autoKeyboard, "padHeight": Double(padHeight),
+                      "keysHeight": Double(keysHeight)] as [String: Any], forKey: key)
+    }
+}
+
+struct ViewerPreferences: View {
+    let hostName: String
+    @Binding var profile: ViewerProfile
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmReset = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("Screen as trackpad", isOn: $profile.trackpad)
+                    Toggle("Follow pointer when zoomed", isOn: $profile.followPointer)
+                    Toggle("Hold to lock a drag", isOn: $profile.dragLock)
+                } header: {
+                    Text("Pointer")
+                } footer: {
+                    Text("Hold still on the trackpad until the lock appears. Lift and slide as many times as needed, then tap to drop.")
+                }
+                Section {
+                    LabeledContent("Tracking speed") {
+                        Text(profile.trackingSpeed, format: .percent.precision(.fractionLength(0)))
+                            .foregroundStyle(.secondary).monospacedDigit()
+                    }
+                    Slider(value: $profile.trackingSpeed, in: 0.25...4, step: 0.05) {
+                        Text("Tracking speed")
+                    } minimumValueLabel: { Image(systemName: "tortoise") }
+                      maximumValueLabel: { Image(systemName: "hare") }
+                    Button("Use standard speed") { profile.trackingSpeed = 1 }
+                        .disabled(profile.trackingSpeed == 1)
+                }
+                Section("Keyboard and clipboard") {
+                    Toggle("Key clicks", isOn: $profile.keyClicks)
+                    Toggle("Receive copied text from Mac", isOn: $profile.receiveClipboard)
+                }
+                Section {
+                    Button("Reset controls", role: .destructive) { confirmReset = true }
+                } footer: {
+                    Text("These preferences apply to \(hostName) on this device.")
+                }
+            }
+            .navigationTitle("Controls")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .confirmationDialog("Reset controls for this Mac?", isPresented: $confirmReset) {
+                Button("Reset", role: .destructive) { profile = ViewerProfile() }
+            }
+        }
+    }
+}

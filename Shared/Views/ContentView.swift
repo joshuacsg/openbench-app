@@ -461,14 +461,29 @@ struct StreamView: View {
 #if canImport(UIKit)
     /// Only the cursor overlay observes per-move position changes.
     @State private var cursor = StreamCursorState()
+    @State private var inputSurfaces = NSHashTable<InputCaptureView>.weakObjects()
+
+    private func cancelInput() {
+        for surface in inputSurfaces.allObjects { surface.cancelInput() }
+    }
 #endif
 
     /// Soft keyboard visibility toggle (iOS only).
     @State private var showKeyboard = false
 
-    /// Input mode: false = touchscreen (finger is the cursor),
-    /// true = trackpad (relative cursor, tap-to-click). Persisted.
-    @AppStorage("input.trackpadMode") private var trackpadMode = false
+#if canImport(UIKit)
+    @State private var profile: ViewerProfile
+    @State private var showControls = false
+    private var trackpadMode: Bool { profile.trackpad }
+#endif
+
+    init(host: FluxHost, onDisconnect: (() -> Void)? = nil) {
+        self.host = host
+        self.onDisconnect = onDisconnect
+#if canImport(UIKit)
+        _profile = State(initialValue: ViewerProfile.load(ViewerProfile.key(for: host)))
+#endif
+    }
 
     /// Paste modal visibility.
     @State private var showPasteModal = false
@@ -543,6 +558,8 @@ struct StreamView: View {
                 ExternalTrackpadSurface(
                     controller: external,
                     inputManager: inputManager,
+                    profile: profile,
+                    surfaces: inputSurfaces,
                     showKeyboard: showKeyboard
                 )
                 .padding(.horizontal, 8)
@@ -698,6 +715,13 @@ struct StreamView: View {
             }
         }
 #if canImport(UIKit)
+        .sheet(isPresented: $showControls) {
+            ViewerPreferences(hostName: host.name, profile: $profile)
+        }
+        .onChange(of: showControls || showPasteModal || showDisplaySidebar || showDisplayArrangement) { _, presenting in
+            if presenting { cancelInput() }
+        }
+        .onChange(of: profile) { _, value in value.save(ViewerProfile.key(for: host)) }
         .onChange(of: watchRegistration, initial: true) { _, _ in registerWatch() }
         .onChange(of: selectedDisplayID) { _, id in
             fitDisplay()
@@ -711,6 +735,7 @@ struct StreamView: View {
             // Release any button still held on the session losing
             // input, and skip decoding the iPad's own (hidden) video
             // while it's a trackpad.
+            cancelInput()
             let previous = toMonitor ? session : external.monitorSession
             previous.sendControl(.mouseButton(button: 0, pressed: false))
             previous.sendControl(.mouseButton(button: 1, pressed: false))
@@ -790,13 +815,19 @@ struct StreamView: View {
             }
 
             // Incoming ClipboardSync from host → write to local clipboard.
+#if canImport(UIKit)
+            let preferences = $profile
             session.onClipboardSync = { [weak clipboardManager] text in
-                clipboardManager?.write(text)
+                if preferences.wrappedValue.receiveClipboard { clipboardManager?.write(text) }
             }
+#else
+            session.onClipboardSync = { [weak clipboardManager] text in clipboardManager?.write(text) }
+#endif
         }
         .onDisappear {
             controlRepeater.cancelAll()
 #if canImport(UIKit)
+            cancelInput()
             CompanionBridge.shared.removeSession(watchSessionID)
             external.detachPrimary(session)
             session.isDecodePaused = false
@@ -871,6 +902,9 @@ struct StreamView: View {
     /// Point the iPad's stream at a host display (nil = All Displays)
     /// and remember it for this host.
     private func selectDisplay(_ displayID: UInt32?) {
+#if canImport(UIKit)
+        cancelInput()
+#endif
         selectedDisplayID = displayID
         rememberedDisplay = .some(displayID)
         UserDefaults.standard.set(
@@ -905,6 +939,8 @@ struct StreamView: View {
             InputCaptureViewRepresentable(
                 inputManager: inputManager,
                 canvasSize: session.canvasSize,
+                profile: profile,
+                surfaces: inputSurfaces,
                 showKeyboard: showKeyboard,
                 trackpadMode: trackpadMode,
                 trackpadGestures: session.trackpadGestures,
@@ -963,7 +999,7 @@ struct StreamView: View {
     }
 
     private var watchRegistration: WatchRegistration {
-        let available = viewerPhase == .active && !showPasteModal && !showDisplaySidebar
+        let available = viewerPhase == .active && !showControls && !showPasteModal && !showDisplaySidebar
             && !showDisplayArrangement && pendingPasteItems.isEmpty && session.trustPrompt == nil
         return WatchRegistration(connected: pillSession.state == .connected && available,
                                  enabled: watchEnabled, monitor: monitorDrivesInput)
@@ -1266,15 +1302,23 @@ struct StreamView: View {
         }
         .buttonStyle(GlassButtonStyle())
 
+        Button { showControls = true } label: {
+            Image(systemName: "slider.horizontal.3")
+                .font(.caption).foregroundStyle(.white)
+        }
+        .buttonStyle(GlassButtonStyle())
+        .accessibilityLabel("Controls")
+
         if !monitorDrivesInput {
             Button {
-                trackpadMode.toggle()
+                profile.trackpad.toggle()
             } label: {
                 Image(systemName: trackpadMode ? "cursorarrow.motionlines" : "hand.tap")
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.85))
             }
             .buttonStyle(GlassButtonStyle(isActive: trackpadMode))
+            .accessibilityLabel(trackpadMode ? "Switch to direct touch" : "Use screen as trackpad")
         }
 
         Button {
@@ -1307,6 +1351,9 @@ struct StreamView: View {
 
     /// Disconnect / close the stream.
     private func disconnectViewer() {
+#if canImport(UIKit)
+        cancelInput()
+#endif
         session.disconnect()
         onDisconnect?()
     }
@@ -1437,6 +1484,8 @@ struct CursorCrosshair: View {
 struct InputCaptureViewRepresentable: UIViewRepresentable {
     let inputManager: InputManager
     let canvasSize: CGSize
+    var profile = ViewerProfile()
+    var surfaces: NSHashTable<InputCaptureView>?
     var showKeyboard: Bool = false
     var trackpadMode: Bool = false
     var trackpadGestures: Bool = false
@@ -1452,23 +1501,21 @@ struct InputCaptureViewRepresentable: UIViewRepresentable {
 
     func makeUIView(context: Context) -> InputCaptureView {
         let view = InputCaptureView()
-        view.inputManager = inputManager
-        view.canvasSize = canvasSize
-        view.constrainTrackpadToCanvas = constrainTrackpadToCanvas
-        view.showKeyboard = showKeyboard
-        view.trackpadMode = trackpadMode
-        view.trackpadGestures = trackpadGestures
-        view.onPointerMoved = onPointerMoved
-        view.onCanvasPointerMoved = onCanvasPointerMoved
-        view.onViewportChanged = onViewportChanged
-        view.onLinkedDisplayActive = onLinkedDisplayActive
-        view.onLinkedCursorMoved = onLinkedCursorMoved
-        view.trackpadLink = trackpadLink
+        surfaces?.add(view)
         view.backgroundColor = .clear
+        updateUIView(view, context: context)
         return view
     }
 
+    static func dismantleUIView(_ view: InputCaptureView, coordinator: ()) {
+        view.cancelInput()
+    }
+
     func updateUIView(_ view: InputCaptureView, context: Context) {
+        view.dragLockEnabled = profile.dragLock
+        view.followPointer = profile.followPointer
+        view.trackingSpeed = profile.trackingSpeed
+        view.keyClicksEnabled = profile.keyClicks
         view.inputManager = inputManager
         view.canvasSize = canvasSize
         view.showKeyboard = showKeyboard

@@ -68,6 +68,7 @@
 		CAFECE0000000000000000E1 /* ViewerWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFECE000000000000000005 /* ViewerWatchApp.swift */; };
 		CAFECE0000000000000000E2 /* WatchRemote.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFECE000000000000000006 /* WatchRemote.swift */; };
 		CAFECE0000000000000000E3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CAFECE000000000000000007 /* Assets.xcassets */; };
+		45288D839483C0CC883DCA96 /* ViewerProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BEA12463868C098BDA8A44F /* ViewerProfile.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -168,6 +169,7 @@
 		CAFECE000000000000000007 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		CAFECE000000000000000065 /* ViewerWidgets.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = ViewerWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		CAFECE0000000000000000C9 /* ViewerWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ViewerWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1BEA12463868C098BDA8A44F /* ViewerProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerProfile.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -189,6 +191,7 @@
 				04DA354EE6A15711CB2FB9F3 /* OpenBench.entitlements */,
 				CC0000FA57704700000000D2 /* Assets.xcassets */,
 				C53E8A1FE81DC4BBAE0FF33E /* OpenBenchApp.swift */,
+				1BEA12463868C098BDA8A44F /* ViewerProfile.swift */,
 				EE2E2F081BA30D040D08F35A /* TouchInputManager.swift */,
 				06D23CAEBAD61468B72E9069 /* ExternalDisplayController.swift */,
 				868EDEC831D31A64FD23AEF5 /* ExternalDisplayControls.swift */,
@@ -460,6 +463,7 @@
 				B31C099F2091233BE0C0D1EE /* StreamSession.swift in Sources */,
 				DD0000FA57704700000000F2 /* SavedHosts.swift in Sources */,
 				BB0000FA577047000000A002 /* ClipboardBlobSender.swift in Sources */,
+				45288D839483C0CC883DCA96 /* ViewerProfile.swift in Sources */,
 				FFA8E943BB04AA5A8D874E1E /* TouchInputManager.swift in Sources */,
 				A73096CD93F8C4CEB46027CC /* TrustPromptView.swift in Sources */,
 				9B190063017EC21972EB001E /* VideoDecoder.swift in Sources */,
@@ -830,9 +834,6 @@
 				MARKETING_VERSION = 1.0;
 				SKIP_INSTALL = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				/* Unsigned CI can have the Watch SDK without the runtime required by actool. */
-				EXCLUDED_SOURCE_FILE_NAMES = "$(WATCH_ICON_EXCLUSIONS_$(CODE_SIGNING_ALLOWED))";
-				WATCH_ICON_EXCLUSIONS_NO = Assets.xcassets;
 				INFOPLIST_KEY_WKApplication = YES;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.joshiee.fastport;
 				PRODUCT_BUNDLE_IDENTIFIER = com.joshiee.fastport.watchkitapp;
@@ -853,9 +854,6 @@
 				MARKETING_VERSION = 1.0;
 				SKIP_INSTALL = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				/* Unsigned CI can have the Watch SDK without the runtime required by actool. */
-				EXCLUDED_SOURCE_FILE_NAMES = "$(WATCH_ICON_EXCLUSIONS_$(CODE_SIGNING_ALLOWED))";
-				WATCH_ICON_EXCLUSIONS_NO = Assets.xcassets;
 				INFOPLIST_KEY_WKApplication = YES;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.joshiee.fastport;
 				PRODUCT_BUNDLE_IDENTIFIER = com.joshiee.fastport.watchkitapp;
