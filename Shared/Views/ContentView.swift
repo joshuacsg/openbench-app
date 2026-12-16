@@ -47,6 +47,8 @@ struct HostPickerView: View {
     @State private var manualHost = ""
     @State private var manualPixelPort = "9000"
     @State private var manualPenPort = "9001"
+    @State private var renaming: SavedHost?
+    @State private var nickname = ""
 
     #if os(iOS)
     @Environment(\.scenePhase) private var scenePhase
@@ -57,7 +59,7 @@ struct HostPickerView: View {
 
     private func updateShortcut(_ phase: ScenePhase) {
         guard !isSelecting else { return }
-        if phase == .active && !practicing && !pairing {
+        if phase == .active && !practicing && !pairing && renaming == nil {
             HostShortcutRoute.pickers[pickerID] = selectSavedHost
             CompanionBridge.shared.setPicker(pickerID) { host in
                 if let host { selectSavedHost(host) }
@@ -95,8 +97,14 @@ struct HostPickerView: View {
             endpoint: .hostPort(
                 host: .init(host.host),
                 port: .init(integerLiteral: host.pixelPort)
-            )
+            ),
+            nickname: host.nickname
         ))
+    }
+
+    private func editName(_ host: SavedHost) {
+        nickname = host.nickname ?? ""
+        renaming = host
     }
 
     var body: some View {
@@ -118,7 +126,7 @@ struct HostPickerView: View {
                                               : (saved.online[host.id] == false ? .red : .gray))
                                         .frame(width: 9, height: 9)
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text(host.name.isEmpty ? host.host : host.name)
+                                        Text(verbatim: host.displayName)
                                             .font(.headline)
                                         Text("\(host.host)  ·  pixel:\(host.pixelPort) pen:\(host.penPort)")
                                             .font(.caption)
@@ -137,6 +145,15 @@ struct HostPickerView: View {
                                     saved.remove(host)
                                 } label: {
                                     Label("Remove", systemImage: "trash")
+                                }
+                                Button { editName(host) } label: {
+                                    Label("Rename", systemImage: "pencil")
+                                }
+                                .tint(.blue)
+                            }
+                            .contextMenu {
+                                Button { editName(host) } label: {
+                                    Label("Rename", systemImage: "pencil")
                                 }
                             }
                         }
@@ -223,6 +240,17 @@ struct HostPickerView: View {
             }
             .navigationTitle(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "OpenBench")
             .onAppear { saved.refresh() }
+            .alert("Rename Mac", isPresented: Binding(
+                get: { renaming != nil },
+                set: { if !$0 { renaming = nil } }
+            ), presenting: renaming) { host in
+                TextField("Mac name (optional)", text: $nickname)
+                Button("Save") { saved.rename(host, to: nickname) }
+                    .disabled(SavedHost.label(nickname) == nil && !nickname.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Cancel", role: .cancel) {}
+            } message: { host in
+                Text("Clear the name to use \(host.name).")
+            }
             .refreshable { saved.refresh() }
             .toolbar {
                 #if os(iOS)
@@ -254,6 +282,7 @@ struct HostPickerView: View {
         }
         .sheet(isPresented: $pairing) { MacPairingView() }
         .onChange(of: pairing) { _, _ in updateShortcut(scenePhase) }
+        .onChange(of: renaming) { _, _ in updateShortcut(scenePhase) }
         .fullScreenCover(isPresented: $practicing) { GesturePractice() }
         .onChange(of: practicing) { _, _ in updateShortcut(scenePhase) }
         .onChange(of: scenePhase) { _, phase in updateShortcut(phase) }
@@ -296,7 +325,7 @@ struct SavedHostQuery: EntityStringQuery {
         // Keep hostnames out of system suggestions when app lock is on.
         guard !UserDefaults.standard.bool(forKey: ViewerPrivacy.key) else { return [] }
         return SavedHostsStore.shared.hosts.map {
-            SavedHostEntity(id: $0.id, name: $0.name.isEmpty ? $0.host : $0.name)
+            SavedHostEntity(id: $0.id, name: $0.displayName)
         }
     }
 
@@ -615,7 +644,7 @@ struct StreamView: View {
 #if canImport(UIKit)
         streamingView
             .sheet(isPresented: $showCompanion) {
-                CompanionSettings(companion: companion, profile: $profile, name: host.name,
+                CompanionSettings(companion: companion, profile: $profile, name: host.displayName,
                                   displays: session.availableDisplays, request: adaptiveRequest,
                                   monitorAttached: monitorAttached)
             }
@@ -821,7 +850,7 @@ struct StreamView: View {
         }
 #if canImport(UIKit)
         .sheet(isPresented: $showControls) {
-            ViewerPreferences(hostName: host.name, profile: $profile,
+            ViewerPreferences(hostName: host.displayName, profile: $profile,
                               watchPreviewEnabled: $watchPreviewEnabled)
         }
         .onChange(of: presentingControls) { _, presenting in
@@ -998,7 +1027,7 @@ struct StreamView: View {
             if !pendingPasteItems.isEmpty {
                 PastePreviewTray(
                     items: $pendingPasteItems,
-                    destination: host.name, connected: session.state == .connected,
+                    destination: host.displayName, connected: session.state == .connected,
                     onSend: { sendPendingPasteItems() },
                     onRemove: { item in pendingPasteItems.removeAll { $0.id == item.id } }
                 )
@@ -1013,7 +1042,7 @@ struct StreamView: View {
             if pillSession.state != .connected {
                 ZStack {
                     Color.black.opacity(0.72).ignoresSafeArea()
-                    ConnectionFeedback(session: pillSession, name: host.name, close: disconnectViewer)
+                    ConnectionFeedback(session: pillSession, name: host.displayName, close: disconnectViewer)
                 }
             }
         }
@@ -1331,7 +1360,7 @@ struct StreamView: View {
     @ViewBuilder
     private var pasteModalContent: some View {
 #if canImport(UIKit)
-        PasteModalView(destination: host.name, initialText: draftText,
+        PasteModalView(destination: host.displayName, initialText: draftText,
                        connected: session.state == .connected, history: $dictationHistory,
                        companion: companion) { text in
             inputManager.textInput(text)

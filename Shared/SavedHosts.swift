@@ -1,23 +1,32 @@
 // SavedHosts.swift — persistent host list with unicast reachability.
-//
-// Bonjour only finds hosts on the local network; it can't traverse
-// overlay networks like Tailscale, and iOS apps can't enumerate
-// tailnet peers. So: every host we successfully connect to is saved
-// here (keyed by its resolved IP — stable on Tailscale), and each
-// saved host is health-checked with a tiny UDP probe that flux-host
-// answers on pixel_port + 2 with the same metadata as its Bonjour TXT
-// record. One manual connect, and your Mac shows up automatically
-// (with a live status dot) from anywhere, forever.
+// Bonjour can't discover VPN peers. Remember resolved addresses and probe
+// the host's discovery responder at pixel port + 2 when the picker refreshes.
 
 import Foundation
+import Combine
 import Network
 
-public struct SavedHost: Codable, Identifiable, Equatable {
+public struct SavedHost: Codable, Identifiable, Equatable, Sendable {
     public var name: String
-    public var host: String      // IP or hostname (MagicDNS names work)
+    public var host: String
     public var pixelPort: UInt16
     public var penPort: UInt16
+    public var nickname: String?
     public var id: String { "\(host):\(pixelPort)" }
+    public var displayName: String { nickname ?? (name.isEmpty ? host : name) }
+
+    // Do not wrap the last two possible ports back to 0 or 1.
+    var discoveryPort: NWEndpoint.Port? {
+        guard pixelPort > 0, pixelPort <= UInt16.max - 2 else { return nil }
+        return NWEndpoint.Port(rawValue: pixelPort + 2)
+    }
+
+    static func label(_ value: String) -> String? {
+        let result = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !result.isEmpty, !result.contains("FP1|"),
+              result.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
+        return String(result.prefix(64))
+    }
 }
 
 @MainActor
@@ -25,103 +34,98 @@ public final class SavedHostsStore: ObservableObject {
     public static let shared = SavedHostsStore()
 
     @Published public private(set) var hosts: [SavedHost] = []
-    /// host.id → reachable right now (nil = probing/unknown).
+    /// A missed discovery reply does not mean a stream cannot connect.
     @Published public private(set) var online: [String: Bool] = [:]
 
     private static let key = "savedHosts.v1"
-    private static let probeMagic = "flux-discover-v1".data(using: .utf8)!
-    private static let portOffset: UInt16 = 2
+    private nonisolated static let probeMagic = Data("flux-discover-v1".utf8)
+    private let defaults: UserDefaults
+    private var probes: [String: NWConnection] = [:]
 
-    private init() {
-        if let data = UserDefaults.standard.data(forKey: Self.key),
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        if let data = defaults.data(forKey: Self.key),
            let decoded = try? JSONDecoder().decode([SavedHost].self, from: data) {
-            hosts = decoded
+            hosts = decoded.filter { !$0.host.isEmpty && $0.pixelPort != 0 && $0.penPort != 0 }
         }
     }
 
     private func persist() {
-        if let data = try? JSONEncoder().encode(hosts) {
-            UserDefaults.standard.set(data, forKey: Self.key)
-        }
+        if let data = try? JSONEncoder().encode(hosts) { defaults.set(data, forKey: Self.key) }
     }
 
-    /// Record a successfully connected host (newest first, deduped by
-    /// host:port, capped at 8).
-    public func add(name: String, host: String, pixelPort: UInt16, penPort: UInt16) {
+    /// Keep the discoverable machine name separate from the person's label.
+    /// Nickname changes leave the saved identity and shortcut parameters intact.
+    public func add(name: String, host: String, pixelPort: UInt16, penPort: UInt16,
+                    nickname: String? = nil, connected: Bool = true) {
+        guard !host.isEmpty, pixelPort > 0, penPort > 0 else { return }
         var entry = SavedHost(name: name, host: host, pixelPort: pixelPort, penPort: penPort)
-        if let existing = hosts.first(where: { $0.id == entry.id }), !existing.name.isEmpty,
-           entry.name.isEmpty || entry.name == entry.host {
-            entry.name = existing.name // keep the nicer name we had
+        let existing = hosts.first { $0.id == entry.id }
+        if let existing, !existing.name.isEmpty, entry.name.isEmpty || entry.name == entry.host {
+            entry.name = existing.name
         }
+        entry.nickname = nickname.map { SavedHost.label($0) } ?? existing?.nickname
+        cancelProbe(entry.id)
         hosts.removeAll { $0.id == entry.id }
         hosts.insert(entry, at: 0)
-        if hosts.count > 8 { hosts.removeLast(hosts.count - 8) }
-        online[entry.id] = true
+        while hosts.count > 8 {
+            cancelProbe(hosts.removeLast().id)
+        }
+        if connected { online[entry.id] = true }
+        persist()
+    }
+
+    public func rename(_ host: SavedHost, to name: String) {
+        guard let index = hosts.firstIndex(where: { $0.id == host.id }) else { return }
+        hosts[index].nickname = SavedHost.label(name)
         persist()
     }
 
     public func remove(_ host: SavedHost) {
         hosts.removeAll { $0.id == host.id }
-        online[host.id] = nil
+        cancelProbe(host.id)
         persist()
     }
 
-    /// Probe every saved host's discovery responder.
+    private func cancelProbe(_ id: String) {
+        probes.removeValue(forKey: id)?.cancel()
+        online[id] = nil
+    }
+
     public func refresh() {
-        for host in hosts {
-            probe(host)
-        }
+        for host in hosts { probe(host) }
     }
 
     private func probe(_ saved: SavedHost) {
-        let conn = NWConnection(
-            to: .hostPort(
-                host: .init(saved.host),
-                port: .init(integerLiteral: saved.pixelPort &+ Self.portOffset)
-            ),
-            using: .udp
-        )
         let id = saved.id
-        var finished = false
-        let finish: (Bool, String?) -> Void = { [weak self] reachable, freshName in
-            guard !finished else { return }
-            finished = true
-            conn.cancel()
-            Task { @MainActor [weak self] in
-                guard let self else { return }
+        cancelProbe(id)
+        guard let port = saved.discoveryPort else { return }
+        let connection = NWConnection(host: .init(saved.host), port: port, using: .udp)
+        probes[id] = connection
+        // Timeouts and replies can race. Serialize completion on the main
+        // actor and ignore callbacks for removed, reconnected or refreshed rows.
+        let finish: @Sendable (Bool, String?) -> Void = { [weak self, weak connection] reachable, name in
+            Task { @MainActor in
+                guard let self, let connection, self.probes[id] === connection,
+                      let index = self.hosts.firstIndex(where: { $0.id == id }) else { return }
+                self.probes[id] = nil
+                connection.cancel()
                 self.online[id] = reachable
-                if let freshName, !freshName.isEmpty,
-                   let idx = self.hosts.firstIndex(where: { $0.id == id }),
-                   self.hosts[idx].name != freshName {
-                    self.hosts[idx].name = freshName
+                if let name, let label = SavedHost.label(name), self.hosts[index].name != label {
+                    self.hosts[index].name = label
                     self.persist()
                 }
             }
         }
-
-        conn.stateUpdateHandler = { state in
-            switch state {
-            case .ready:
-                conn.send(content: Self.probeMagic, completion: .contentProcessed { _ in })
-                conn.receiveMessage { data, _, _, _ in
-                    guard let data,
-                          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-                    else {
-                        finish(false, nil)
-                        return
-                    }
-                    finish(true, obj["name"] as? String)
-                }
-            case .failed, .cancelled:
-                finish(false, nil)
-            default:
-                break
-            }
+        connection.start(queue: .global(qos: .utility))
+        connection.send(content: Self.probeMagic, completion: .contentProcessed { error in
+            if error != nil { finish(false, nil) }
+        })
+        connection.receiveMessage { data, _, _, _ in
+            guard let data, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            else { finish(false, nil); return }
+            finish(true, object["name"] as? String)
         }
-        conn.start(queue: .global(qos: .utility))
-        // UDP probes into the void never fail on their own — time out.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) {
-            finish(false, nil)
-        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { finish(false, nil) }
     }
 }

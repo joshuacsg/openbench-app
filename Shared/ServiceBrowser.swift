@@ -17,6 +17,8 @@ public struct FluxHost: Identifiable, Hashable {
     public let version: String
     public let certSHA256: String
     public let endpoint: NWEndpoint
+    public var nickname: String?
+    public var displayName: String { nickname ?? name }
 }
 
 /// Browses the local network for flux hosts advertising

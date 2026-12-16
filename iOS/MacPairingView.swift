@@ -102,7 +102,8 @@ private enum PairingSave: Sendable {
             return key.save(account: ip.account) ? .saved : .failed
         }.value
         if result == .saved {
-            SavedHostsStore.shared.add(name: name.isEmpty ? ip.host : name, host: ip.host, pixelPort: 9000, penPort: 9001)
+            SavedHostsStore.shared.add(name: ip.host, host: ip.host, pixelPort: 9000, penPort: 9001,
+                                       nickname: name, connected: false)
             SavedHostsStore.shared.refresh()
         }
         return result
@@ -263,7 +264,7 @@ struct MacPairingView: View {
         error = nil
         key = parsed.key
         address = CompanionKey.viewerAddress(parsed.address) ?? ""
-        name = savedIPs.first { $0.host == address }?.name ?? ""
+        name = savedIPs.first { $0.host == address }?.nickname ?? ""
         focused = address.isEmpty ? .address : nil
     }
 
@@ -291,10 +292,10 @@ struct MacPairingView: View {
                         ForEach(savedIPs) { saved in
                             Button {
                                 address = saved.host
-                                name = saved.name
+                                name = saved.nickname ?? ""
                                 focused = nil
                             } label: {
-                                Text(verbatim: saved.name)
+                                Text(verbatim: saved.displayName)
                                 Text(verbatim: saved.host)
                             }
                         }
