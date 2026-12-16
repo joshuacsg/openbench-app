@@ -688,6 +688,34 @@ struct TrackpadGestureClassifier {
     private func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }
 }
 
+/// Integrate exponential friction over wall time so scrolling covers the
+/// same distance on both 60 Hz and ProMotion displays.
+struct ScrollMomentum {
+    private var velocity: CGVector
+    private let cutoff: Double
+
+    init?(velocity: CGVector, phased: Bool) {
+        let speed = hypot(velocity.dx, velocity.dy)
+        guard speed.isFinite, speed >= (phased ? 100 : 50) else { return nil }
+        // Legacy wheel events use half the units of phased gestures.
+        let scale = min(1, (phased ? 3600 : 1800) / speed)
+        self.velocity = CGVector(dx: velocity.dx * scale, dy: velocity.dy * scale)
+        cutoff = phased ? 12 : 6
+    }
+
+    mutating func advance(by elapsed: TimeInterval) -> (dx: Double, dy: Double, finished: Bool)? {
+        guard elapsed > 0, elapsed < 0.1 else { return nil }
+        let friction = 5.5
+        let decay = exp(-friction * elapsed)
+        let distance = (1 - decay) / friction
+        let dx = Double(velocity.dx) * distance
+        let dy = Double(velocity.dy) * distance
+        velocity.dx *= decay
+        velocity.dy *= decay
+        return (dx, dy, hypot(velocity.dx, velocity.dy) < cutoff)
+    }
+}
+
 #if TRACKPAD_GESTURE_TESTS
 // swiftc -parse-as-library -D TRACKPAD_GESTURE_TESTS Shared/InputManager.swift -o /tmp/trackpad-tests
 @main
@@ -722,6 +750,20 @@ private enum TrackpadGestureTests {
     }
 
     static func main() {
+        func travel(hz: Int) -> Double {
+            var flick = ScrollMomentum(velocity: .init(dx: -600, dy: 0), phased: true)!
+            return (0..<(hz / 2)).reduce(0.0) { sum, _ in
+                sum + flick.advance(by: 1.0 / Double(hz))!.dx
+            }
+        }
+        check(abs(travel(hz: 60) - travel(hz: 120)) < 0.001, "flick distance independent of refresh rate")
+        check(travel(hz: 60) < 0, "flick preserves direction")
+        check(ScrollMomentum(velocity: .init(dx: 0, dy: 49), phased: false) == nil, "slow release stops immediately")
+        var flick = ScrollMomentum(velocity: .init(dx: 0, dy: 5000), phased: false)!
+        check(flick.advance(by: 1.0 / 60)!.dy < 30, "fast release is capped")
+        check(flick.advance(by: 0.2) == nil, "stale frames cancel momentum")
+        check((0..<90).contains { _ in flick.advance(by: 1.0 / 60)!.finished }, "flick settles")
+
         var c = TrackpadGestureClassifier()
         _ = c.update(pair(), at: 0, size: size)
         check(c.update(pair(x: 2), at: 0.01, size: size).isEmpty, "scroll waits for slop")

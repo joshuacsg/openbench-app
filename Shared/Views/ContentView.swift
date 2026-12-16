@@ -48,6 +48,47 @@ struct HostPickerView: View {
     @State private var manualPixelPort = "9000"
     @State private var manualPenPort = "9001"
 
+    #if os(iOS)
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var practicing = false
+    @State private var pickerID = UUID()
+    @State private var isSelecting = false
+
+    private func updateShortcut(_ phase: ScenePhase) {
+        guard !isSelecting else { return }
+        if phase == .active && !practicing {
+            HostShortcutRoute.pickers[pickerID] = selectSavedHost
+        } else {
+            HostShortcutRoute.pickers[pickerID] = nil
+        }
+    }
+    #endif
+
+    private func select(_ host: FluxHost) {
+        #if os(iOS)
+        guard !isSelecting else { return }
+        isSelecting = true
+        HostShortcutRoute.pickers[pickerID] = nil
+        HostShortcutRoute.sessions.add(browser)
+        #endif
+        onSelect(host)
+    }
+
+    private func selectSavedHost(_ host: SavedHost) {
+        select(FluxHost(
+            id: host.id,
+            name: host.name.isEmpty ? host.host : host.name,
+            pixelPort: host.pixelPort,
+            penPort: host.penPort,
+            version: "saved",
+            certSHA256: "",
+            endpoint: .hostPort(
+                host: .init(host.host),
+                port: .init(integerLiteral: host.pixelPort)
+            )
+        ))
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -58,18 +99,7 @@ struct HostPickerView: View {
                     Section("Saved") {
                         ForEach(saved.hosts) { host in
                             Button {
-                                onSelect(FluxHost(
-                                    id: host.id,
-                                    name: host.name.isEmpty ? host.host : host.name,
-                                    pixelPort: host.pixelPort,
-                                    penPort: host.penPort,
-                                    version: "saved",
-                                    certSHA256: "",
-                                    endpoint: .hostPort(
-                                        host: .init(host.host),
-                                        port: .init(integerLiteral: host.pixelPort)
-                                    )
-                                ))
+                                selectSavedHost(host)
                             } label: {
                                 HStack(spacing: 10) {
                                     Circle()
@@ -103,7 +133,7 @@ struct HostPickerView: View {
                     Section("Discovered") {
                         ForEach(browser.hosts) { host in
                             Button {
-                                onSelect(host)
+                                select(host)
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(host.name)
@@ -151,15 +181,24 @@ struct HostPickerView: View {
                             certSHA256: "",
                             endpoint: .hostPort(host: .init(manualHost), port: .init(integerLiteral: pp))
                         )
-                        onSelect(host)
+                        select(host)
                     }
                     .disabled(manualHost.isEmpty)
                 }
             }
-            .navigationTitle("FastPort")
+            .navigationTitle("OpenBench")
             .onAppear { saved.refresh() }
             .refreshable { saved.refresh() }
             .toolbar {
+                #if os(iOS)
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        practicing = true
+                    } label: {
+                        Label("Practice gestures", systemImage: "hand.tap")
+                    }
+                }
+                #endif
                 ToolbarItem(placement: .automatic) {
                     Button {
                         browser.stop()
@@ -179,8 +218,118 @@ struct HostPickerView: View {
                 }
             }
         }
+        #if os(iOS)
+        .onAppear {
+            isSelecting = false
+            HostShortcutRoute.sessions.remove(browser)
+            updateShortcut(scenePhase)
+        }
+        .fullScreenCover(isPresented: $practicing) { GesturePractice() }
+        .onChange(of: practicing) { _, _ in updateShortcut(scenePhase) }
+        .onChange(of: scenePhase) { _, phase in updateShortcut(phase) }
+        .onDisappear { HostShortcutRoute.pickers[pickerID] = nil }
+        .onChange(of: saved.hosts, initial: true) { _, _ in
+            SavedHostShortcuts.updateAppShortcutParameters()
+        }
+        #endif
     }
 }
+
+#if os(iOS)
+import AppIntents
+import UIKit
+
+// Only a visible, active picker can initiate a connection. Never leave a
+// pending host for the picker that appears after a disconnect.
+@MainActor
+private enum HostShortcutRoute {
+    static var pickers: [UUID: (SavedHost) -> Void] = [:]
+    // ContentView owns one browser per window across picker/stream transitions.
+    static let sessions = NSHashTable<ServiceBrowser>.weakObjects()
+}
+
+struct SavedHostEntity: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Saved Host"
+    static let defaultQuery = SavedHostQuery()
+
+    let id: String
+    let name: String
+
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "\(name)", subtitle: "\(id)")
+    }
+}
+
+struct SavedHostQuery: EntityStringQuery {
+    @MainActor
+    func suggestedEntities() async throws -> [SavedHostEntity] {
+        SavedHostsStore.shared.hosts.map {
+            SavedHostEntity(id: $0.id, name: $0.name.isEmpty ? $0.host : $0.name)
+        }
+    }
+
+    func entities(for identifiers: [String]) async throws -> [SavedHostEntity] {
+        let hosts = try await suggestedEntities()
+        return identifiers.compactMap { id in hosts.first { $0.id == id } }
+    }
+
+    func entities(matching string: String) async throws -> [SavedHostEntity] {
+        try await suggestedEntities().filter {
+            $0.name.localizedStandardContains(string) || $0.id.localizedStandardContains(string)
+        }
+    }
+}
+
+struct OpenSavedHostIntent: AppIntent {
+    static let title: LocalizedStringResource = "Open Saved Host"
+    static let openAppWhenRun = true
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+
+    @Parameter(title: "Host")
+    var host: SavedHostEntity
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Open \(\.$host)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        // Foreground launch can deliver the intent before SwiftUI activates.
+        for _ in 0..<40 {
+            try Task.checkCancellation()
+            if HostShortcutRoute.sessions.anyObject != nil {
+                return .result(dialog: "Disconnect the current session before opening another host.")
+            }
+            if UIApplication.shared.applicationState == .active,
+               HostShortcutRoute.pickers.count == 1,
+               let select = HostShortcutRoute.pickers.values.first {
+                guard let saved = SavedHostsStore.shared.hosts.first(where: { $0.id == host.id }) else {
+                    return .result(dialog: "This host is no longer saved.")
+                }
+                select(saved)
+                return .result(dialog: "Opening \(host.name).")
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return .result(dialog: "Open the host list in one window and try again.")
+    }
+}
+
+struct SavedHostShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: OpenSavedHostIntent(),
+            phrases: [
+                "Open \(\.$host) in \(.applicationName)",
+                "Connect to \(\.$host) with \(.applicationName)",
+                "Open a saved host in \(.applicationName)"
+            ],
+            shortTitle: "Open Saved Host",
+            systemImageName: "desktopcomputer"
+        )
+    }
+}
+#endif
 
 // MARK: - Glass button style
 
@@ -429,10 +578,18 @@ struct StreamView: View {
                             )
                         },
                         onZoomChanged: { newScale in
-                            viewportScale = newScale
-                            if newScale <= 1.05 {
-                                viewportOffset = .zero
+                            // Preserve the visible center as we zoom, even
+                            // when returning from a far corner of the map.
+                            let ratio = newScale / viewportScale
+                            func adjusted(_ offset: CGFloat, _ length: CGFloat) -> CGFloat {
+                                let limit = length * (newScale - 1) / 2
+                                return min(limit, max(-limit, offset * ratio))
                             }
+                            viewportOffset = CGPoint(
+                                x: adjusted(viewportOffset.x, geo.size.width),
+                                y: adjusted(viewportOffset.y, geo.size.height)
+                            )
+                            viewportScale = newScale
                         },
                         isVisible: $showMinimap
                     )
@@ -477,6 +634,7 @@ struct StreamView: View {
         }
 #if canImport(UIKit)
         .onChange(of: selectedDisplayID) { _, id in
+            fitDisplay()
             external.iPadDisplayID = id
         }
         .onChange(of: monitorAttached) { _, attached in
@@ -700,9 +858,28 @@ struct StreamView: View {
                 .allowsHitTesting(false)
 #endif
         }
+#if canImport(UIKit)
+        .overlay(alignment: .bottomLeading) {
+            if viewportScale > 1.01 {
+                Button(action: fitDisplay) {
+                    Label("Fit", systemImage: "arrow.down.right.and.arrow.up.left")
+                        .font(.subheadline.weight(.medium))
+                }
+                .buttonStyle(GlassButtonStyle())
+                .accessibilityLabel("Fit entire display")
+                .accessibilityValue(Text(viewportScale, format: .percent))
+                .padding(8)
+            }
+        }
+#endif
     }
 
 #if canImport(UIKit)
+    private func fitDisplay() {
+        viewportScale = 1
+        viewportOffset = .zero
+    }
+
     /// The iPad is a trackpad for the external monitor right now.
     private var monitorDrivesInput: Bool { external.inputTargetsMonitor }
 

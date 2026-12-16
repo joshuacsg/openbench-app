@@ -59,3 +59,7 @@ Linux/           Future: Rust/GTK or Flutter
 ## License
 
 MIT
+
+## Product reference
+
+[Nimvo review, viewer roadmap and device checks](docs/nimvo-reference.md)
