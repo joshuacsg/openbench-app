@@ -58,9 +58,18 @@ struct HostPickerView: View {
         guard !isSelecting else { return }
         if phase == .active && !practicing {
             HostShortcutRoute.pickers[pickerID] = selectSavedHost
+            CompanionBridge.shared.setPicker(pickerID) { host in
+                if let host { selectSavedHost(host) }
+                else { practicing = true }
+            }
         } else {
-            HostShortcutRoute.pickers[pickerID] = nil
+            removePicker()
         }
+    }
+
+    private func removePicker() {
+        HostShortcutRoute.pickers[pickerID] = nil
+        CompanionBridge.shared.setPicker(pickerID, select: nil)
     }
     #endif
 
@@ -68,7 +77,7 @@ struct HostPickerView: View {
         #if os(iOS)
         guard !isSelecting else { return }
         isSelecting = true
-        HostShortcutRoute.pickers[pickerID] = nil
+        removePicker()
         HostShortcutRoute.sessions.add(browser)
         #endif
         onSelect(host)
@@ -222,7 +231,7 @@ struct HostPickerView: View {
         .fullScreenCover(isPresented: $practicing) { GesturePractice() }
         .onChange(of: practicing) { _, _ in updateShortcut(scenePhase) }
         .onChange(of: scenePhase) { _, phase in updateShortcut(phase) }
-        .onDisappear { HostShortcutRoute.pickers[pickerID] = nil }
+        .onDisappear { removePicker() }
         .onChange(of: saved.hosts, initial: true) { _, _ in
             SavedHostShortcuts.updateAppShortcutParameters()
         }
@@ -466,6 +475,9 @@ struct StreamView: View {
 
     /// Media-paste (image/file) staging tray + flow state.
 #if canImport(UIKit)
+    @State private var watchSessionID = UUID()
+    @AppStorage("watch.controls") private var watchEnabled = false
+    @Environment(\.scenePhase) private var viewerPhase
     @State private var draftText = ""
     @State private var dictationHistory: [String] = []
     @State private var transferFailed = false
@@ -686,6 +698,7 @@ struct StreamView: View {
             }
         }
 #if canImport(UIKit)
+        .onChange(of: watchRegistration, initial: true) { _, _ in registerWatch() }
         .onChange(of: selectedDisplayID) { _, id in
             fitDisplay()
             external.iPadDisplayID = id
@@ -784,6 +797,7 @@ struct StreamView: View {
         .onDisappear {
             controlRepeater.cancelAll()
 #if canImport(UIKit)
+            CompanionBridge.shared.removeSession(watchSessionID)
             external.detachPrimary(session)
             session.isDecodePaused = false
 #endif
@@ -942,6 +956,35 @@ struct StreamView: View {
     }
 
 #if canImport(UIKit)
+    private struct WatchRegistration: Equatable {
+        let connected: Bool
+        let enabled: Bool
+        let monitor: Bool
+    }
+
+    private var watchRegistration: WatchRegistration {
+        let available = viewerPhase == .active && !showPasteModal && !showDisplaySidebar
+            && !showDisplayArrangement && pendingPasteItems.isEmpty && session.trustPrompt == nil
+        return WatchRegistration(connected: pillSession.state == .connected && available,
+                                 enabled: watchEnabled, monitor: monitorDrivesInput)
+    }
+
+    private func registerWatch() {
+        let registration = watchRegistration
+        let target = pillSession
+        CompanionBridge.shared.setSession(watchSessionID, connected: registration.connected,
+            allowed: registration.enabled ? Set(WatchAction.allCases) : []) { [weak target, weak inputManager] action in
+            guard let inputManager, target?.state == .connected,
+                  UserDefaults.standard.bool(forKey: "watch.controls") else { return false }
+            switch action {
+            case .previousSlide: inputManager.tapHostAction("ArrowLeft")
+            case .nextSlide: inputManager.tapHostAction("ArrowRight")
+            case .missionControl: inputManager.tapHostAction("MissionControl")
+            }
+            return true
+        }
+    }
+
     private func fitDisplay() {
         viewportScale = 1
         viewportOffset = .zero

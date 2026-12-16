@@ -57,7 +57,65 @@
 		5205EFC474E676B28D6B4B53 /* ExternalDisplayController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97F7BCD9C60E5211314AB108 /* ExternalDisplayController.swift */; };
 		C7F83764D4C2EEBEDDCD4509 /* ExternalDisplayControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8EBF4AA767B310550A6DF33 /* ExternalDisplayControls.swift */; };
 		E66172F43293FCF2B99C1E8D /* ExternalDisplayScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = C225B0759129979A0FAD0383 /* ExternalDisplayScene.swift */; };
+		CAFECE000000000000000014 /* CompanionBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFECE000000000000000000 /* CompanionBridge.swift */; };
+		CAFECE000000000000000015 /* ViewerIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFECE000000000000000001 /* ViewerIntent.swift */; };
+		CAFECE000000000000000018 /* RemoteProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFECE000000000000000004 /* RemoteProtocol.swift */; };
+		CAFECE000000000000000069 /* ViewerWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = CAFECE000000000000000065 /* ViewerWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		CAFECE000000000000000079 /* ViewerIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFECE000000000000000001 /* ViewerIntent.swift */; };
+		CAFECE00000000000000007A /* ViewerWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFECE000000000000000002 /* ViewerWidgets.swift */; };
+		CAFECE0000000000000000CD /* ViewerWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = CAFECE0000000000000000C9 /* ViewerWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		CAFECE0000000000000000E0 /* RemoteProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFECE000000000000000004 /* RemoteProtocol.swift */; };
+		CAFECE0000000000000000E1 /* ViewerWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFECE000000000000000005 /* ViewerWatchApp.swift */; };
+		CAFECE0000000000000000E2 /* WatchRemote.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFECE000000000000000006 /* WatchRemote.swift */; };
+		CAFECE0000000000000000E3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CAFECE000000000000000007 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		CAFECE000000000000000066 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1783F4C30E9900850574C1F3 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CAFECE000000000000000064;
+			remoteInfo = ViewerWidgets;
+		};
+		CAFECE0000000000000000CA /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1783F4C30E9900850574C1F3 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CAFECE0000000000000000C8;
+			remoteInfo = ViewerWatch;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		CAFECE000000000000000068 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				CAFECE000000000000000069 /* ViewerWidgets.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CAFECE0000000000000000CC /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				CAFECE0000000000000000CD /* ViewerWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		CAFECE000000000000000067 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = CAFECE000000000000000064 /* ViewerWidgets */; targetProxy = CAFECE000000000000000066 /* PBXContainerItemProxy */; };
+		CAFECE0000000000000000CB /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = CAFECE0000000000000000C8 /* ViewerWatch */; targetProxy = CAFECE0000000000000000CA /* PBXContainerItemProxy */; };
+/* End PBXTargetDependency section */
 
 /* Begin PBXFileReference section */
 		05E9258EB559C4E4AE42A3F6 /* InputManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputManager.swift; sourceTree = "<group>"; };
@@ -100,6 +158,16 @@
 		97F7BCD9C60E5211314AB108 /* ExternalDisplayController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalDisplayController.swift; sourceTree = "<group>"; };
 		A8EBF4AA767B310550A6DF33 /* ExternalDisplayControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalDisplayControls.swift; sourceTree = "<group>"; };
 		C225B0759129979A0FAD0383 /* ExternalDisplayScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalDisplayScene.swift; sourceTree = "<group>"; };
+		CAFECE000000000000000000 /* CompanionBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionBridge.swift; sourceTree = "<group>"; };
+		CAFECE000000000000000001 /* ViewerIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerIntent.swift; sourceTree = "<group>"; };
+		CAFECE000000000000000002 /* ViewerWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerWidgets.swift; sourceTree = "<group>"; };
+		CAFECE000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		CAFECE000000000000000004 /* RemoteProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteProtocol.swift; sourceTree = "<group>"; };
+		CAFECE000000000000000005 /* ViewerWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerWatchApp.swift; sourceTree = "<group>"; };
+		CAFECE000000000000000006 /* WatchRemote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchRemote.swift; sourceTree = "<group>"; };
+		CAFECE000000000000000007 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		CAFECE000000000000000065 /* ViewerWidgets.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = ViewerWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		CAFECE0000000000000000C9 /* ViewerWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ViewerWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -137,6 +205,8 @@
 				6071AAD1F109170839905716 /* macOS */,
 				CA853273A73E1BF381C178FB /* Shared */,
 				865BB712577BB4501688BF17 /* Products */,
+				CAFECE00000000000000000A /* Extensions */,
+				CAFECE00000000000000000B /* Watch */,
 			);
 			sourceTree = "<group>";
 		};
@@ -146,6 +216,8 @@
 				7C9A6A7E492A8240E811C9EB /* FastPort Host.app */,
 				57D717818534C8E1EDD9730B /* FastPort Viewer.app */,
 				52932D97415FF628DB801508 /* FastPort.app */,
+				CAFECE000000000000000065 /* ViewerWidgets.appex */,
+				CAFECE0000000000000000C9 /* ViewerWatch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -161,6 +233,7 @@
 				97F7BCD9C60E5211314AB108 /* ExternalDisplayController.swift */,
 				A8EBF4AA767B310550A6DF33 /* ExternalDisplayControls.swift */,
 				C225B0759129979A0FAD0383 /* ExternalDisplayScene.swift */,
+				CAFECE000000000000000000 /* CompanionBridge.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -197,6 +270,27 @@
 			path = Host;
 			sourceTree = "<group>";
 		};
+		CAFECE00000000000000000A /* Extensions */ = {
+			isa = PBXGroup;
+			children = (
+				CAFECE000000000000000001 /* ViewerIntent.swift */,
+				CAFECE000000000000000002 /* ViewerWidgets.swift */,
+				CAFECE000000000000000003 /* Info.plist */,
+			);
+			path = Extensions;
+			sourceTree = "<group>";
+		};
+		CAFECE00000000000000000B /* Watch */ = {
+			isa = PBXGroup;
+			children = (
+				CAFECE000000000000000004 /* RemoteProtocol.swift */,
+				CAFECE000000000000000005 /* ViewerWatchApp.swift */,
+				CAFECE000000000000000006 /* WatchRemote.swift */,
+				CAFECE000000000000000007 /* Assets.xcassets */,
+			);
+			path = Watch;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -206,10 +300,14 @@
 			buildPhases = (
 				157FAB6E111C82AF7B92E20D /* Sources */,
 				AA0000FA57704700000000A3 /* Resources */,
+				CAFECE000000000000000068 /* Embed App Extensions */,
+				CAFECE0000000000000000CC /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				CAFECE000000000000000067 /* PBXTargetDependency */,
+				CAFECE0000000000000000CB /* PBXTargetDependency */,
 			);
 			name = FastPort;
 			packageProductDependencies = (
@@ -252,6 +350,33 @@
 			productReference = 57D717818534C8E1EDD9730B /* FastPort Viewer.app */;
 			productType = "com.apple.product-type.application";
 		};
+		CAFECE000000000000000064 /* ViewerWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CAFECE00000000000000006C /* Build configuration list for PBXNativeTarget "ViewerWidgets" */;
+			buildPhases = (
+				CAFECE00000000000000006A /* Sources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = ViewerWidgets;
+			productName = ViewerWidgets;
+			productReference = CAFECE000000000000000065 /* ViewerWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		CAFECE0000000000000000C8 /* ViewerWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CAFECE0000000000000000D0 /* Build configuration list for PBXNativeTarget "ViewerWatch" */;
+			buildPhases = (
+				CAFECE0000000000000000CE /* Sources */,
+				CAFECE0000000000000000CF /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = ViewerWatch;
+			productName = ViewerWatch;
+			productReference = CAFECE0000000000000000C9 /* ViewerWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -288,6 +413,8 @@
 				00641C6FD3C6EF5804A86E61 /* FastPort */,
 				4ED1EFA2FBFB6C6078996B0E /* FastPort Host */,
 				91EDB5F847FD6DF2F1E1ADD3 /* FastPort Viewer */,
+				CAFECE000000000000000064 /* ViewerWidgets */,
+				CAFECE0000000000000000C8 /* ViewerWatch */,
 			);
 		};
 /* End PBXProject section */
@@ -298,6 +425,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA0000FA57704700000000A1 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CAFECE0000000000000000CF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CAFECE0000000000000000E3 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -331,6 +466,9 @@
 				5205EFC474E676B28D6B4B53 /* ExternalDisplayController.swift in Sources */,
 				C7F83764D4C2EEBEDDCD4509 /* ExternalDisplayControls.swift in Sources */,
 				E66172F43293FCF2B99C1E8D /* ExternalDisplayScene.swift in Sources */,
+				CAFECE000000000000000014 /* CompanionBridge.swift in Sources */,
+				CAFECE000000000000000015 /* ViewerIntent.swift in Sources */,
+				CAFECE000000000000000018 /* RemoteProtocol.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -371,6 +509,25 @@
 				7DBEF88FF97778B490023F36 /* PermissionChecker.swift in Sources */,
 				E6C16C38B30D7D03328B0DE1 /* VirtualDisplay.swift in Sources */,
 				B1F374EE3369E4FEDD5DAB6E /* VirtualDisplayManager.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CAFECE00000000000000006A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CAFECE000000000000000079 /* ViewerIntent.swift in Sources */,
+				CAFECE00000000000000007A /* ViewerWidgets.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CAFECE0000000000000000CE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CAFECE0000000000000000E0 /* RemoteProtocol.swift in Sources */,
+				CAFECE0000000000000000E1 /* ViewerWatchApp.swift in Sources */,
+				CAFECE0000000000000000E2 /* WatchRemote.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -630,6 +787,90 @@
 			};
 			name = Release;
 		};
+		CAFECE00000000000000006D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6T4Q524WV2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = FastPort;
+				MARKETING_VERSION = 1.0;
+				SKIP_INSTALL = YES;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = Extensions/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = com.joshiee.fastport.widgets;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_EXTENSION";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		CAFECE00000000000000006E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6T4Q524WV2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = FastPort;
+				MARKETING_VERSION = 1.0;
+				SKIP_INSTALL = YES;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = Extensions/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = com.joshiee.fastport.widgets;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_EXTENSION";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		CAFECE0000000000000000D1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6T4Q524WV2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = FastPort;
+				MARKETING_VERSION = 1.0;
+				SKIP_INSTALL = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				/* Unsigned CI can have the Watch SDK without the runtime required by actool. */
+				EXCLUDED_SOURCE_FILE_NAMES = "$(WATCH_ICON_EXCLUSIONS_$(CODE_SIGNING_ALLOWED))";
+				WATCH_ICON_EXCLUSIONS_NO = Assets.xcassets;
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.joshiee.fastport;
+				PRODUCT_BUNDLE_IDENTIFIER = com.joshiee.fastport.watchkitapp;
+				SDKROOT = watchos;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		CAFECE0000000000000000D2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6T4Q524WV2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = FastPort;
+				MARKETING_VERSION = 1.0;
+				SKIP_INSTALL = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				/* Unsigned CI can have the Watch SDK without the runtime required by actool. */
+				EXCLUDED_SOURCE_FILE_NAMES = "$(WATCH_ICON_EXCLUSIONS_$(CODE_SIGNING_ALLOWED))";
+				WATCH_ICON_EXCLUSIONS_NO = Assets.xcassets;
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.joshiee.fastport;
+				PRODUCT_BUNDLE_IDENTIFIER = com.joshiee.fastport.watchkitapp;
+				SDKROOT = watchos;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -668,6 +909,24 @@
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
+		};
+		CAFECE00000000000000006C /* Build configuration list for PBXNativeTarget "ViewerWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CAFECE00000000000000006D /* Debug */,
+				CAFECE00000000000000006E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CAFECE0000000000000000D0 /* Build configuration list for PBXNativeTarget "ViewerWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CAFECE0000000000000000D1 /* Debug */,
+				CAFECE0000000000000000D2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
 	};

@@ -20,6 +20,7 @@ public struct StreamSettingsView: View {
 
     #if os(iOS)
     @State private var practicing = false
+    @AppStorage("watch.controls") private var watchControls = false
     #endif
 
     // Lightweight defaults: 1080p / 30 fps / 5 Mbps favors latency and
@@ -55,6 +56,9 @@ public struct StreamSettingsView: View {
     public var body: some View {
         Menu {
             #if os(iOS)
+            Toggle(isOn: $watchControls) {
+                Label("Allow Apple Watch controls", systemImage: "applewatch")
+            }
             Button {
                 practicing = true
             } label: {
