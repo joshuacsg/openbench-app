@@ -38,15 +38,52 @@ struct ContentView: View {
     }
 }
 
+private struct HostRow: View {
+    let name: String
+    let detail: String
+    let online: Bool?
+
+    private var status: LocalizedStringKey {
+        switch online {
+        case .some(true): "Available"
+        case .some(false): "No reply"
+        case nil: "Checking"
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "desktopcomputer")
+                .font(.title2).foregroundStyle(.tint)
+                .frame(width: 32)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: name).font(.headline)
+                Text(verbatim: detail).font(.subheadline).foregroundStyle(.secondary)
+                    .monospacedDigit().lineLimit(2).truncationMode(.middle)
+                Label(status, systemImage: online == true ? "checkmark.circle.fill" : "circle.dotted")
+                    .font(.caption)
+                    .foregroundStyle(online == true ? Color.green : Color.secondary)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.forward").font(.footnote.bold()).foregroundStyle(.tertiary)
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .privacySensitive()
+    }
+}
+
 struct HostPickerView: View {
     @ObservedObject var browser: ServiceBrowser
     @ObservedObject var saved = SavedHostsStore.shared
     var onSelect: (FluxHost) -> Void
 
-    @State private var showManualConnect = false
+    #if os(macOS)
     @State private var manualHost = ""
     @State private var manualPixelPort = "9000"
     @State private var manualPenPort = "9001"
+    #endif
     @State private var renaming: SavedHost?
     @State private var nickname = ""
 
@@ -54,12 +91,17 @@ struct HostPickerView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var practicing = false
     @State private var pairing = false
+    @State private var showManualConnect = false
+    @State private var settings = false
+    private var pickerPresented: Bool {
+        practicing || pairing || showManualConnect || settings || renaming != nil
+    }
     @State private var pickerID = UUID()
     @State private var isSelecting = false
 
     private func updateShortcut(_ phase: ScenePhase) {
         guard !isSelecting else { return }
-        if phase == .active && !practicing && !pairing && renaming == nil {
+        if phase == .active && !pickerPresented {
             HostShortcutRoute.pickers[pickerID] = selectSavedHost
             CompanionBridge.shared.setPicker(pickerID) { host in
                 if let host { selectSavedHost(host) }
@@ -107,115 +149,106 @@ struct HostPickerView: View {
         renaming = host
     }
 
+    private func refreshHosts() {
+        browser.refresh()
+        saved.refresh()
+    }
+
+    @ViewBuilder private var savedRows: some View {
+        if !saved.hosts.isEmpty {
+            Section("Saved") {
+                ForEach(saved.hosts) { host in
+                    Button { selectSavedHost(host) } label: {
+                        HostRow(name: host.displayName,
+                                detail: host.pixelPort == 9000 && host.penPort == 9001
+                                    ? host.host : "\(host.host) · \(host.pixelPort) / \(host.penPort)",
+                                online: saved.online[host.id])
+                    }
+                    .buttonStyle(.plain)
+                    .swipeActions(allowsFullSwipe: false) {
+                        Button(role: .destructive) {
+                            #if os(iOS)
+                            if host.pixelPort == 9000 {
+                                CompanionKey.remove(account: CompanionKey.viewerAccount(address: host.host))
+                            }
+                            #endif
+                            saved.remove(host)
+                        } label: {
+                            Label("Remove", systemImage: "trash")
+                        }
+                        Button { editName(host) } label: {
+                            Label("Rename", systemImage: "pencil")
+                        }
+                        .tint(.blue)
+                    }
+                    .contextMenu {
+                        Button { editName(host) } label: {
+                            Label("Rename", systemImage: "pencil")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var nearbyRows: some View {
+        if !browser.hosts.isEmpty {
+            Section("Discovered") {
+                ForEach(browser.hosts) { host in
+                    Button { select(host) } label: {
+                        HostRow(name: host.name,
+                                detail: host.version == "unknown" ? "FastPort Host" : "FastPort Host · v\(host.version)",
+                                online: true)
+                    }.buttonStyle(.plain)
+                }
+            }
+        } else if browser.phase == .unavailable {
+            Section {
+                Label("Nearby discovery is unavailable. Check Wi-Fi and Local Network access.", systemImage: "wifi.exclamationmark")
+                    .foregroundStyle(.secondary)
+                Button("Try again", action: refreshHosts)
+            }
+        }
+    }
+
+    #if os(iOS)
+    @ViewBuilder private var connectionOptions: some View {
+        Section {
+            Button { pairing = true } label: {
+                HostActionRow(title: "Pair Mac", detail: "Scan a code for audio, commands and more", icon: "qrcode.viewfinder")
+            }
+            Button { showManualConnect = true } label: {
+                HostActionRow(title: "Connect by IP", detail: "Enter an IP address or hostname", icon: "network")
+            }
+        }
+        .buttonStyle(.plain)
+        Section {
+            Button { practicing = true } label: {
+                HostActionRow(title: "Practice gestures", detail: "Try the controls without connecting", icon: "hand.tap")
+            }.buttonStyle(.plain)
+        }
+    }
+    #endif
+
     var body: some View {
         NavigationStack {
             List {
-                // Saved hosts (reachable from anywhere — incl. Tailscale,
-                // where Bonjour can't browse). Health-checked via the
-                // host's unicast discovery responder.
-                if !saved.hosts.isEmpty {
-                    Section("Saved") {
-                        ForEach(saved.hosts) { host in
-                            Button {
-                                selectSavedHost(host)
-                            } label: {
-                                HStack(spacing: 10) {
-                                    Circle()
-                                        .fill(saved.online[host.id] == true
-                                              ? Color.green
-                                              : (saved.online[host.id] == false ? .red : .gray))
-                                        .frame(width: 9, height: 9)
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(verbatim: host.displayName)
-                                            .font(.headline)
-                                        Text("\(host.host)  ·  pixel:\(host.pixelPort) pen:\(host.penPort)")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                .padding(.vertical, 4)
-                            }
-                            .swipeActions {
-                                Button(role: .destructive) {
-                                    #if os(iOS)
-                                    if host.pixelPort == 9000 {
-                                        CompanionKey.remove(account: CompanionKey.viewerAccount(address: host.host))
-                                    }
-                                    #endif
-                                    saved.remove(host)
-                                } label: {
-                                    Label("Remove", systemImage: "trash")
-                                }
-                                Button { editName(host) } label: {
-                                    Label("Rename", systemImage: "pencil")
-                                }
-                                .tint(.blue)
-                            }
-                            .contextMenu {
-                                Button { editName(host) } label: {
-                                    Label("Rename", systemImage: "pencil")
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Discovered hosts via Bonjour
-                if !browser.hosts.isEmpty {
-                    Section("Discovered") {
-                        ForEach(browser.hosts) { host in
-                            Button {
-                                select(host)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(host.name)
-                                        .font(.headline)
-                                    Text("pixel:\(host.pixelPort) pen:\(host.penPort) v\(host.version)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                .padding(.vertical, 4)
-                            }
-                        }
-                    }
-                }
-
                 #if os(iOS)
-                Section {
-                    Button {
-                        pairing = true
-                    } label: {
-                        Label("Pair Mac", systemImage: "qrcode.viewfinder")
-                    }
-                    .accessibilityHint("Add audio, Mac commands and a display sized for this device.")
-                    if UIApplication.shared.supportsAlternateIcons {
-                        NavigationLink {
-                            AppIconPicker()
-                        } label: {
-                            Label("App icon", systemImage: "app.dashed")
-                        }
-                    }
-                }
+                if browser.hosts.isEmpty && saved.hosts.isEmpty { HostWelcome() }
                 #endif
-
+                savedRows
+                nearbyRows
+                #if os(iOS)
+                connectionOptions
+                #else
                 // Manual connect section
                 Section("Connect by IP") {
                     TextField("Host (IP or hostname)", text: $manualHost)
-                        #if os(iOS)
-                        .keyboardType(.URL)
-                        .autocapitalization(.none)
-                        #endif
                         .textFieldStyle(.roundedBorder)
                     HStack {
                         TextField("Pixel port", text: $manualPixelPort)
-                            #if os(iOS)
-                            .keyboardType(.numberPad)
-                            #endif
                             .textFieldStyle(.roundedBorder)
                         TextField("Pen port", text: $manualPenPort)
-                            #if os(iOS)
-                            .keyboardType(.numberPad)
-                            #endif
                             .textFieldStyle(.roundedBorder)
                     }
                     Button("Connect") {
@@ -237,6 +270,7 @@ struct HostPickerView: View {
                     .disabled(manualHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
                               (UInt16(manualPixelPort) ?? 0) == 0 || (UInt16(manualPenPort) ?? 0) == 0)
                 }
+                #endif
             }
             .navigationTitle(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "OpenBench")
             .onAppear { saved.refresh() }
@@ -251,24 +285,18 @@ struct HostPickerView: View {
             } message: { host in
                 Text("Clear the name to use \(host.name).")
             }
-            .refreshable { saved.refresh() }
+            .refreshable { refreshHosts() }
             .toolbar {
                 #if os(iOS)
-                ToolbarItem(placement: .topBarTrailing) { ViewerProtectionButton() }
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        practicing = true
-                    } label: {
-                        Label("Practice gestures", systemImage: "hand.tap")
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { settings = true } label: {
+                        Label("Settings", systemImage: "gearshape")
                     }
                 }
                 #endif
                 ToolbarItem(placement: .automatic) {
-                    Button {
-                        browser.stop()
-                        browser.start()
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
+                    Button(action: refreshHosts) {
+                        Label("Refresh host list", systemImage: "arrow.clockwise")
                     }
                     .help("Refresh host list")
                 }
@@ -281,10 +309,10 @@ struct HostPickerView: View {
             updateShortcut(scenePhase)
         }
         .sheet(isPresented: $pairing) { MacPairingView() }
-        .onChange(of: pairing) { _, _ in updateShortcut(scenePhase) }
-        .onChange(of: renaming) { _, _ in updateShortcut(scenePhase) }
+        .sheet(isPresented: $showManualConnect) { ManualHostForm(select: select) }
+        .sheet(isPresented: $settings) { ViewerSettings() }
         .fullScreenCover(isPresented: $practicing) { GesturePractice() }
-        .onChange(of: practicing) { _, _ in updateShortcut(scenePhase) }
+        .onChange(of: pickerPresented) { _, _ in updateShortcut(scenePhase) }
         .onChange(of: scenePhase) { _, phase in updateShortcut(phase) }
         .onDisappear { removePicker() }
         .onChange(of: saved.hosts, initial: true) { _, _ in

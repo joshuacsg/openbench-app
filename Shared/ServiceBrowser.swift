@@ -5,6 +5,7 @@
 // discovery module." The Rust module is for the host side and CLI
 // benchmarks; the native client uses the OS API.
 
+import Foundation
 import Network
 import Combine
 
@@ -23,7 +24,10 @@ public struct FluxHost: Identifiable, Hashable {
 
 /// Browses the local network for flux hosts advertising
 /// `_flux._udp.local.`. Publishes discovered hosts via Combine.
+@MainActor
 public final class ServiceBrowser: ObservableObject {
+    public enum Phase: Equatable { case idle, starting, browsing, unavailable }
+    @Published public private(set) var phase: Phase = .idle
     @Published public private(set) var hosts: [FluxHost] = []
 
     private var browser: NWBrowser?
@@ -31,40 +35,50 @@ public final class ServiceBrowser: ObservableObject {
     public init() {}
 
     public func start() {
+        guard browser == nil else { return }
+        phase = .starting
         let params = NWParameters()
         let browser = NWBrowser(
             for: .bonjour(type: "_flux._udp", domain: nil),
             using: params
         )
-        browser.browseResultsChangedHandler = { [weak self] results, changes in
-            print("[ServiceBrowser] results changed: \(results.count) results, \(changes.count) changes")
-            for result in results {
-                print("[ServiceBrowser]   endpoint: \(result.endpoint), metadata: \(result.metadata)")
+        self.browser = browser
+        browser.browseResultsChangedHandler = { [weak self, weak browser] results, _ in
+            Task { @MainActor in
+                guard let self, let browser, self.browser === browser else { return }
+                self.handleResults(results)
             }
-            self?.handleResults(results)
         }
-        browser.stateUpdateHandler = { state in
-            switch state {
-            case .ready:
-                print("[ServiceBrowser] browsing for _flux._udp.local.")
-            case .failed(let error):
-                print("[ServiceBrowser] failed: \(error)")
-            default:
-                break
+        browser.stateUpdateHandler = { [weak self, weak browser] state in
+            Task { @MainActor in
+                guard let self, let browser, self.browser === browser else { return }
+                switch state {
+                case .ready: self.phase = .browsing
+                case .waiting, .failed:
+                    self.hosts = []
+                    self.phase = .unavailable
+                default: break
+                }
             }
         }
         browser.start(queue: .main)
-        self.browser = browser
+    }
+
+    public func refresh() {
+        stop()
+        start()
     }
 
     public func stop() {
         browser?.cancel()
         browser = nil
+        phase = .idle
         hosts = []
     }
 
     private func handleResults(_ results: Set<NWBrowser.Result>) {
         var found: [FluxHost] = []
+        var seen = Set<String>()
         for result in results {
             guard case .service(let name, _, _, _) = result.endpoint else { continue }
             // TXT record may or may not be present — accept either way.
@@ -72,20 +86,21 @@ public final class ServiceBrowser: ObservableObject {
             if case .bonjour(let txt) = result.metadata {
                 dict = txt.dictionary
             }
+            let pixel = UInt16(dict["pixel_port"] ?? "") ?? 9000
+            let pen = UInt16(dict["pen_port"] ?? "") ?? 9001
+            guard pixel != 0, pen != 0, seen.insert(name).inserted else { continue }
             let host = FluxHost(
                 id: name,
                 name: name,
-                pixelPort: UInt16(dict["pixel_port"] ?? "") ?? 9000,
-                penPort: UInt16(dict["pen_port"] ?? "") ?? 9001,
+                pixelPort: pixel,
+                penPort: pen,
                 version: dict["version"] ?? "unknown",
                 certSHA256: dict["cert_sha256"] ?? "",
                 endpoint: result.endpoint
             )
             found.append(host)
         }
-        DispatchQueue.main.async {
-            self.hosts = found
-        }
+        hosts = found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 }
 

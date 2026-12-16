@@ -91,6 +91,7 @@
 		33E69EE3DC9A921B6B24FE0E /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DA0FE6A3EEF2AF1601C4A727 /* Localizable.xcstrings */; };
 		846784C9104149254E980358 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DA0FE6A3EEF2AF1601C4A727 /* Localizable.xcstrings */; };
 		D83B7A39A26441FD16BE3DE0 /* MacClipboardBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F5C198C5E5DF9E8F1EB0182 /* MacClipboardBridge.swift */; };
+		7EA8032D0CE72F714FF1A4D8 /* HostPickerTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = C357FA6FCBC4458E789E7780 /* HostPickerTools.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -209,6 +210,7 @@
 		DA0FE6A3EEF2AF1601C4A727 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "Localizable.xcstrings"; sourceTree = "<group>"; };
 		7BAC8B9C830335B13E2FAF74 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "iOS/InfoPlist.xcstrings"; sourceTree = "<group>"; };
 		8F5C198C5E5DF9E8F1EB0182 /* MacClipboardBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/MacClipboardBridge.swift"; sourceTree = SOURCE_ROOT; };
+		C357FA6FCBC4458E789E7780 /* HostPickerTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/HostPickerTools.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -280,6 +282,7 @@
 				CDB6B96AACD38FECB0B59C32 /* CompanionSettings.swift */,
 				0E9F85215B1B569121163739 /* CommandPalette.swift */,
 				B6A66CC08280B7168B6539A8 /* AppIconPicker.swift */,
+				C357FA6FCBC4458E789E7780 /* HostPickerTools.swift */,
 				C18EC4FAEFA82B3D0791169F /* TouchInputManager.swift */,
 				97F7BCD9C60E5211314AB108 /* ExternalDisplayController.swift */,
 				A8EBF4AA767B310550A6DF33 /* ExternalDisplayControls.swift */,
@@ -575,6 +578,7 @@
 				0EBBE9D71FA1BDD511890AE6 /* CompanionSettings.swift in Sources */,
 				DB228610C540E64620A1E4F3 /* CommandPalette.swift in Sources */,
 				A3416FEEEAAF470283344135 /* AppIconPicker.swift in Sources */,
+				7EA8032D0CE72F714FF1A4D8 /* HostPickerTools.swift in Sources */,
 				37229BEB26AB93AA904543C6 /* TouchInputManager.swift in Sources */,
 				4A1DBC6338B41B0C05A0DC29 /* TrustPromptView.swift in Sources */,
 				A5CCD1723A25D712CA35BA68 /* VideoDecoder.swift in Sources */,
