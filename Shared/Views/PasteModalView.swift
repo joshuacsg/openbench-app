@@ -107,7 +107,10 @@ struct PasteModalView: View {
     let initialText: String
     let connected: Bool
     @Binding var history: [String]
+    @ObservedObject var companion: ViewerCompanion
     let onSend: (String) -> Void
+    @State private var copying = false
+    @State private var copyFailed = false
     @StateObject private var voice = ReviewDictation()
     @AppStorage("dictation.locale") private var language = Locale.current.identifier
     @Environment(\.dismiss) private var dismiss
@@ -201,11 +204,32 @@ struct PasteModalView: View {
                     review
                 }
             }
+            .disabled(copying)
+            .interactiveDismissDisabled(copying)
             .padding()
             .navigationTitle("Review text")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(copying) }
+                if companion.ready {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button {
+                            copying = true
+                            companion.sendText(voice.draft) { copied in
+                                copying = false
+                                if copied { dismiss() } else { copyFailed = true }
+                            }
+                        } label: {
+                            if copying { ProgressView() }
+                            else { Label("Copy to Mac", systemImage: "doc.on.clipboard") }
+                        }
+                        .disabled(copying || !connected || !CompanionClipboard.valid(voice.draft)
+                                  || voice.listening || voice.requesting)
+                    }
+                }
+            }
+            .alert("The Mac didn’t confirm the copy.", isPresented: $copyFailed) {
+                Button("OK", role: .cancel) {}
             }
             .confirmationDialog("Line breaks press Return on the Mac and may submit commands.", isPresented: $confirmNewlines, titleVisibility: .visible) {
                 Button("Send with line breaks") { send() }
@@ -228,6 +252,9 @@ struct PasteModalView: View {
     private var statusMessage: String {
         if !connected { return String(localized: "Waiting for the Mac to reconnect.") }
         if let warning = voice.warning { return warning }
+        if companion.ready, !fits, CompanionClipboard.valid(voice.draft) {
+            return String(localized: "Too long to type. Use Copy to Mac to put this text on its clipboard.")
+        }
         return fits
             ? String(localized: "Dictation stays on this device. Only the text you send goes to your Mac.")
             : String(localized: "This draft is too long for a single message. Shorten it or send a text file.")

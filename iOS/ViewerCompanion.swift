@@ -43,6 +43,12 @@ final class ViewerCompanion: ObservableObject {
     private var address: String?
     private var fingerprint: String?
     private var link: CompanionLink?
+    let clipboard = CompanionClipboard()
+
+    func sendText(_ text: String, completion: @escaping (Bool) -> Void) {
+        clipboard.send(text, over: ready ? link : nil, completion: completion)
+    }
+
     private var audio = ViewerAudio()
     private var openingMicrophone: Task<Void, Never>?
     private var retry: Task<Void, Never>?
@@ -139,6 +145,7 @@ final class ViewerCompanion: ObservableObject {
     /// Keep only the short-lived display lease through a stream restart.
     /// The Mac expires it independently when the primary connection stalls.
     func pause() {
+        clipboard.cancel()
         fingerprint = nil
         retry?.cancel()
         attachmentCheck?.cancel()
@@ -167,6 +174,7 @@ final class ViewerCompanion: ObservableObject {
     }
 
     private func clearContext() {
+        clipboard.cancel()
         menuPaths = []
         status = CompanionStatus()
         lastRequest = nil
@@ -283,6 +291,8 @@ final class ViewerCompanion: ObservableObject {
             resizing = false
             status = value
             state = .ready
+        case .clipboard, .clipboardReceipt:
+            if ready { clipboard.process(message, over: link) }
         case .commands(let bundleID, let paths):
             if ready, bundleID == status.bundleID { menuPaths = paths }
         case .pcm(let data):

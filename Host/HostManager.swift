@@ -37,6 +37,7 @@ final class HostManager: ObservableObject {
     let virtualDisplay = VirtualDisplayManager()
 
     lazy var companion = HostCompanion(displays: virtualDisplay)
+    lazy var sharedText = MacClipboardBridge(companion: companion)
     private var certificateURL: URL?
     @Published private(set) var exitingProcesses = Set<ObjectIdentifier>()
     private var process: Process?
@@ -282,6 +283,7 @@ final class HostManager: ObservableObject {
             try proc.run()
             process = proc
             certificateURL = certificate
+            if companion.enabled { _ = sharedText }
             companion.start(certificateURL: certificate)
             statusMessage = "Starting…"
             localIP = Self.localIPv4Address()

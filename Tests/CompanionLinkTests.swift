@@ -26,6 +26,7 @@ struct CompanionLinkTests {
             .moveWindow(displayID: 12), .resize(longEdge: 1280, aspect: 1.25), .restore,
             .listen(enabled: true, quiet: true), .microphone(enabled: false, useAsDefault: false),
             .issue(.differentStream), .status(CompanionStatus(appName: "Editor", displayID: 37)),
+            .clipboard(id: UUID(), text: "Español · 你好"), .clipboardReceipt(id: UUID(), copied: true),
             .pcm(Data(repeating: 7, count: 4800))
         ]
         for message in packets {

@@ -1,7 +1,7 @@
 // ClipboardManager.swift — Monitors and writes the system clipboard,
 // bridging UIPasteboard / NSPasteboard to the flux ControlMessage protocol.
 //
-// On iOS there is no clipboard-change notification, so we poll every 500 ms.
+// The iOS viewer reads the local pasteboard only on an explicit paste action.
 // On macOS we poll NSPasteboard.changeCount on the same cadence.
 //
 // Loop-suppression: text that arrived from the host is stored in `lastSeen`
@@ -60,6 +60,15 @@ public final class ClipboardManager: ObservableObject {
         lastChangeCount = pb.changeCount
 #endif
     }
+
+#if canImport(UIKit)
+    /// A copy delivered through the paired stream should stay on this
+    /// device, without a second trip through Universal Clipboard.
+    @MainActor
+    func writeLocally(_ text: String) {
+        UIPasteboard.general.setItems([["public.utf8-plain-text": text]], options: [.localOnly: true])
+    }
+#endif
 
     // MARK: - Polling
 

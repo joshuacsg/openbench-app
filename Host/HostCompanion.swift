@@ -46,6 +46,12 @@ final class HostCompanion: ObservableObject {
     private var listener: NWListener?
     private var pending: [UUID: CompanionLink] = [:]
     private var link: CompanionLink?
+    let clipboard = CompanionClipboard()
+
+    func sendText(_ text: String, completion: @escaping (Bool) -> Void) {
+        clipboard.send(text, over: connected ? link : nil, completion: completion)
+    }
+
     private var attachment = StreamAttachment()
     private var commands = MacCommands()
     private let output = MicrophoneOutput()
@@ -225,6 +231,7 @@ final class HostCompanion: ObservableObject {
     }
 
     private func suspend() {
+        clipboard.cancel()
         connected = false
         commands = MacCommands()
         stopListening()
@@ -271,6 +278,8 @@ final class HostCompanion: ObservableObject {
         }
         guard attachment.attached else { return }
         switch message {
+        case .clipboard, .clipboardReceipt:
+            clipboard.process(message, over: link)
         case .listCommands:
             let now = ContinuousClock.now
             guard lastMenu.map({ $0.duration(to: now) >= .milliseconds(250) }) ?? true else { return }

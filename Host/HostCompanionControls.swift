@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HostCompanionControls: View {
     @ObservedObject var companion: HostCompanion
+    @ObservedObject var clipboard: MacClipboardBridge
     let streaming: Bool
     @State private var pairing = false
     @State private var revoking = false
@@ -22,6 +23,22 @@ struct HostCompanionControls: View {
                     Button("Revoke access", role: .destructive) { companion.revoke() }
                 } message: {
                     Text("This stops shared audio, the phone microphone and the temporary display. The main video stream stays on.")
+                }
+            }
+            if companion.connected {
+                Button("Send copied text to viewer") { clipboard.sendCurrent() }
+                Toggle("Share new text copies for this session",
+                       isOn: Binding(get: { clipboard.sharing }, set: clipboard.setSharing))
+                    .toggleStyle(.checkbox)
+                    .disabled(!companion.status.accessibility && !clipboard.sharing)
+                if clipboard.sharing {
+                    Text("Copies in supported apps go to the paired viewer until you disconnect.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let note = clipboard.note {
+                    Text(note).font(.caption2).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             if companion.status.listening || companion.status.microphone {
@@ -94,7 +111,7 @@ private struct HostPairingView: View {
                 Text("Keep this code private. It stays valid until you revoke access.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
-                Text("A paired device can request a temporary display, see supported commands for the active app, move its window, listen to system audio and send microphone audio while streaming.")
+                Text("A paired device can request a temporary display, see supported commands for the active app, move its window, listen to system audio, copy text to this Mac and send microphone audio while streaming.")
                 Text("Only pair devices you control. You can revoke access from the menu bar at any time.")
                     .foregroundStyle(.secondary)
                 if let notice = companion.notice { Text(notice).foregroundStyle(.orange) }

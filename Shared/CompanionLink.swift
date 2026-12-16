@@ -103,6 +103,8 @@ enum CompanionMessage: Codable, Equatable, Sendable {
     case listen(enabled: Bool, quiet: Bool)
     case microphone(enabled: Bool, useAsDefault: Bool)
     case issue(CompanionIssue)
+    case clipboard(id: UUID, text: String)
+    case clipboardReceipt(id: UUID, copied: Bool)
     case pcm(Data)
 
     static let maximumSize = 128 * 1024
@@ -283,5 +285,56 @@ final class CompanionLink {
     deinit {
         timer?.cancel()
         connection.cancel()
+    }
+}
+
+/// Clipboard exchange is one-shot. The sender keeps only a receipt callback,
+/// never a queue of clipboard contents. A changed peer invalidates all receipts.
+@MainActor
+final class CompanionClipboard {
+    static nonisolated let maxBytes = 16 * 1024
+    var receive: ((String) -> Bool)?
+    private var outstanding: (id: UUID, result: (Bool) -> Void)?
+    private var timeout: Task<Void, Never>?
+
+    static nonisolated func valid(_ value: String) -> Bool {
+        !value.isEmpty && value.utf8.count <= maxBytes && !value.utf8.contains(0)
+    }
+
+    func send(_ text: String, over link: CompanionLink?, completion: @escaping (Bool) -> Void) {
+        guard let link, link.ready, outstanding == nil, Self.valid(text) else {
+            completion(false)
+            return
+        }
+        let id = UUID()
+        outstanding = (id, completion)
+        timeout = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            self?.finish(id, success: false)
+        }
+        link.send(.clipboard(id: id, text: text))
+    }
+
+    func process(_ packet: CompanionMessage, over link: CompanionLink?) {
+        switch packet {
+        case .clipboard(let id, let text):
+            let accepted = Self.valid(text) && receive?(text) == true
+            link?.send(.clipboardReceipt(id: id, copied: accepted))
+        case .clipboardReceipt(let id, let copied):
+            finish(id, success: copied)
+        default: break
+        }
+    }
+
+    func cancel() {
+        if let id = outstanding?.id { finish(id, success: false) }
+    }
+
+    private func finish(_ id: UUID, success: Bool) {
+        guard let pending = outstanding, pending.id == id else { return }
+        outstanding = nil
+        timeout?.cancel()
+        timeout = nil
+        pending.result(success)
     }
 }

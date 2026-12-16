@@ -914,6 +914,14 @@ struct StreamView: View {
             // Incoming ClipboardSync from host → write to local clipboard.
 #if canImport(UIKit)
             let preferences = $profile
+            companion.clipboard.receive = { [weak clipboardManager] text in
+                guard UIApplication.shared.applicationState == .active,
+                      preferences.wrappedValue.receiveClipboard,
+                      let clipboardManager else { return false }
+                clipboardManager.writeLocally(text)
+                UIAccessibility.post(notification: .announcement, argument: String(localized: "Copied from Mac."))
+                return true
+            }
             session.onClipboardSync = { [weak clipboardManager] text in
                 if preferences.wrappedValue.receiveClipboard { clipboardManager?.write(text) }
             }
@@ -925,6 +933,7 @@ struct StreamView: View {
             controlRepeater.cancelAll()
 #if canImport(UIKit)
             cancelInput()
+            companion.clipboard.receive = nil
             companion.stop()
             CompanionBridge.shared.removeSession(watchSessionID)
             external.detachPrimary(session)
@@ -1296,7 +1305,8 @@ struct StreamView: View {
     private var pasteModalContent: some View {
 #if canImport(UIKit)
         PasteModalView(destination: host.name, initialText: draftText,
-                       connected: session.state == .connected, history: $dictationHistory) { text in
+                       connected: session.state == .connected, history: $dictationHistory,
+                       companion: companion) { text in
             inputManager.textInput(text)
         }
 #else

@@ -90,6 +90,7 @@
 		1B5C98E33DE3ABE581330E53 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DA0FE6A3EEF2AF1601C4A727 /* Localizable.xcstrings */; };
 		33E69EE3DC9A921B6B24FE0E /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DA0FE6A3EEF2AF1601C4A727 /* Localizable.xcstrings */; };
 		846784C9104149254E980358 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DA0FE6A3EEF2AF1601C4A727 /* Localizable.xcstrings */; };
+		D83B7A39A26441FD16BE3DE0 /* MacClipboardBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F5C198C5E5DF9E8F1EB0182 /* MacClipboardBridge.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -207,6 +208,7 @@
 		B6A66CC08280B7168B6539A8 /* AppIconPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/AppIconPicker.swift"; sourceTree = SOURCE_ROOT; };
 		DA0FE6A3EEF2AF1601C4A727 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "Localizable.xcstrings"; sourceTree = "<group>"; };
 		7BAC8B9C830335B13E2FAF74 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "iOS/InfoPlist.xcstrings"; sourceTree = "<group>"; };
+		8F5C198C5E5DF9E8F1EB0182 /* MacClipboardBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/MacClipboardBridge.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -315,6 +317,7 @@
 				52180883F72C39901A4B178B /* MicrophoneOutput.swift */,
 				16D48C516DD15CCC51F94A6C /* HostCompanion.swift */,
 				EF560AE829D06AF54A9F5AF2 /* HostCompanionControls.swift */,
+				8F5C198C5E5DF9E8F1EB0182 /* MacClipboardBridge.swift */,
 				46175A35F34B87EBA3CAA3A1 /* HostManager.swift */,
 				A1C0FFEE0000000000000002 /* HostControl.swift */,
 				98BC4B06800EF5D7458C2A67 /* PermissionChecker.swift */,
@@ -622,6 +625,7 @@
 				B472A8DA8CA272A1831D7DD0 /* CompanionLink.swift in Sources */,
 				F960836D3057B4481AEE8556 /* HostCompanion.swift in Sources */,
 				2F737A511388C77DA157B654 /* HostCompanionControls.swift in Sources */,
+				D83B7A39A26441FD16BE3DE0 /* MacClipboardBridge.swift in Sources */,
 				9E777745F882F045D3568AB3 /* HostManager.swift in Sources */,
 				A1C0FFEE0000000000000001 /* HostControl.swift in Sources */,
 				7DBEF88FF97778B490023F36 /* PermissionChecker.swift in Sources */,
