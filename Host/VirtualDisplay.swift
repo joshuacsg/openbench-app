@@ -41,21 +41,55 @@ enum VirtualDisplayPreset: String, CaseIterable, Identifiable {
 }
 
 struct VirtualDisplayConfig: Equatable {
-    var preset: VirtualDisplayPreset
-    var hiDPI: Bool
-    var refreshRate: Double = 60
+    let width: Int
+    let height: Int
+    let hiDPI: Bool
+    let refreshRate: Double
+    let isAdaptive: Bool
+
+    init(preset: VirtualDisplayPreset, hiDPI: Bool, refreshRate: Double = 60) {
+        width = preset.width
+        height = preset.height
+        self.hiDPI = hiDPI
+        self.refreshRate = refreshRate
+        isAdaptive = false
+    }
+
+    /// Aspect is width / height. Pass 1.6 for the fixed 16:10 shape.
+    /// Compare resolved point sizes so small ratio changes can reuse a lease.
+    init(longEdge: Int, aspect: Double) throws {
+        guard [960, 1120, 1280, 1440].contains(longEdge),
+              aspect.isFinite, aspect > 0 else {
+            throw VirtualDisplayError.invalidGeometry
+        }
+        // Keep the short edge usable (at least 960 backing pixels). Both
+        // branches are bounded by longEdge even for extreme finite ratios.
+        let edge = Double(longEdge)
+        let short = max(480, Int((aspect >= 1 ? edge / aspect : edge * aspect).rounded()))
+        width = aspect >= 1 ? longEdge : short
+        height = aspect >= 1 ? short : longEdge
+        hiDPI = true
+        refreshRate = 60
+        isAdaptive = true
+    }
+
+    var name: String { isAdaptive ? "FastPort Adaptive Display" : "FastPort Display" }
+    var serial: UInt32 { isAdaptive ? 2 : 1 }
 
     /// Backing-store scale: HiDPI renders 2 pixels per point.
     var scale: Int { hiDPI ? 2 : 1 }
 }
 
 enum VirtualDisplayError: LocalizedError {
+    case invalidGeometry
     case unsupported
     case createFailed
     case applyFailed
 
     var errorDescription: String? {
         switch self {
+        case .invalidGeometry:
+            return "Expected a long edge of 960, 1120, 1280 or 1440 points and a finite positive aspect ratio"
         case .unsupported:
             return "Virtual display unavailable: this macOS lacks the private CGVirtualDisplay API"
         case .createFailed:
@@ -67,8 +101,15 @@ enum VirtualDisplayError: LocalizedError {
 }
 
 @MainActor
-final class VirtualDisplay {
-    static let displayName = "FastPort Display"
+protocol ManagedVirtualDisplay: AnyObject {
+    var config: VirtualDisplayConfig { get }
+    var displayID: CGDirectDisplayID { get }
+    var currentMode: (points: CGSize, pixels: CGSize, refreshRate: Double)? { get }
+}
+
+@MainActor
+final class VirtualDisplay: ManagedVirtualDisplay {
+    private let lifetime: DisplayLifetime
 
     /// True when all four private classes exist at runtime.
     static var isSupported: Bool {
@@ -81,37 +122,37 @@ final class VirtualDisplay {
     let displayID: CGDirectDisplayID
     private let display: CGVirtualDisplay
 
-    /// Create the display and apply `config`. `onTerminate` fires (on
-    /// the main queue, with this display's id) when WindowServer tears
-    /// the display down — including after we release it ourselves.
+    /// Only report termination while the owner still holds this display.
+    /// WindowServer may reuse the numeric ID after a resize.
     init(
         config: VirtualDisplayConfig,
-        onTerminate: @escaping @MainActor (CGDirectDisplayID) -> Void
+        onTerminate: @escaping @MainActor (any ManagedVirtualDisplay) -> Void
     ) throws {
         guard Self.isSupported else { throw VirtualDisplayError.unsupported }
 
         let descriptor = CGVirtualDisplayDescriptor()
         descriptor.queue = DispatchQueue.main
-        descriptor.name = Self.displayName
-        descriptor.maxPixelsWide = UInt32(config.preset.width * config.scale)
-        descriptor.maxPixelsHigh = UInt32(config.preset.height * config.scale)
+        descriptor.name = config.name
+        descriptor.maxPixelsWide = UInt32(config.width * config.scale)
+        descriptor.maxPixelsHigh = UInt32(config.height * config.scale)
         // Physical size at ~110 points per inch (a typical desktop
         // monitor) so macOS picks sensible UI scaling defaults.
         descriptor.sizeInMillimeters = CGSize(
-            width: Double(config.preset.width) / 110 * 25.4,
-            height: Double(config.preset.height) / 110 * 25.4
+            width: Double(config.width) / 110 * 25.4,
+            height: Double(config.height) / 110 * 25.4
         )
         // Stable identity so macOS remembers the display arrangement
         // across launches.
         descriptor.vendorID = 0x4650  // "FP"
         descriptor.productID = 0x0001
-        descriptor.serialNum = 0x0001
-        let idBox = DisplayIDBox()
+        descriptor.serialNum = config.serial
+        let lifetime = DisplayLifetime(onTerminate: onTerminate)
         descriptor.terminationHandler = { _, _ in
-            MainActor.assumeIsolated { onTerminate(idBox.id) }
+            MainActor.assumeIsolated { lifetime.terminate() }
         }
 
-        guard let display = CGVirtualDisplay(descriptor: descriptor) else {
+        guard let display = CGVirtualDisplay(descriptor: descriptor),
+              display.displayID != kCGNullDirectDisplay else {
             throw VirtualDisplayError.createFailed
         }
 
@@ -121,18 +162,21 @@ final class VirtualDisplay {
         // offers each at 2× backing pixels (bounded by maxPixels).
         settings.modes = [
             CGVirtualDisplayMode(
-                width: UInt(config.preset.width),
-                height: UInt(config.preset.height),
+                width: UInt(config.width),
+                height: UInt(config.height),
                 refreshRate: config.refreshRate
             ),
         ]
         guard display.apply(settings) else { throw VirtualDisplayError.applyFailed }
 
+        guard !lifetime.ended else { throw VirtualDisplayError.createFailed }
         self.display = display
         self.displayID = display.displayID
-        idBox.id = display.displayID
+        self.lifetime = lifetime
         self.config = config
         selectMode()
+        guard !lifetime.ended else { throw VirtualDisplayError.createFailed }
+        lifetime.owner = self
     }
 
     /// Current size in points and backing pixels, read back from
@@ -150,39 +194,56 @@ final class VirtualDisplay {
     /// mode matching the config (the 2× one for HiDPI). The mode list
     /// can lag creation slightly, so retry briefly.
     private func selectMode(attempt: Int = 0) {
-        let wantW = config.preset.width
-        let wantPixelW = wantW * config.scale
+        guard !lifetime.ended else { return }
+        func matches(_ mode: CGDisplayMode) -> Bool {
+            mode.width == config.width && mode.height == config.height &&
+            mode.pixelWidth == config.width * config.scale &&
+            mode.pixelHeight == config.height * config.scale
+        }
+        if let current = CGDisplayCopyDisplayMode(displayID), matches(current) { return }
+        guard attempt < 10 else {
+            print("[VirtualDisplay] requested mode did not settle for id=\(displayID)")
+            // A lease must never silently fall back to 1×.
+            if config.isAdaptive { lifetime.terminate() }
+            return
+        }
         let options = [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary
         let modes = (CGDisplayCopyAllDisplayModes(displayID, options) as? [CGDisplayMode]) ?? []
-        if let current = CGDisplayCopyDisplayMode(displayID),
-           current.width == wantW, current.pixelWidth == wantPixelW {
+        if let mode = modes.first(where: matches), applyMode(mode), !config.isAdaptive {
             return
         }
-        guard let mode = modes.first(where: {
-            $0.width == wantW && $0.height == config.preset.height && $0.pixelWidth == wantPixelW
-        }) else {
-            guard attempt < 10 else {
-                print("[VirtualDisplay] mode \(wantW)pt/\(wantPixelW)px never appeared")
-                return
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-                self?.selectMode(attempt: attempt + 1)
-            }
-            return
+        // Recheck adaptive modes even after a successful configuration.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            self?.selectMode(attempt: attempt + 1)
         }
+    }
+
+    private func applyMode(_ mode: CGDisplayMode) -> Bool {
         var configRef: CGDisplayConfigRef?
-        guard CGBeginDisplayConfiguration(&configRef) == .success else { return }
-        CGConfigureDisplayWithDisplayMode(configRef, displayID, mode, nil)
-        let result = CGCompleteDisplayConfiguration(configRef, .forSession)
-        if result != .success {
-            print("[VirtualDisplay] mode switch failed: \(result.rawValue)")
+        guard CGBeginDisplayConfiguration(&configRef) == .success else { return false }
+        guard CGConfigureDisplayWithDisplayMode(configRef, displayID, mode, nil) == .success else {
+            CGCancelDisplayConfiguration(configRef)
+            return false
         }
+        return CGCompleteDisplayConfiguration(configRef, .forSession) == .success
     }
 }
 
-/// Lets the termination handler (built before the display exists)
-/// report which display it belonged to.
+/// The descriptor retains its handler. A weak owner prevents a retain cycle
+/// and makes callbacks for released displays harmless.
 @MainActor
-private final class DisplayIDBox {
-    var id: CGDirectDisplayID = kCGNullDirectDisplay
+private final class DisplayLifetime {
+    weak var owner: VirtualDisplay?
+    private(set) var ended = false
+    private let onTerminate: @MainActor (any ManagedVirtualDisplay) -> Void
+
+    init(onTerminate: @escaping @MainActor (any ManagedVirtualDisplay) -> Void) {
+        self.onTerminate = onTerminate
+    }
+
+    func terminate() {
+        guard !ended else { return }
+        ended = true
+        if let owner { onTerminate(owner) }
+    }
 }
