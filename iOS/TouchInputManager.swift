@@ -184,10 +184,6 @@ struct TouchViewport {
 #if canImport(UIKit)
 import UIKit
 
-private final class TouchKeyBar: UIInputView, UIInputViewAudioFeedback {
-    var enableInputClicksWhenVisible: Bool { true }
-}
-
 /// A transparent overlay view that captures all touch and keyboard
 /// input and forwards it to an InputManager. Sits on top of the
 /// Metal video view.
@@ -233,7 +229,11 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     public var onDragLockChanged: ((Bool) -> Void)?
     public var followPointer: Bool = true
     public var trackingSpeed: CGFloat = 1
-    public var keyClicksEnabled: Bool = false
+    public var keyClicksEnabled: Bool = false {
+        didSet {
+            if keyClicksEnabled && !oldValue { KeyClicks.shared.prepare() }
+        }
+    }
     private var speed: CGFloat { trackingSpeed.isFinite ? min(4, max(0.25, trackingSpeed)) : 1 }
 
     /// In this full-size overlay's coordinates. Resize the active area
@@ -1273,7 +1273,6 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
             }
             pendingModifiers = 0
         }
-        if !text.isEmpty { playKeyClick() }
         inputManager?.textInput(text)
     }
 
@@ -1310,12 +1309,8 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     }
 
     @objc private func toggleModifier(_ sender: UIButton) {
-        playKeyClick()
+        if keyClicksEnabled { KeyClicks.shared.play(.modifier) }
         pendingModifiers ^= UInt16(sender.tag)
-    }
-
-    private func playKeyClick() {
-        if keyClicksEnabled { UIDevice.current.playInputClick() }
     }
 
     private var heldKeys: [UIKeyboardHIDUsage: (name: String, bits: UInt16)] = [:]
@@ -1336,7 +1331,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     public override var inputAccessoryView: UIView? { keyBar }
 
     private func makeKeyBar() -> UIView {
-        let bar = TouchKeyBar(
+        let bar = UIInputView(
             frame: CGRect(x: 0, y: 0, width: 0, height: 92),
             inputViewStyle: .keyboard
         )
@@ -1393,6 +1388,8 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
 
     @objc private func keyBarDown(_ sender: UIButton) {
         let entry = Self.keyBarKeys[sender.tag]
+        // One click per physical tap, independent of arrow auto-repeat.
+        if keyClicksEnabled { KeyClicks.shared.play(.navigation) }
         let bits = pendingModifiers
         tapKey(entry.key)
         keyRepeatTimer?.invalidate()
@@ -1416,7 +1413,6 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     }
 
     private func tapKey(_ key: String, repeating: UInt16? = nil) {
-        playKeyClick()
         let bits = repeating ?? pendingModifiers
         if repeating == nil && bits != 0 { pendingModifiers = 0 }
         inputManager?.keyDown(key, modifiers: bits)
@@ -1432,7 +1428,6 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
                 // ⌘C from a Magic Keyboard works end-to-end now.
                 let bits = modifierBits(key.modifierFlags)
                 heldKeys[key.keyCode] = (name, bits)
-                playKeyClick()
                 inputManager?.keyDown(name, modifiers: bits)
             }
         }

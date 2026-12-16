@@ -78,6 +78,7 @@
 		B472A8DA8CA272A1831D7DD0 /* CompanionLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2616BDBD68A29DC6C5E2859 /* CompanionLink.swift */; };
 		F960836D3057B4481AEE8556 /* HostCompanion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16D48C516DD15CCC51F94A6C /* HostCompanion.swift */; };
 		2F737A511388C77DA157B654 /* HostCompanionControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF560AE829D06AF54A9F5AF2 /* HostCompanionControls.swift */; };
+		BB826528A75DEAE09FE66A2B /* KeyClicks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5975128728428A2D3627F7DC /* KeyClicks.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -187,6 +188,7 @@
 		B2616BDBD68A29DC6C5E2859 /* CompanionLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/CompanionLink.swift"; sourceTree = SOURCE_ROOT; };
 		16D48C516DD15CCC51F94A6C /* HostCompanion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostCompanion.swift"; sourceTree = SOURCE_ROOT; };
 		EF560AE829D06AF54A9F5AF2 /* HostCompanionControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostCompanionControls.swift"; sourceTree = SOURCE_ROOT; };
+		5975128728428A2D3627F7DC /* KeyClicks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/KeyClicks.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -211,6 +213,7 @@
 				1BEA12463868C098BDA8A44F /* ViewerProfile.swift */,
 				5DAD8A618C1F0E95E362766A /* ViewerInputDeck.swift */,
 				174DD43AE87872A28752CC99 /* ViewerAudio.swift */,
+				5975128728428A2D3627F7DC /* KeyClicks.swift */,
 				EE2E2F081BA30D040D08F35A /* TouchInputManager.swift */,
 				06D23CAEBAD61468B72E9069 /* ExternalDisplayController.swift */,
 				868EDEC831D31A64FD23AEF5 /* ExternalDisplayControls.swift */,
@@ -492,6 +495,7 @@
 				15D97C14F4CDD9FB05F78443 /* ViewerInputDeck.swift in Sources */,
 				2ED931E93F2D126F12F2B529 /* ViewerAudio.swift in Sources */,
 				24DE4F6C13F59958BE83D3AF /* CompanionLink.swift in Sources */,
+				BB826528A75DEAE09FE66A2B /* KeyClicks.swift in Sources */,
 				FFA8E943BB04AA5A8D874E1E /* TouchInputManager.swift in Sources */,
 				A73096CD93F8C4CEB46027CC /* TrustPromptView.swift in Sources */,
 				9B190063017EC21972EB001E /* VideoDecoder.swift in Sources */,

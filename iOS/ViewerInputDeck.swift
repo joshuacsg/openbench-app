@@ -151,7 +151,7 @@ private struct MacKeyDeck: View {
             HStack(spacing: 3) {
                 modifier("⇧", "Shift", 1)
                 keys(symbols ? ".,?!'[]" : "zxcvbnm")
-                key("⌫", "Backspace")
+                key("⌫", "Backspace", click: .delete)
             }
             HStack(spacing: 3) {
                 key("esc", "Escape")
@@ -166,18 +166,21 @@ private struct MacKeyDeck: View {
             }
             HStack(spacing: 3) {
                 cap(symbols ? "ABC" : "123", active: symbols) { symbols.toggle() }
-                key("space", "Space")
-                key("return", "Enter")
+                key("space", "Space", click: .space)
+                key("return", "Enter", click: .enter)
             }
         }
         .font(.system(.callout, design: .rounded, weight: .medium))
         .environment(\.colorScheme, .dark)
+        .onChange(of: clicks, initial: true) {
+            if clicks { KeyClicks.shared.prepare() }
+        }
     }
 
     private func keys(_ row: String) -> some View {
         ForEach(Array(row), id: \.self) { letter in
             let value = String(letter)
-            cap(modifiers & 1 == 1 ? value.uppercased() : value, letter: true) {
+            cap(modifiers & 1 == 1 ? value.uppercased() : value, letter: true, click: .character(letter)) {
                 if modifiers == 0 || modifiers == 1 {
                     input.textInput(modifiers == 1 ? value.uppercased() : value)
                     modifiers = 0
@@ -192,8 +195,8 @@ private struct MacKeyDeck: View {
             .accessibilityAddTraits(modifiers & mask == 0 ? [] : .isSelected)
     }
 
-    private func key(_ label: String, _ key: String) -> some View {
-        cap(label) { tap(key) }.accessibilityLabel(Text(key))
+    private func key(_ label: String, _ key: String, click: KeyClick = .navigation) -> some View {
+        cap(label, click: click) { tap(key) }.accessibilityLabel(Text(key))
     }
 
     private func tap(_ key: String) {
@@ -203,9 +206,9 @@ private struct MacKeyDeck: View {
     }
 
     private func cap(_ title: String, active: Bool = false, letter: Bool = false,
-                     action: @escaping () -> Void) -> some View {
+                     click: KeyClick = .modifier, action: @escaping () -> Void) -> some View {
         Button {
-            if clicks { UIDevice.current.playInputClick() }
+            if clicks { KeyClicks.shared.play(click) }
             action()
         } label: {
             Text(verbatim: title).lineLimit(1).minimumScaleFactor(0.65)
