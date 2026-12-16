@@ -51,12 +51,13 @@ struct HostPickerView: View {
     #if os(iOS)
     @Environment(\.scenePhase) private var scenePhase
     @State private var practicing = false
+    @State private var pairing = false
     @State private var pickerID = UUID()
     @State private var isSelecting = false
 
     private func updateShortcut(_ phase: ScenePhase) {
         guard !isSelecting else { return }
-        if phase == .active && !practicing {
+        if phase == .active && !practicing && !pairing {
             HostShortcutRoute.pickers[pickerID] = selectSavedHost
             CompanionBridge.shared.setPicker(pickerID) { host in
                 if let host { selectSavedHost(host) }
@@ -128,6 +129,11 @@ struct HostPickerView: View {
                             }
                             .swipeActions {
                                 Button(role: .destructive) {
+                                    #if os(iOS)
+                                    if host.pixelPort == 9000 {
+                                        CompanionKey.remove(account: CompanionKey.viewerAccount(address: host.host))
+                                    }
+                                    #endif
                                     saved.remove(host)
                                 } label: {
                                     Label("Remove", systemImage: "trash")
@@ -156,6 +162,17 @@ struct HostPickerView: View {
                         }
                     }
                 }
+
+                #if os(iOS)
+                Section {
+                    Button {
+                        pairing = true
+                    } label: {
+                        Label("Pair Mac", systemImage: "qrcode.viewfinder")
+                    }
+                    .accessibilityHint("Add audio, Mac commands and a display sized for this device.")
+                }
+                #endif
 
                 // Manual connect section
                 Section("Connect by IP") {
@@ -228,6 +245,8 @@ struct HostPickerView: View {
             HostShortcutRoute.sessions.remove(browser)
             updateShortcut(scenePhase)
         }
+        .sheet(isPresented: $pairing) { MacPairingView() }
+        .onChange(of: pairing) { _, _ in updateShortcut(scenePhase) }
         .fullScreenCover(isPresented: $practicing) { GesturePractice() }
         .onChange(of: practicing) { _, _ in updateShortcut(scenePhase) }
         .onChange(of: scenePhase) { _, phase in updateShortcut(phase) }

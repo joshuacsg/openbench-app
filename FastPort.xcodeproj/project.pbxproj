@@ -79,6 +79,7 @@
 		F960836D3057B4481AEE8556 /* HostCompanion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16D48C516DD15CCC51F94A6C /* HostCompanion.swift */; };
 		2F737A511388C77DA157B654 /* HostCompanionControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF560AE829D06AF54A9F5AF2 /* HostCompanionControls.swift */; };
 		BB826528A75DEAE09FE66A2B /* KeyClicks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5975128728428A2D3627F7DC /* KeyClicks.swift */; };
+		412450C70A6C8DAE59D55250 /* MacPairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17C07C89FB5F7C39E664CBC7 /* MacPairingView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -189,6 +190,7 @@
 		16D48C516DD15CCC51F94A6C /* HostCompanion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostCompanion.swift"; sourceTree = SOURCE_ROOT; };
 		EF560AE829D06AF54A9F5AF2 /* HostCompanionControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostCompanionControls.swift"; sourceTree = SOURCE_ROOT; };
 		5975128728428A2D3627F7DC /* KeyClicks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/KeyClicks.swift"; sourceTree = SOURCE_ROOT; };
+		17C07C89FB5F7C39E664CBC7 /* MacPairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/MacPairingView.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -254,6 +256,7 @@
 				5DAD8A618C1F0E95E362766A /* ViewerInputDeck.swift */,
 				174DD43AE87872A28752CC99 /* ViewerAudio.swift */,
 				5975128728428A2D3627F7DC /* KeyClicks.swift */,
+				17C07C89FB5F7C39E664CBC7 /* MacPairingView.swift */,
 				C18EC4FAEFA82B3D0791169F /* TouchInputManager.swift */,
 				97F7BCD9C60E5211314AB108 /* ExternalDisplayController.swift */,
 				A8EBF4AA767B310550A6DF33 /* ExternalDisplayControls.swift */,
@@ -496,6 +499,7 @@
 				2ED931E93F2D126F12F2B529 /* ViewerAudio.swift in Sources */,
 				24DE4F6C13F59958BE83D3AF /* CompanionLink.swift in Sources */,
 				BB826528A75DEAE09FE66A2B /* KeyClicks.swift in Sources */,
+				412450C70A6C8DAE59D55250 /* MacPairingView.swift in Sources */,
 				37229BEB26AB93AA904543C6 /* TouchInputManager.swift in Sources */,
 				4A1DBC6338B41B0C05A0DC29 /* TrustPromptView.swift in Sources */,
 				A5CCD1723A25D712CA35BA68 /* VideoDecoder.swift in Sources */,
