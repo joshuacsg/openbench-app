@@ -398,11 +398,12 @@ struct GlassButtonStyle: ButtonStyle {
 /// menu's own @AppStorage changes redraw it.
 private struct StreamSettingsMenu: View, Equatable {
     let session: StreamSession
+    @Binding var practicing: Bool
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.session === rhs.session }
 
     var body: some View {
-        StreamSettingsView { fps, bitrateKbps, maxDimension in
+        StreamSettingsView(onPracticeChange: { practicing = $0 }) { fps, bitrateKbps, maxDimension in
             session.sendControl(.setStreamSettings(
                 fps: fps,
                 bitrateKbps: bitrateKbps,
@@ -496,6 +497,7 @@ struct StreamView: View {
 
     /// Soft keyboard visibility toggle (iOS only).
     @State private var showKeyboard = false
+    @State private var practicing = false
 
 #if canImport(UIKit)
     @State private var profile: ViewerProfile
@@ -518,7 +520,7 @@ struct StreamView: View {
     }
 
     private var presentingControls: Bool {
-        showControls || showCompanion || showCommands || showPasteModal ||
+        practicing || showControls || showCompanion || showCommands || showPasteModal ||
             showDisplaySidebar || showDisplayArrangement
     }
 
@@ -553,6 +555,7 @@ struct StreamView: View {
 #if canImport(UIKit)
     @State private var watchSessionID = UUID()
     @AppStorage("watch.controls") private var watchEnabled = false
+    @State private var watchPreviewEnabled = false
     @Environment(\.scenePhase) private var viewerPhase
     @State private var draftText = ""
     @State private var dictationHistory: [String] = []
@@ -617,6 +620,7 @@ struct StreamView: View {
                                   monitorAttached: monitorAttached)
             }
             .onChange(of: viewerPhase) { _, phase in
+                if phase != .active { watchPreviewEnabled = false }
                 if phase == .background {
                     companion.stop()
                     cancelInput()
@@ -657,7 +661,7 @@ struct StreamView: View {
 #endif
     }
 
-    private var streamingView: some View {
+    private var interactiveCanvas: some View {
         ZStack {
             Color(white: 0.08).ignoresSafeArea()
 
@@ -806,6 +810,10 @@ struct StreamView: View {
                 }
             }
         }
+    }
+
+    private var streamingView: some View {
+        interactiveCanvas
         .onReceive(thumbnailRefreshTimer) { _ in
             if showDisplaySidebar {
                 session.sendControl(.requestDisplayThumbnails)
@@ -813,14 +821,22 @@ struct StreamView: View {
         }
 #if canImport(UIKit)
         .sheet(isPresented: $showControls) {
-            ViewerPreferences(hostName: host.name, profile: $profile)
+            ViewerPreferences(hostName: host.name, profile: $profile,
+                              watchPreviewEnabled: $watchPreviewEnabled)
         }
         .onChange(of: presentingControls) { _, presenting in
             if presenting { cancelInput() }
         }
         .onChange(of: profile) { _, value in value.save(ViewerProfile.key(for: host)) }
         .onChange(of: watchRegistration, initial: true) { _, _ in registerWatch() }
+        .onChange(of: watchEnabled) { _, enabled in
+            if !enabled { watchPreviewEnabled = false }
+        }
+        .onChange(of: pillSession.state) { _, state in
+            if state != .connected { watchPreviewEnabled = false }
+        }
         .onChange(of: selectedDisplayID) { _, id in
+            watchPreviewEnabled = false
             fitDisplay()
             external.iPadDisplayID = id
         }
@@ -829,6 +845,7 @@ struct StreamView: View {
             if attached { closeDisplaySidebar() }
         }
         .onChange(of: monitorDrivesInput) { _, toMonitor in
+            watchPreviewEnabled = false
             // Release any button still held on the session losing
             // input, and skip decoding the iPad's own (hidden) video
             // while it's a trackpad.
@@ -1140,19 +1157,29 @@ struct StreamView: View {
         let connected: Bool
         let enabled: Bool
         let monitor: Bool
+        let preview: Bool
     }
 
     private var watchRegistration: WatchRegistration {
         let available = viewerPhase == .active && !presentingControls && pendingPasteItems.isEmpty && session.trustPrompt == nil
         return WatchRegistration(connected: pillSession.state == .connected && available,
-                                 enabled: watchEnabled, monitor: monitorDrivesInput)
+                                 enabled: watchEnabled, monitor: monitorDrivesInput,
+                                 preview: watchEnabled && watchPreviewEnabled)
     }
 
     private func registerWatch() {
         let registration = watchRegistration
         let target = pillSession
+        var capture: (@MainActor () async -> Data?)?
+        if registration.preview && registration.connected {
+            capture = { [weak target] in
+                guard UserDefaults.standard.bool(forKey: "watch.controls") else { return nil }
+                return await target?.nextFrameJPEG(maxBytes: WatchLookReply.maxBytes)
+            }
+        }
         CompanionBridge.shared.setSession(watchSessionID, connected: registration.connected,
-            allowed: registration.enabled ? Set(WatchAction.allCases) : []) { [weak target, weak inputManager] action in
+            allowed: registration.enabled ? Set(WatchAction.allCases) : [],
+            preview: capture) { [weak target, weak inputManager] action in
             guard let inputManager, target?.state == .connected,
                   UserDefaults.standard.bool(forKey: "watch.controls") else { return false }
             switch action {
@@ -1410,7 +1437,7 @@ struct StreamView: View {
 
     /// Stream quality menu (resolution / fps / bitrate).
     private var streamSettingsButton: some View {
-        StreamSettingsMenu(session: session).equatable()
+        StreamSettingsMenu(session: session, practicing: $practicing).equatable()
     }
 
     /// External monitor menu (what the monitor and iPad show), only while

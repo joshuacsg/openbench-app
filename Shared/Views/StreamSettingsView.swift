@@ -17,6 +17,7 @@ import UIKit
 public struct StreamSettingsView: View {
     /// Sends a SetStreamSettings control message to the host.
     public var onApply: (_ fps: UInt32, _ bitrateKbps: UInt32, _ maxDimension: UInt32) -> Void
+    private let onPracticeChange: (Bool) -> Void
 
     #if os(iOS)
     @State private var practicing = false
@@ -31,8 +32,10 @@ public struct StreamSettingsView: View {
     @AppStorage("stream.bitrateKbps") private var bitrateKbps: Int = 5_000
 
     public init(
+        onPracticeChange: @escaping (Bool) -> Void = { _ in },
         onApply: @escaping (_ fps: UInt32, _ bitrateKbps: UInt32, _ maxDimension: UInt32) -> Void
     ) {
+        self.onPracticeChange = onPracticeChange
         self.onApply = onApply
     }
 
@@ -124,6 +127,7 @@ public struct StreamSettingsView: View {
         .sheet(isPresented: $practicing) {
             GesturePractice()
         }
+        .onChange(of: practicing) { _, open in onPracticeChange(open) }
         #endif
         // No auto-assert on connect: the host is the source of truth for
         // the active settings, which the viewer adopts from the Welcome

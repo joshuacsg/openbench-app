@@ -164,15 +164,51 @@ public final class StreamSession: ObservableObject {
     /// reconnect-only decode-pipeline reset. See RFC-0009 #2.
     private var hasBecomeReady = false
 
-    /// Set by the UI when the minimap is visible; thumbnail generation
-    /// is skipped entirely otherwise (it was costing a full-resolution
-    /// CIContext render per tick even when hidden).
+    /// Generate recurring thumbnails only while the minimap is visible.
     public var thumbnailEnabled = false {
         didSet {
             let enabled = thumbnailEnabled
             output.withLock { $0.thumbnailEnabled = enabled }
         }
     }
+
+    private struct SnapshotRequest {
+        let id = UUID()
+        let reply: AsyncStream<Data>.Continuation
+        let maxBytes: Int
+    }
+
+#if canImport(UIKit)
+    /// Await one newly decoded frame, never a cached minimap from a previous
+    /// display. This does not turn on recurring thumbnail publication.
+    func nextFrameJPEG(maxBytes: Int) async -> Data? {
+        guard let connection = pixelConnection, state == .connected, !isDecodePaused,
+              !isBackgrounded, maxBytes > 0, !Task.isCancelled else { return nil }
+        let (stream, reply) = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let request = SnapshotRequest(reply: reply, maxBytes: maxBytes)
+        output.withLock { state in
+            state.snapshot?.reply.finish()
+            state.snapshot = request
+        }
+        let timeout = Task {
+            try? await Task.sleep(for: .seconds(2))
+            reply.finish()
+        }
+        defer {
+            timeout.cancel()
+            reply.finish()
+            output.withLock {
+                if $0.snapshot?.id == request.id { $0.snapshot = nil }
+            }
+        }
+        for await data in stream {
+            guard pixelConnection === connection, state == .connected, !isDecodePaused,
+                  !isBackgrounded, !Task.isCancelled else { return nil }
+            return data
+        }
+        return nil
+    }
+#endif
 
     // VT can run while reset holds the pipeline lock waiting for output.
     // Never acquire that lock from a decoder callback or call the renderer
@@ -181,6 +217,7 @@ public final class StreamSession: ObservableObject {
         weak var connection: NWConnection?
         var handler: ((CVPixelBuffer, UInt64) -> Void)?
         var thumbnailEnabled = false
+        var snapshot: SnapshotRequest?
         var lastThumbnailTime: CFAbsoluteTime = 0
         var canvas: CGSize = .zero
         var count = 0
@@ -188,7 +225,7 @@ public final class StreamSession: ObservableObject {
         // Snapshot only the work for this frame. Rendering and image
         // conversion must both run after the lock has been released.
         mutating func record(_ size: CGSize, on conn: NWConnection)
-            -> (resize: Bool, thumbnail: Bool, handler: ((CVPixelBuffer, UInt64) -> Void)?)? {
+            -> (resize: Bool, thumbnail: Bool, snapshot: SnapshotRequest?, handler: ((CVPixelBuffer, UInt64) -> Void)?)? {
             guard connection === conn else { return nil }
             count += 1
             let resize = size.width > 0 && size.height > 0 && canvas != size
@@ -203,7 +240,8 @@ public final class StreamSession: ObservableObject {
                 }
             }
 #endif
-            return (resize, thumbnail, handler)
+            defer { snapshot = nil }
+            return (resize, thumbnail, snapshot, handler)
         }
     }
     // Only the legacy renderer closure needs unchecked transfer. Its
@@ -325,6 +363,8 @@ public final class StreamSession: ObservableObject {
             $0.canvas = .zero
             $0.count = 0
             $0.lastThumbnailTime = 0
+            $0.snapshot?.reply.finish()
+            $0.snapshot = nil
         }
         pipeline.withLock { state in
             state.decoder.onDecodedFrame = { [weak self, weak conn, output] pb, ts in
@@ -338,10 +378,27 @@ public final class StreamSession: ObservableObject {
                     }
                 }
 #if canImport(UIKit)
-                if frame.thumbnail, let image = Self.thumbnailFromPixelBuffer(pb) {
-                    Task { @MainActor [weak self] in
-                        guard self?.pixelConnection === conn else { return }
-                        self?.thumbnail = image
+                if frame.thumbnail || frame.snapshot != nil {
+                    let image = Self.thumbnailFromPixelBuffer(pb)
+                    if let request = frame.snapshot {
+                        // The decoder can render the next frame while we compress.
+                        Task.detached(priority: .utility) {
+                            defer { request.reply.finish() }
+                            guard let image else { return }
+                            for quality: CGFloat in [0.65, 0.4, 0.2, 0.1] {
+                                if let data = image.jpegData(compressionQuality: quality),
+                                   data.count <= request.maxBytes {
+                                    request.reply.yield(data)
+                                    break
+                                }
+                            }
+                        }
+                    }
+                    if frame.thumbnail, let image {
+                        Task { @MainActor [weak self] in
+                            guard self?.pixelConnection === conn else { return }
+                            self?.thumbnail = image
+                        }
                     }
                 }
 #endif

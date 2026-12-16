@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct ViewerWatchApp: App {
     @Environment(\.scenePhase) private var phase
+    @Environment(\.isLuminanceReduced) private var dimmed
     @StateObject private var remote = WatchRemote()
 
     var body: some Scene {
@@ -14,6 +15,17 @@ struct ViewerWatchApp: App {
                         if let response = remote.response, response.state == .ready {
                             controls(response.actions)
                                 .disabled(remote.busy)
+                            if response.canLook == true {
+                                Button { remote.look() } label: {
+                                    if remote.looking {
+                                        ProgressView()
+                                    } else {
+                                        Label("Look", systemImage: "eye")
+                                    }
+                                }
+                                .disabled(remote.busy)
+                                Text("One desktop snapshot").font(.caption2).foregroundStyle(.secondary)
+                            }
                         }
                         if let notice = remote.notice {
                             Text(notice).font(.caption2).foregroundStyle(.secondary)
@@ -24,11 +36,28 @@ struct ViewerWatchApp: App {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 4)
                 }
+                .opacity(remote.frame == nil ? 1 : 0)
+                .allowsHitTesting(remote.frame == nil)
+                .accessibilityHidden(remote.frame != nil)
+                .overlay {
+                    if phase == .active, !dimmed, let frame = remote.frame {
+                        Button { remote.dismissLook() } label: {
+                            VStack {
+                                Image(decorative: frame, scale: 1)
+                                    .resizable()
+                                    .scaledToFit()
+                                Text("Tap to dismiss").font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Dismiss snapshot")
+                    }
+                }
                 .navigationTitle("FastPort")
                 .privacySensitive()
             }
-            .onChange(of: phase, initial: true) { _, phase in
-                remote.setActive(phase == .active)
+            .onChange(of: phase == .active && !dimmed, initial: true) { _, active in
+                remote.setActive(active)
             }
         }
     }

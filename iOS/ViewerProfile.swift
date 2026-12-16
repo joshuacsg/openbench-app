@@ -58,6 +58,8 @@ struct ViewerProfile: Equatable {
 struct ViewerPreferences: View {
     let hostName: String
     @Binding var profile: ViewerProfile
+    @Binding var watchPreviewEnabled: Bool
+    @AppStorage("watch.controls") private var watchEnabled = false
     @Environment(\.dismiss) private var dismiss
     @State private var confirmReset = false
 
@@ -91,6 +93,16 @@ struct ViewerPreferences: View {
                     Toggle("Receive copied text from Mac", isOn: $profile.receiveClipboard)
                 }
                 Section {
+                    Toggle("Allow Apple Watch controls", isOn: $watchEnabled)
+                    if watchEnabled {
+                        Toggle("Allow Watch snapshots", isOn: $watchPreviewEnabled)
+                    }
+                } header: {
+                    Text("Apple Watch")
+                } footer: {
+                    Text("Tap Look on your Watch for one snapshot of this display. Permission ends when you leave the app, change displays or disconnect.")
+                }
+                Section {
                     Button("Reset controls", role: .destructive) { confirmReset = true }
                 } footer: {
                     Text("These preferences apply to \(hostName) on this device.")
@@ -102,7 +114,10 @@ struct ViewerPreferences: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             .confirmationDialog("Reset controls for this Mac?", isPresented: $confirmReset) {
-                Button("Reset", role: .destructive) { profile = ViewerProfile() }
+                Button("Reset", role: .destructive) {
+                    profile = ViewerProfile()
+                    watchPreviewEnabled = false
+                }
             }
         }
     }
