@@ -1,0 +1,219 @@
+import Foundation
+
+/// Keep enough of the desktop visible to act on while typing. On short
+/// landscape displays, place controls beside the picture instead.
+struct InputDeckGeometry {
+    let video: CGSize
+    let controlsWidth: CGFloat
+    let pad: CGFloat
+    let keys: CGFloat
+    let sideBySide: Bool
+    static let handle: CGFloat = 22
+
+    init(size: CGSize, padHeight: CGFloat?, keysHeight: CGFloat?) {
+        let width = max(0, size.width), height = max(0, size.height)
+        let count = (padHeight == nil ? 0 : 1) + (keysHeight == nil ? 0 : 1)
+        sideBySide = count > 0 && width > 610 && height < 410
+        controlsWidth = sideBySide ? min(510, width * 0.49) : width
+        let usable = max(0, (sideBySide ? height : height - min(170, height * 0.4)) - CGFloat(count) * Self.handle)
+        let desiredPad = max(0, padHeight ?? 0), desiredKeys = max(0, keysHeight ?? 0)
+        let share = min(1, usable / max(1, desiredPad + desiredKeys))
+        pad = (desiredPad * share).rounded(.down)
+        keys = (desiredKeys * share).rounded(.down)
+        video = CGSize(width: sideBySide ? width - controlsWidth - 8 : width,
+                       height: sideBySide ? height : max(0, height - pad - keys - CGFloat(count) * Self.handle))
+    }
+}
+
+#if canImport(UIKit)
+import SwiftUI
+
+private struct SizeHandle: View {
+    let title: LocalizedStringKey
+    @Binding var height: CGFloat
+    let limits: ClosedRange<CGFloat>
+    @State private var start: CGFloat?
+
+    var body: some View {
+        Capsule()
+            .fill(.white.opacity(start == nil ? 0.3 : 0.75))
+            .frame(width: 42, height: 5)
+            .frame(maxWidth: .infinity)
+            .frame(height: InputDeckGeometry.handle)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { drag in
+                    if start == nil { start = height }
+                    resize((start ?? height) - drag.translation.height)
+                }
+                .onEnded { _ in start = nil })
+            .accessibilityElement()
+            .accessibilityLabel(title)
+            .accessibilityValue("\(Int(height))")
+            .accessibilityAdjustableAction { direction in
+                resize(height + (direction == .increment ? 16 : -16))
+            }
+    }
+    private func resize(_ newHeight: CGFloat) {
+        height = min(limits.upperBound, max(limits.lowerBound, newHeight))
+    }
+}
+
+struct ViewerWorkspace<Picture: View>: View {
+    @Binding var profile: ViewerProfile
+    let showKeys: Bool
+    let systemKeyboard: Bool
+    let session: StreamSession
+    let input: InputManager
+    let surfaces: NSHashTable<InputCaptureView>
+    let cursor: StreamCursorState
+    @Binding var scale: CGFloat
+    @Binding var offset: CGPoint
+    @ViewBuilder let picture: () -> Picture
+    @StateObject private var keyboard = DockedKeyboardTracker()
+
+    var body: some View {
+        GeometryReader { geometry in
+            let available = availableSize(in: geometry)
+            let deck = InputDeckGeometry(size: available,
+                padHeight: profile.dedicatedPad ? profile.padHeight : nil,
+                keysHeight: showKeys ? profile.keysHeight : nil)
+            let layout = deck.sideBySide ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 0))
+            layout {
+                picture()
+                    .frame(width: deck.video.width, height: deck.video.height)
+                    .clipped()
+                if showKeys || profile.dedicatedPad {
+                    VStack(spacing: 0) {
+                        if showKeys {
+                            SizeHandle(title: "Resize keyboard", height: $profile.keysHeight, limits: 165...420)
+                            MacKeyDeck(input: input, clicks: profile.keyClicks)
+                                .frame(height: deck.keys)
+                        }
+                        if profile.dedicatedPad {
+                            SizeHandle(title: "Resize trackpad", height: $profile.padHeight, limits: 90...500)
+                            trackpad(video: deck.video)
+                                .frame(height: deck.pad)
+                        }
+                    }
+                    .frame(width: deck.controlsWidth)
+                }
+            }
+            .frame(width: available.width, height: available.height, alignment: .top)
+        }
+    }
+
+    private func availableSize(in geometry: GeometryProxy) -> CGSize {
+        var size = geometry.size
+        if systemKeyboard, let top = keyboard.dockedTop {
+            size.height = min(size.height, max(70, top - geometry.frame(in: .global).minY - 4))
+        }
+        return size
+    }
+
+    private func trackpad(video: CGSize) -> some View {
+        RoundedRectangle(cornerRadius: 18)
+            .fill(Color(white: 0.135))
+            .overlay {
+                RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.12))
+                Image(systemName: "rectangle.and.hand.point.up.left")
+                    .font(.title2).foregroundStyle(.white.opacity(0.28))
+                InputCaptureViewRepresentable(inputManager: input, canvasSize: session.canvasSize,
+                    profile: profile, surfaces: surfaces, trackpadMode: true,
+                    trackpadGestures: session.trackpadGestures, constrainTrackpadToCanvas: true,
+                    onCanvasPointerMoved: { pt in
+                        guard let pt, session.canvasSize.width > 0, video.width > 0 else { return }
+                        let view = TouchViewport(bounds: CGRect(origin: .zero, size: video),
+                                                 canvas: session.canvasSize, zoom: scale, offset: offset)
+                        let target = view.viewPoint(pt)
+                        let moved = view.resolve(target, follow: profile.followPointer)
+                        if moved.offset != offset { offset = moved.offset }
+                        cursor.position = moved.point
+                    })
+            }
+            .accessibilityLabel("Trackpad")
+            .accessibilityHint("Slide to move, tap to click, or use two fingers to scroll.")
+    }
+}
+
+/// A compact physical-key layout for shortcuts and terminal navigation.
+/// The system keyboard remains available for full IME and language support.
+private struct MacKeyDeck: View {
+    let input: InputManager
+    let clicks: Bool
+    @State private var modifiers: UInt16 = 0
+    @State private var symbols = false
+
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 3) { keys(symbols ? "1234567890" : "qwertyuiop") }
+            HStack(spacing: 3) { keys(symbols ? "-/:;()$&@" : "asdfghjkl") }
+            HStack(spacing: 3) {
+                modifier("⇧", "Shift", 1)
+                keys(symbols ? ".,?!'[]" : "zxcvbnm")
+                key("⌫", "Backspace")
+            }
+            HStack(spacing: 3) {
+                key("esc", "Escape")
+                key("tab", "Tab")
+                modifier("⌃", "Control", 2)
+                modifier("⌥", "Option", 4)
+                modifier("⌘", "Command", 8)
+                key("←", "ArrowLeft")
+                key("↓", "ArrowDown")
+                key("↑", "ArrowUp")
+                key("→", "ArrowRight")
+            }
+            HStack(spacing: 3) {
+                cap(symbols ? "ABC" : "123", active: symbols) { symbols.toggle() }
+                key("space", "Space")
+                key("return", "Enter")
+            }
+        }
+        .font(.system(.callout, design: .rounded, weight: .medium))
+        .environment(\.colorScheme, .dark)
+    }
+
+    private func keys(_ row: String) -> some View {
+        ForEach(Array(row), id: \.self) { letter in
+            let value = String(letter)
+            cap(modifiers & 1 == 1 ? value.uppercased() : value, letter: true) {
+                if modifiers == 0 || modifiers == 1 {
+                    input.textInput(modifiers == 1 ? value.uppercased() : value)
+                    modifiers = 0
+                } else { tap(value) }
+            }
+        }
+    }
+
+    private func modifier(_ symbol: String, _ label: LocalizedStringKey, _ mask: UInt16) -> some View {
+        cap(symbol, active: modifiers & mask != 0) { modifiers ^= mask }
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(modifiers & mask == 0 ? [] : .isSelected)
+    }
+
+    private func key(_ label: String, _ key: String) -> some View {
+        cap(label) { tap(key) }.accessibilityLabel(Text(key))
+    }
+
+    private func tap(_ key: String) {
+        input.keyDown(key, modifiers: modifiers)
+        input.keyUp(key, modifiers: modifiers)
+        modifiers = 0
+    }
+
+    private func cap(_ title: String, active: Bool = false, letter: Bool = false,
+                     action: @escaping () -> Void) -> some View {
+        Button {
+            if clicks { UIDevice.current.playInputClick() }
+            action()
+        } label: {
+            Text(verbatim: title).lineLimit(1).minimumScaleFactor(0.65)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(active ? Color.accentColor : Color(white: letter ? 0.27 : 0.18),
+                            in: RoundedRectangle(cornerRadius: 7))
+        }
+        .buttonStyle(.plain)
+    }
+}
+#endif

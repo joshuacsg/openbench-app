@@ -59,6 +59,7 @@ struct ViewerPreferences: View {
             Form {
                 Section {
                     Toggle("Screen as trackpad", isOn: $profile.trackpad)
+                    Toggle("Separate trackpad", isOn: $profile.dedicatedPad)
                     Toggle("Follow pointer when zoomed", isOn: $profile.followPointer)
                     Toggle("Hold to lock a drag", isOn: $profile.dragLock)
                 } header: {

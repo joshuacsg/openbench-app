@@ -474,6 +474,12 @@ struct StreamView: View {
 #if canImport(UIKit)
     @State private var profile: ViewerProfile
     @State private var showControls = false
+    @State private var showKeys = false
+    @State private var compactChrome = false
+    @State private var pictureSize: CGSize = .zero
+    private var topInset: CGFloat {
+        compactChrome ? 0 : (hSizeClass == .compact ? 99 : 58)
+    }
     private var trackpadMode: Bool { profile.trackpad }
 #endif
 
@@ -563,13 +569,20 @@ struct StreamView: View {
                     showKeyboard: showKeyboard
                 )
                 .padding(.horizontal, 8)
-                .padding(.top, 52)
+                .padding(.top, topInset)
                 .padding(.bottom, 8)
             } else {
-                videoStack
-                    .padding(.horizontal, 8)
-                    .padding(.top, 52)
-                    .padding(.bottom, 8)
+                ViewerWorkspace(profile: $profile, showKeys: showKeys, systemKeyboard: showKeyboard,
+                                session: session, input: inputManager, surfaces: inputSurfaces, cursor: cursor,
+                                scale: $viewportScale, offset: $viewportOffset) {
+                    videoStack.onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                        pictureSize = size
+                        viewportOffset = minimapOffset(for: viewportOffset, scale: viewportScale)
+                    }
+                }
+                .padding(.horizontal, compactChrome ? 0 : 8)
+                .padding(.top, topInset)
+                .padding(.bottom, compactChrome ? 0 : 8)
             }
 #else
             videoStack
@@ -583,7 +596,8 @@ struct StreamView: View {
         // so they receive touches above the UIView input capture.
         .overlay(alignment: .top) {
             controlBar
-            .padding()
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
             // No contentShape here: the HStack spans the full width
             // (Spacer), and a Rectangle shape would swallow taps in
             // the empty strip between controls — right where the Mac
@@ -631,6 +645,9 @@ struct StreamView: View {
                     inputManager.cancelPendingControls()
                     if !monitorDrivesInput {
                         showKeyboard = false
+#if canImport(UIKit)
+                        showKeys = false
+#endif
                         showDisplaySidebar = false
                         showMinimap = false
                         session.thumbnailEnabled = false
@@ -641,46 +658,34 @@ struct StreamView: View {
 #if canImport(UIKit)
         .overlay {
             if showMinimap && !monitorDrivesInput {
-                GeometryReader { geo in
-                    MinimapView(
+                MinimapView(
                         thumbnail: session.thumbnail,
                         viewportScale: viewportScale,
                         viewportOffset: viewportOffset,
-                        viewBounds: geo.size,
+                        viewBounds: pictureSize,
+                        canvasSize: session.canvasSize,
                         onPanNormalized: { nx, ny in
-                            // Convert normalized center (0-1) back to viewportOffset.
-                            let rawX = (0.5 - nx) * geo.size.width * viewportScale
-                            let rawY = (0.5 - ny) * geo.size.height * viewportScale
-                            // Clamp so the canvas edge can't go past the view edge.
-                            let maxX = geo.size.width * (viewportScale - 1) / 2
-                            let maxY = geo.size.height * (viewportScale - 1) / 2
-                            viewportOffset = CGPoint(
-                                x: max(-maxX, min(maxX, rawX)),
-                                y: max(-maxY, min(maxY, rawY))
-                            )
+                            let zoomed = fittedSize(scale: viewportScale)
+                            viewportOffset = minimapOffset(for: CGPoint(x: (0.5 - nx) * zoomed.width,
+                                                                       y: (0.5 - ny) * zoomed.height),
+                                                           scale: viewportScale)
                         },
                         onZoomChanged: { newScale in
                             // Preserve the visible center as we zoom, even
                             // when returning from a far corner of the map.
                             let ratio = newScale / viewportScale
-                            func adjusted(_ offset: CGFloat, _ length: CGFloat) -> CGFloat {
-                                let limit = length * (newScale - 1) / 2
-                                return min(limit, max(-limit, offset * ratio))
-                            }
-                            viewportOffset = CGPoint(
-                                x: adjusted(viewportOffset.x, geo.size.width),
-                                y: adjusted(viewportOffset.y, geo.size.height)
-                            )
+                            let proposed = CGPoint(x: viewportOffset.x * ratio, y: viewportOffset.y * ratio)
+                            viewportOffset = minimapOffset(for: proposed, scale: newScale)
                             viewportScale = newScale
                         },
                         isVisible: $showMinimap
                     )
-                }
                 .allowsHitTesting(true)
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: showMinimap)
+        .onChange(of: showMinimap) { _, visible in session.thumbnailEnabled = visible }
 #endif
         .overlay(alignment: .leading) {
             if showDisplaySidebar {
@@ -1021,6 +1026,18 @@ struct StreamView: View {
         }
     }
 
+    private func fittedSize(scale: CGFloat) -> CGSize {
+        TouchViewport(bounds: CGRect(origin: .zero, size: pictureSize), canvas: session.canvasSize,
+                      zoom: scale, offset: .zero).frame.size
+    }
+
+    private func minimapOffset(for value: CGPoint, scale: CGFloat) -> CGPoint {
+        let zoomed = fittedSize(scale: scale)
+        let x = max(0, (zoomed.width - pictureSize.width) / 2)
+        let y = max(0, (zoomed.height - pictureSize.height) / 2)
+        return CGPoint(x: min(x, max(-x, value.x)), y: min(y, max(-y, value.y)))
+    }
+
     private func fitDisplay() {
         viewportScale = 1
         viewportOffset = .zero
@@ -1165,14 +1182,20 @@ struct StreamView: View {
     /// every control on-screen and tappable instead of clipped off-edge.
     @ViewBuilder private var controlBar: some View {
 #if canImport(UIKit)
-        if hSizeClass == .compact {
+        if compactChrome {
+            HStack {
+                Spacer()
+                collapseButton
+            }
+        } else if hSizeClass == .compact {
             VStack(spacing: 8) {
                 HStack(spacing: 8) {
                     displaysButton
                     streamSettingsButton
                     externalDisplayButton
                     statusPill
-                    Spacer(minLength: 8)
+                    Spacer(minLength: 2)
+                    collapseButton
                     closeButton
                 }
                 // The host-action cluster has more buttons than fit
@@ -1203,8 +1226,15 @@ struct StreamView: View {
             streamSettingsButton
             externalDisplayButton
             statusPill
+#if canImport(UIKit)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) { actionButtons }
+            }
+            .scrollClipDisabled()
+            collapseButton
+#else
             Spacer()
-            actionButtons
+#endif
             closeButton
         }
     }
@@ -1266,6 +1296,75 @@ struct StreamView: View {
     /// viewer drives these through its real menu bar instead.
     @ViewBuilder private var actionButtons: some View {
 #if canImport(UIKit)
+        Button { showControls = true } label: {
+            Image(systemName: "slider.horizontal.3")
+                .font(.caption).foregroundStyle(.white)
+        }
+        .buttonStyle(GlassButtonStyle())
+        .accessibilityLabel("Controls")
+
+        if !monitorDrivesInput {
+            Button {
+                profile.trackpad.toggle()
+            } label: {
+                Image(systemName: trackpadMode ? "cursorarrow.motionlines" : "hand.tap")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            .buttonStyle(GlassButtonStyle(isActive: trackpadMode))
+            .accessibilityLabel(trackpadMode ? "Switch to direct touch" : "Use screen as trackpad")
+        }
+
+        if !monitorDrivesInput {
+            Button {
+                cancelInput()
+                profile.dedicatedPad.toggle()
+                cursor.position = nil
+            } label: {
+                Image(systemName: "rectangle.bottomthird.inset.filled")
+                    .font(.subheadline).foregroundStyle(.white)
+            }
+            .buttonStyle(GlassButtonStyle(isActive: profile.dedicatedPad))
+            .accessibilityLabel(profile.dedicatedPad ? "Hide trackpad" : "Show trackpad")
+
+            Button {
+                showKeyboard = false
+                showKeys.toggle()
+            } label: {
+                Image(systemName: "command")
+                    .font(.subheadline.weight(.medium)).foregroundStyle(.white)
+            }
+            .buttonStyle(GlassButtonStyle(isActive: showKeys))
+            .accessibilityLabel(showKeys ? "Hide Mac keys" : "Show Mac keys")
+        }
+
+        Button {
+            showKeys = false
+            showKeyboard.toggle()
+        } label: {
+            Image(systemName: "keyboard")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.85))
+        }
+        .buttonStyle(GlassButtonStyle(isActive: showKeyboard))
+        .accessibilityLabel("System keyboard")
+
+        SendToMacMenu(compose: {
+            draftText = ""
+            showPasteModal = true
+        }, paste: handlePasteToHost, stage: stageAttachment)
+
+        if !monitorDrivesInput {
+            Button {
+                showMinimap.toggle()
+                session.thumbnailEnabled = showMinimap
+            } label: {
+                Image(systemName: "map")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            .buttonStyle(GlassButtonStyle(isActive: showMinimap))
+        }
         Button {
             inputManager.tapHostAction("SpaceLeft")
         } label: {
@@ -1302,52 +1401,21 @@ struct StreamView: View {
         }
         .buttonStyle(GlassButtonStyle())
 
-        Button { showControls = true } label: {
-            Image(systemName: "slider.horizontal.3")
-                .font(.caption).foregroundStyle(.white)
-        }
-        .buttonStyle(GlassButtonStyle())
-        .accessibilityLabel("Controls")
-
-        if !monitorDrivesInput {
-            Button {
-                profile.trackpad.toggle()
-            } label: {
-                Image(systemName: trackpadMode ? "cursorarrow.motionlines" : "hand.tap")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.85))
-            }
-            .buttonStyle(GlassButtonStyle(isActive: trackpadMode))
-            .accessibilityLabel(trackpadMode ? "Switch to direct touch" : "Use screen as trackpad")
-        }
-
-        Button {
-            showKeyboard.toggle()
-        } label: {
-            Image(systemName: "keyboard")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.85))
-        }
-        .buttonStyle(GlassButtonStyle(isActive: showKeyboard))
-
-        SendToMacMenu(compose: {
-            draftText = ""
-            showPasteModal = true
-        }, paste: handlePasteToHost, stage: stageAttachment)
-
-        if !monitorDrivesInput {
-            Button {
-                showMinimap.toggle()
-                session.thumbnailEnabled = showMinimap
-            } label: {
-                Image(systemName: "map")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.85))
-            }
-            .buttonStyle(GlassButtonStyle(isActive: showMinimap))
-        }
 #endif
     }
+
+#if canImport(UIKit)
+    private var collapseButton: some View {
+        Button { compactChrome.toggle() } label: {
+            Image(systemName: compactChrome ? "ellipsis" : "arrow.up.left.and.arrow.down.right")
+                .foregroundStyle(.white)
+                .font(.subheadline.weight(.medium))
+                .frame(minWidth: 16, minHeight: 18)
+        }
+        .buttonStyle(GlassButtonStyle())
+        .accessibilityLabel(compactChrome ? "Show controls" : "Hide controls")
+    }
+#endif
 
     /// Disconnect / close the stream.
     private func disconnectViewer() {
@@ -1376,6 +1444,7 @@ struct StreamView: View {
                 .frame(width: 8, height: 8)
                 .shadow(color: statusColor.opacity(0.6), radius: 4)
             Text(statusText)
+                .lineLimit(1).minimumScaleFactor(0.72)
                 .font(.system(.caption, design: .rounded, weight: .medium))
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.9))

@@ -7,6 +7,7 @@ struct MinimapView: View {
     let viewportScale: CGFloat
     let viewportOffset: CGPoint
     let viewBounds: CGSize
+    let canvasSize: CGSize
     var onPanNormalized: ((CGFloat, CGFloat) -> Void)?
     var onZoomChanged: ((CGFloat) -> Void)?
     @Binding var isVisible: Bool
@@ -141,13 +142,14 @@ struct MinimapView: View {
     @ViewBuilder
     private func viewportRect(thumbWidth: CGFloat, thumbHeight: CGFloat) -> some View {
         if viewportScale > 1.01 {
-            let rw = thumbWidth / viewportScale
-            let rh = thumbHeight / viewportScale
-            // viewportOffset is how far the scaled Metal view is shifted
-            // from center, in view points. Convert to thumbnail space:
-            // the visible center in normalized coords is offset / (viewBounds * scale).
-            let cx = thumbWidth / 2 - (viewportOffset.x / max(viewBounds.width * viewportScale, 1)) * thumbWidth
-            let cy = thumbHeight / 2 - (viewportOffset.y / max(viewBounds.height * viewportScale, 1)) * thumbHeight
+            let viewport = TouchViewport(bounds: CGRect(origin: .zero, size: viewBounds),
+                                         canvas: canvasSize, zoom: viewportScale, offset: viewportOffset)
+            let w = max(1, viewport.frame.width)
+            let h = max(1, viewport.frame.height)
+            let rw = thumbWidth * min(1, viewBounds.width / w)
+            let rh = thumbHeight * min(1, viewBounds.height / h)
+            let cx = thumbWidth * (0.5 - viewportOffset.x / w)
+            let cy = thumbHeight * (0.5 - viewportOffset.y / h)
 
             Rectangle()
                 .strokeBorder(Color.white, lineWidth: 2)
@@ -196,7 +198,6 @@ struct MinimapView: View {
                 let currentY = dragStartPosition.y + value.translation.height
 
                 // Project velocity forward (180ms) to determine throw target.
-                let projectionTime: CGFloat = 0.18
                 let targetX = currentX + value.predictedEndLocation.x - value.location.x
                 let targetY = currentY + value.predictedEndLocation.y - value.location.y
 
