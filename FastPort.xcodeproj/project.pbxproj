@@ -71,6 +71,8 @@
 		45288D839483C0CC883DCA96 /* ViewerProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BEA12463868C098BDA8A44F /* ViewerProfile.swift */; };
 		15D97C14F4CDD9FB05F78443 /* ViewerInputDeck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DAD8A618C1F0E95E362766A /* ViewerInputDeck.swift */; };
 		5C993DD173D6D8DC4B34335D /* MacCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8E3BDF8AC030A5C61BEAF93 /* MacCommands.swift */; };
+		3B0F0CECFFD1FCA83A296BBB /* MacAudioSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60C3F8DB0E7077DC691BDBCF /* MacAudioSource.swift */; };
+		2ED931E93F2D126F12F2B529 /* ViewerAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 174DD43AE87872A28752CC99 /* ViewerAudio.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -174,6 +176,8 @@
 		1BEA12463868C098BDA8A44F /* ViewerProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerProfile.swift"; sourceTree = SOURCE_ROOT; };
 		5DAD8A618C1F0E95E362766A /* ViewerInputDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerInputDeck.swift"; sourceTree = SOURCE_ROOT; };
 		F8E3BDF8AC030A5C61BEAF93 /* MacCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/MacCommands.swift"; sourceTree = SOURCE_ROOT; };
+		60C3F8DB0E7077DC691BDBCF /* MacAudioSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/MacAudioSource.swift"; sourceTree = SOURCE_ROOT; };
+		174DD43AE87872A28752CC99 /* ViewerAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerAudio.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -237,6 +241,7 @@
 				3FCB60695CAFA2342348BD0A /* OpenBenchApp.swift */,
 				1BEA12463868C098BDA8A44F /* ViewerProfile.swift */,
 				5DAD8A618C1F0E95E362766A /* ViewerInputDeck.swift */,
+				174DD43AE87872A28752CC99 /* ViewerAudio.swift */,
 				C18EC4FAEFA82B3D0791169F /* TouchInputManager.swift */,
 				97F7BCD9C60E5211314AB108 /* ExternalDisplayController.swift */,
 				A8EBF4AA767B310550A6DF33 /* ExternalDisplayControls.swift */,
@@ -269,6 +274,7 @@
 			children = (
 				809891850160D14047DEEC94 /* HostApp.swift */,
 				F8E3BDF8AC030A5C61BEAF93 /* MacCommands.swift */,
+				60C3F8DB0E7077DC691BDBCF /* MacAudioSource.swift */,
 				46175A35F34B87EBA3CAA3A1 /* HostManager.swift */,
 				A1C0FFEE0000000000000002 /* HostControl.swift */,
 				98BC4B06800EF5D7458C2A67 /* PermissionChecker.swift */,
@@ -471,6 +477,7 @@
 				BB0000FA57704700000000F2 /* ClipboardBlobSender.swift in Sources */,
 				45288D839483C0CC883DCA96 /* ViewerProfile.swift in Sources */,
 				15D97C14F4CDD9FB05F78443 /* ViewerInputDeck.swift in Sources */,
+				2ED931E93F2D126F12F2B529 /* ViewerAudio.swift in Sources */,
 				37229BEB26AB93AA904543C6 /* TouchInputManager.swift in Sources */,
 				4A1DBC6338B41B0C05A0DC29 /* TrustPromptView.swift in Sources */,
 				A5CCD1723A25D712CA35BA68 /* VideoDecoder.swift in Sources */,
@@ -516,6 +523,7 @@
 			files = (
 				02C944C12FA10267879B58BA /* HostApp.swift in Sources */,
 				5C993DD173D6D8DC4B34335D /* MacCommands.swift in Sources */,
+				3B0F0CECFFD1FCA83A296BBB /* MacAudioSource.swift in Sources */,
 				9E777745F882F045D3568AB3 /* HostManager.swift in Sources */,
 				A1C0FFEE0000000000000001 /* HostControl.swift in Sources */,
 				7DBEF88FF97778B490023F36 /* PermissionChecker.swift in Sources */,

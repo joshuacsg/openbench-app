@@ -15,5 +15,7 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Share this Mac’s audio with the paired viewer when you enable listening.</string>
 </dict>
 </plist>
