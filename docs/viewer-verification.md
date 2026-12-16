@@ -38,6 +38,7 @@ The screenshots came from an isolated phone, tablet and paired Watch. A temporar
 3. Select only a generated screenshot through Photos. Verify size, destination and thumbnail before sending. Stop leaves the item in the tray with a warning that it may have arrived. Retry delivered the expected PNG bytes and cleared the tray.
 4. Delay reading a separate synthetic 12 MiB payload. Disconnect during transfer. The receiver observed a stream reset. A separate cancel and retry returned one failure and one success. No macOS pasteboard was involved.
 5. Request a Watch preview, switch away or let it expire, then request again with permission. Verify a single fresh frame, timing and dismissal. The Watch app never received a live video feed.
+6. Rotate the phone with both the keyboard and pad enabled. Hide the toolbar. The floating ellipsis stayed on the video pane, the O and P keys each delivered one text event to the receiver, and reopening the toolbar preserved the layout.
 
 ## Physical device acceptance
 

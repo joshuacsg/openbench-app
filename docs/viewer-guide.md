@@ -46,6 +46,8 @@ The host picker makes the next actions available even with no discoverable Mac. 
 | Find a command | Tap the Command symbol. Search, choose a manual app preset or use the paired app context. Open a row’s options to customize, pin, move or edit it. A custom shortcut can send one to three key combinations. Check the focused target before running it. |
 | Learn safely | Open **Practice gestures** from the picker or stream settings. Practice click, drag and drop, right-click and scroll locally. |
 
+Turn the phone sideways to place the picture beside the keys and pad on a short, wide screen. **Hide controls** gives the picture more room. Tap the ellipsis on the picture to bring the toolbar back.
+
 Open **Controls** for tracking speed, drag lock, pointer following, separate pad, click sounds, clipboard and Watch settings. The viewer stores layout and pointer preferences by host name and video port. A saved nickname only changes the label.
 
 ## Choose a workspace

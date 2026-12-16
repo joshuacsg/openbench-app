@@ -1253,6 +1253,15 @@ struct StreamView: View {
                 .padding(8)
             }
         }
+        .overlay(alignment: .topTrailing) {
+            // In landscape the keys or pad can sit beside the picture.
+            // Anchor the floating controls to the picture, not the window.
+            if compactChrome {
+                floatingControls
+                    .padding(.top, 8)
+                    .padding(.trailing, 10)
+            }
+        }
 #endif
     }
 
@@ -1473,10 +1482,9 @@ struct StreamView: View {
     @ViewBuilder private var controlBar: some View {
 #if canImport(UIKit)
         if compactChrome {
-            HStack {
-                Spacer()
-                mediaStopButton
-                collapseButton
+            // In monitor mode the iPad has no local picture overlay.
+            if monitorDrivesInput {
+                floatingControls.frame(maxWidth: .infinity, alignment: .trailing)
             }
         } else if hSizeClass == .compact {
             VStack(spacing: 4) {
@@ -1706,6 +1714,13 @@ struct StreamView: View {
     }
 
 #if canImport(UIKit)
+    private var floatingControls: some View {
+        HStack(spacing: 4) {
+            mediaStopButton
+            collapseButton
+        }
+    }
+
     private var companionButton: some View {
         Button { showCompanion = true } label: {
             statusPill.frame(minHeight: 44).contentShape(Rectangle())
@@ -1731,7 +1746,13 @@ struct StreamView: View {
     }
 
     private var collapseButton: some View {
-        Button { compactChrome.toggle() } label: {
+        Button {
+            if !compactChrome {
+                showMinimap = false
+                showDisplaySidebar = false
+            }
+            compactChrome.toggle()
+        } label: {
             Image(systemName: compactChrome ? "ellipsis" : "arrow.up.left.and.arrow.down.right")
                 .foregroundStyle(.white)
                 .font(.subheadline.weight(.medium))
