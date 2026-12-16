@@ -1,0 +1,287 @@
+// Opt-in companion channel. Both ends get the same random key out of band.
+// No keys, audio, menu commands or activation messages use the legacy data channel.
+import Foundation
+import CryptoKit
+import Network
+import Security
+
+struct CompanionKey: Equatable, Sendable {
+    let data: Data
+    static let byteCount = 32
+
+    init?(_ data: Data) {
+        guard data.count == Self.byteCount else { return nil }
+        self.data = data
+    }
+
+    static func generate() -> Self? {
+        var bytes = [UInt8](repeating: 0, count: byteCount)
+        guard SecRandomCopyBytes(kSecRandomDefault, byteCount, &bytes) == errSecSuccess else { return nil }
+        return Self(Data(bytes))
+    }
+
+    /// Intentionally not a URL. It must never be routed through a browser or a deep link.
+    func code(address: String) -> String {
+        "FP1|\(address)|\(data.base64EncodedString())"
+    }
+
+    static func parse(_ code: String) -> (address: String, key: Self)? {
+        guard code.utf8.count <= 144 else { return nil }
+        let parts = code.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3, parts[0] == "FP1",
+              let bytes = Data(base64Encoded: parts[2]), let key = Self(bytes),
+              parts[1].isEmpty || IPv4Address(parts[1]) != nil else { return nil }
+        return (parts[1], key)
+    }
+
+    private static func query(_ account: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecUseDataProtectionKeychain as String: true,
+         kSecAttrService as String: "com.joshiee.fastport.companion.v1",
+         kSecAttrAccount as String: account]
+    }
+
+    static func load(account: String) -> Self? {
+        var q = query(account)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess,
+              let bytes = result as? Data else { return nil }
+        return Self(bytes)
+    }
+
+    func save(account: String) -> Bool {
+        let q = Self.query(account)
+        let values = [kSecValueData as String: data as Any,
+                      kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+        let result = SecItemUpdate(q as CFDictionary, values as CFDictionary)
+        if result == errSecSuccess { return true }
+        guard result == errSecItemNotFound else { return false }
+        return SecItemAdd(q.merging(values) { _, new in new } as CFDictionary, nil) == errSecSuccess
+    }
+
+    @discardableResult
+    static func remove(account: String) -> Bool {
+        let result = SecItemDelete(query(account) as CFDictionary)
+        return result == errSecSuccess || result == errSecItemNotFound
+    }
+}
+
+struct CompanionStatus: Codable, Equatable, Sendable {
+    var bundleID = ""
+    var appName = ""
+    var textFocused = false
+    var accessibility = false
+    var supportsDisplay = false
+    var displayID: UInt32?
+    var supportsQuiet = false
+    var supportsMicrophone = false
+    var listening = false
+    var quiet = false
+    var microphone = false
+    var defaultInput = false
+}
+
+enum CompanionIssue: String, Codable, Sendable {
+    case differentStream, commandUnavailable, windowUnavailable, displayUnavailable
+    case audioUnavailable, microphoneUnavailable, permissionRequired, busy
+}
+
+enum CompanionMessage: Codable, Equatable, Sendable {
+    case heartbeat
+    case attach(fingerprint: String)
+    case pause
+    case status(CompanionStatus)
+    case listCommands
+    case commands(bundleID: String, paths: [[String]])
+    case runMenu(bundleID: String, path: [String])
+    case moveWindow(displayID: UInt32?)
+    case resize(longEdge: Int, aspect: Double)
+    case restore
+    case listen(enabled: Bool, quiet: Bool)
+    case microphone(enabled: Bool, useAsDefault: Bool)
+    case issue(CompanionIssue)
+    case pcm(Data)
+
+    static let maximumSize = 128 * 1024
+
+    /// Four-byte big-endian size, then a packet kind. Keep audio off the Codable path.
+    func frame() -> Data? {
+        var payload: Data
+        if case .pcm(let samples) = self {
+            guard Self.validAudio(samples) else { return nil }
+            payload = Data([1]) + samples
+        } else {
+            guard let encoded = try? JSONEncoder().encode(self) else { return nil }
+            payload = Data([0]) + encoded
+        }
+        guard payload.count <= Self.maximumSize else { return nil }
+        var length = UInt32(payload.count).bigEndian
+        return withUnsafeBytes(of: &length) { Data($0) } + payload
+    }
+
+    static func decode(_ payload: Data) -> Self? {
+        guard payload.count <= maximumSize else { return nil }
+        let body = payload.dropFirst()
+        switch payload.first {
+        case 0:
+            guard let message = try? JSONDecoder().decode(Self.self, from: body) else { return nil }
+            if case .pcm = message { return nil }
+            return message
+        case 1:
+            guard validAudio(body) else { return nil }
+            return .pcm(Data(body))
+        default: return nil
+        }
+    }
+
+    static func validAudio(_ data: Data) -> Bool {
+        !data.isEmpty && data.count <= 4_800 && data.count.isMultiple(of: 2)
+    }
+
+    static func validFingerprint(_ value: String) -> Bool {
+        value.utf8.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+
+    static func fingerprint(pem: String) -> String? {
+        let lines = pem.split(whereSeparator: \.isNewline)
+        guard lines.first == "-----BEGIN CERTIFICATE-----", lines.last == "-----END CERTIFICATE-----",
+              let bytes = Data(base64Encoded: lines.dropFirst().dropLast().joined()),
+              SecCertificateCreateWithData(nil, bytes as CFData) != nil else { return nil }
+        return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// A single, ordered, mutually authenticated control stream with bounded audio backlog.
+/// All callbacks, including close, execute on the main queue. No retry of actions.
+@MainActor
+final class CompanionLink {
+    static let port: NWEndpoint.Port = 9003
+    private static let suite = tls_ciphersuite_t(rawValue: UInt16(TLS_PSK_WITH_AES_128_GCM_SHA256))!
+
+    static func parameters(key: CompanionKey) -> NWParameters {
+        let tls = NWProtocolTLS.Options()
+        let security = tls.securityProtocolOptions
+        // Network.framework supports pre-shared keys with TLS 1.2 over TCP.
+        sec_protocol_options_set_min_tls_protocol_version(security, .TLSv12)
+        sec_protocol_options_set_max_tls_protocol_version(security, .TLSv12)
+        sec_protocol_options_append_tls_ciphersuite(security, suite)
+        let bytes = key.data.withUnsafeBytes { DispatchData(bytes: $0) }
+        let identity = Data("fastport-link-v1".utf8).withUnsafeBytes { DispatchData(bytes: $0) }
+        sec_protocol_options_add_pre_shared_key(security, bytes as __DispatchData, identity as __DispatchData)
+        let tcp = NWProtocolTCP.Options()
+        tcp.noDelay = true
+        tcp.connectionTimeout = 5
+        return NWParameters(tls: tls, tcp: tcp)
+    }
+
+    private let connection: NWConnection
+    private var timer: Task<Void, Never>?
+    private var lastContact = ContinuousClock.now
+    private var closed = false
+    private var outstanding = 0
+    private var pendingAudio = 0
+    private(set) var ready = false
+
+    var onReady: (() -> Void)?
+    var onMessage: ((CompanionMessage) -> Void)?
+    var onClose: (() -> Void)?
+
+    init(_ connection: NWConnection) { self.connection = connection }
+
+    func start() {
+        guard !closed, timer == nil else { return }
+        connection.stateUpdateHandler = { [weak self] state in
+            MainActor.assumeIsolated {
+                guard let self, !self.closed else { return }
+                switch state {
+                case .ready:
+                    guard let metadata = self.connection.metadata(definition: NWProtocolTLS.definition)
+                        as? NWProtocolTLS.Metadata,
+                        sec_protocol_metadata_get_negotiated_tls_ciphersuite(metadata.securityProtocolMetadata) == Self.suite
+                    else { self.close(); return }
+                    self.ready = true
+                    self.lastContact = .now
+                    self.onReady?()
+                    self.receive()
+                case .failed, .cancelled, .waiting: self.close()
+                default: break
+                }
+            }
+        }
+        lastContact = .now
+        timer = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                guard let self, !self.closed else { return }
+                if self.lastContact.duration(to: .now) > .seconds(8) { self.close(); return }
+                if self.ready { self.send(.heartbeat) }
+            }
+        }
+        connection.start(queue: .main)
+    }
+
+    func close() {
+        guard !closed else { return }
+        closed = true
+        ready = false
+        timer?.cancel()
+        timer = nil
+        connection.stateUpdateHandler = nil
+        connection.cancel()
+        let callback = onClose
+        onReady = nil
+        onMessage = nil
+        onClose = nil
+        callback?()
+    }
+
+    func send(_ message: CompanionMessage) {
+        guard ready, !closed else { return }
+        let audio: Bool
+        if case .pcm = message {
+            // Slow connections get a gap instead of an ever-growing delay.
+            guard pendingAudio < 4 else { return }
+            audio = true
+        } else { audio = false }
+        guard outstanding < 24, let frame = message.frame() else { close(); return }
+        outstanding += 1
+        if audio { pendingAudio += 1 }
+        connection.send(content: frame, completion: .contentProcessed { [weak self] error in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.outstanding -= 1
+                if audio { self.pendingAudio -= 1 }
+                if error != nil { self.close() }
+            }
+        })
+    }
+
+    private func receive(length: Int? = nil) {
+        guard ready, !closed else { return }
+        let count = length ?? 4
+        connection.receive(minimumIncompleteLength: count, maximumLength: count) { [weak self] data, _, done, error in
+            MainActor.assumeIsolated {
+                guard let self, !self.closed else { return }
+                guard error == nil, let data, data.count == count else { self.close(); return }
+                if length == nil {
+                    let size = Int(data.withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }.bigEndian)
+                    guard !done, (2...CompanionMessage.maximumSize).contains(size) else { self.close(); return }
+                    self.receive(length: size)
+                } else {
+                    guard let packet = CompanionMessage.decode(data) else { self.close(); return }
+                    self.lastContact = .now
+                    if packet != .heartbeat { self.onMessage?(packet) }
+                    if done { self.close() } else { self.receive() }
+                }
+            }
+        }
+    }
+
+    deinit {
+        timer?.cancel()
+        connection.cancel()
+    }
+}
