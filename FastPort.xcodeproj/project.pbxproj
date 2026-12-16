@@ -83,6 +83,7 @@
 		13692090D16034640191E27D /* ViewerCompanion.swift in Sources */ = {isa = PBXBuildFile; fileRef = D796309811FA7A68798E7ACF /* ViewerCompanion.swift */; };
 		0EBBE9D71FA1BDD511890AE6 /* CompanionSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDB6B96AACD38FECB0B59C32 /* CompanionSettings.swift */; };
 		DB228610C540E64620A1E4F3 /* CommandPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E9F85215B1B569121163739 /* CommandPalette.swift */; };
+		A3416FEEEAAF470283344135 /* AppIconPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6A66CC08280B7168B6539A8 /* AppIconPicker.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -197,6 +198,7 @@
 		D796309811FA7A68798E7ACF /* ViewerCompanion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerCompanion.swift"; sourceTree = SOURCE_ROOT; };
 		CDB6B96AACD38FECB0B59C32 /* CompanionSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/CompanionSettings.swift"; sourceTree = SOURCE_ROOT; };
 		0E9F85215B1B569121163739 /* CommandPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/CommandPalette.swift"; sourceTree = SOURCE_ROOT; };
+		B6A66CC08280B7168B6539A8 /* AppIconPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/AppIconPicker.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -266,6 +268,7 @@
 				D796309811FA7A68798E7ACF /* ViewerCompanion.swift */,
 				CDB6B96AACD38FECB0B59C32 /* CompanionSettings.swift */,
 				0E9F85215B1B569121163739 /* CommandPalette.swift */,
+				B6A66CC08280B7168B6539A8 /* AppIconPicker.swift */,
 				C18EC4FAEFA82B3D0791169F /* TouchInputManager.swift */,
 				97F7BCD9C60E5211314AB108 /* ExternalDisplayController.swift */,
 				A8EBF4AA767B310550A6DF33 /* ExternalDisplayControls.swift */,
@@ -512,6 +515,7 @@
 				13692090D16034640191E27D /* ViewerCompanion.swift in Sources */,
 				0EBBE9D71FA1BDD511890AE6 /* CompanionSettings.swift in Sources */,
 				DB228610C540E64620A1E4F3 /* CommandPalette.swift in Sources */,
+				A3416FEEEAAF470283344135 /* AppIconPicker.swift in Sources */,
 				37229BEB26AB93AA904543C6 /* TouchInputManager.swift in Sources */,
 				4A1DBC6338B41B0C05A0DC29 /* TrustPromptView.swift in Sources */,
 				A5CCD1723A25D712CA35BA68 /* VideoDecoder.swift in Sources */,
@@ -752,6 +756,7 @@
 		B63212C600FEE2F02CD4E75D /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "Midnight Sunrise";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
@@ -800,6 +805,7 @@
 		FE416EE959FEC1302BBD240D /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "Midnight Sunrise";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;

@@ -171,6 +171,13 @@ struct HostPickerView: View {
                         Label("Pair Mac", systemImage: "qrcode.viewfinder")
                     }
                     .accessibilityHint("Add audio, Mac commands and a display sized for this device.")
+                    if UIApplication.shared.supportsAlternateIcons {
+                        NavigationLink {
+                            AppIconPicker()
+                        } label: {
+                            Label("App icon", systemImage: "app.dashed")
+                        }
+                    }
                 }
                 #endif
 
