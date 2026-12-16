@@ -1,65 +1,57 @@
 # OpenBench App
 
-Native cross-platform viewers and host app for [OpenBench](https://github.com/joshuacsg/openbench), built on the [flux](https://github.com/joshuacsg/flux) streaming engine.
+FastPort is the native Apple viewer and Mac menu bar host for [OpenBench](https://github.com/joshuacsg/openbench), built on [flux](https://github.com/joshuacsg/flux).
 
-## Targets
-
-| Target | Platform | What it does |
-|---|---|---|
-| **OpenBench Viewer** | iOS / iPadOS | Remote desktop viewer with Apple Pencil, touch, and hardware keyboard support |
-| **OpenBench Viewer** | macOS | Remote desktop viewer with trackpad and keyboard |
-| **OpenBench Host** | macOS | Menu bar app that runs the flux streaming server (capture → HEVC encode → QUIC) |
-
-## Architecture
-
-```
-┌─────────────────┐     QUIC (pixel datagrams)    ┌──────────────────────┐
-│  OpenBench Host │ ─────────────────────────────→ │  OpenBench Viewer    │
-│  (macOS menu    │     QUIC (pen datagrams)       │  (iOS / iPadOS /     │
-│   bar app)      │ ←───────────────────────────── │   macOS)             │
-│                 │     Bonjour (_flux._udp.)       │                      │
-│  flux-host      │ ←──── NWBrowser discovery ──── │  VTDecompression     │
-│  stream subprocess                               │  + CAMetalLayer      │
-└─────────────────┘                                └──────────────────────┘
-```
-
-All transport, encoding, and protocol logic lives in the **flux** engine repo. This repo contains only:
-- SwiftUI views and platform-specific input handling
-- VTDecompressionSession HEVC decoder (native, no FFI)
-- RFC-0008 frame reassembler (Swift port of flux-protocol)
-- NWBrowser Bonjour service discovery
-- Menu bar host daemon wrapper
-
-## Prerequisites
-
-```bash
-# Install Rust iOS targets
-rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-
-# Build FluxCore.xcframework from the sibling flux repo
-./Scripts/build-xcframework.sh
-```
+[Illustrated viewer guide](docs/viewer-guide.md) · [Nimvo feature reference and implementation map](docs/nimvo-reference.md) · [Verification and device checklist](docs/viewer-verification.md)
 
 ## Build
 
-Open `OpenBench.xcodeproj` in Xcode. Select the target (Viewer iOS / Viewer macOS / Host macOS) and build.
+Open `FastPort.xcodeproj` in Xcode. Both checked-in projects build the same Apple sources. Choose the matching scheme and a destination with the required platform installed.
 
-## Repo layout
+| FastPort scheme | OpenBench scheme | Target |
+| --- | --- | --- |
+| `FastPort` | `OpenBench` | iOS and iPadOS 17+ viewer, including WidgetKit and the watchOS 10+ companion |
+| `FastPort Host` | `OpenBench Host` | macOS 14+ menu bar host |
+| `FastPort Viewer` | `OpenBench Viewer` | macOS 14+ desktop viewer |
 
+- Use Xcode with the iOS, watchOS and macOS SDKs. Install the corresponding simulator runtimes for simulator builds. The embedded Watch app makes the watchOS platform relevant to the iPhone scheme.
+- The viewer builds directly from Swift sources. The optional `Scripts/build-xcframework.sh` workflow is independent of these targets.
+- Running the host requires a compatible `flux-host` executable. The host looks inside its app, alongside the app, under `~/Documents/GitHub/flux/target/{release,debug}` and in `/usr/local/bin` or `/opt/homebrew/bin`. The separate [microphone driver](Microphone/README.md) is optional.
+- Keep file membership in sync across both Xcode projects. The checked-in `project.yml` predates these targets. Regenerating from it would discard project changes.
+
+## Architecture
+
+| Connection | Purpose |
+| --- | --- |
+| Bonjour `_flux._udp.` | Discover hosts. The viewer can also connect to saved addresses and private VPN endpoints. |
+| QUIC over UDP 9000 by default | The host subprocess captures and encodes the screen. Swift reassembles HEVC frames, decodes them with VideoToolbox and renders them with Metal. Control datagrams carry input, feedback and display selection. |
+| QUIC over UDP 9001 by default | Pen samples travel independently of video. Reviewed attachments use separate reliable streams on this port. |
+| Optional TLS over TCP 9003 | A paired viewer can request commands, focus information, temporary displays, clipboard text and audio. The host checks attachment to the current streaming process. |
+
+**Development transport.** The base QUIC client accepts self-signed peers without verifying host identity. Use a trusted network or private VPN. Pairing authenticates the optional companion connection. Viewer protection controls local access to the mobile app. Neither establishes trust in the base stream.
+
+## Verify
+
+```sh
+Scripts/test-offline.sh
+Scripts/test-builds.sh Debug
+Scripts/test-builds.sh Release
 ```
-Shared/          SwiftUI views + networking shared across all Apple targets
-iOS/             iOS/iPadOS-specific (touch, Pencil, soft keyboard)
-macOS/           macOS viewer-specific (keyboard, trackpad)
-Host/            macOS menu bar host app (subprocess management)
-Scripts/         Build scripts (xcframework, etc.)
-Android/         Future: Kotlin + JNI
-Linux/           Future: Rust/GTK or Flutter
-```
+
+The offline runner uses synthetic fixtures and local loopback. Set `FLUX_HOST` to a compatible executable to include the optional QUIC identity check. The build script compiles both projects without signing and validates embedded products, localized strings, permission descriptions, shortcuts and alternate icons.
+
+## Source map
+
+| Directory | Contents |
+| --- | --- |
+| `Shared/` | Stream and companion protocols, decoder, input, discovery and shared SwiftUI views |
+| `iOS/` and `macOS/` | Platform-specific viewers and input |
+| `Host/` | Mac process lifecycle, companion services, menu actions, displays and audio |
+| `Extensions/` and `Watch/` | Widgets, Control Center entry, watchOS app and WatchConnectivity protocol |
+| `Localizations/` | [String catalogs and coverage checks](Localizations/README.md) |
+| `Microphone/` | Optional Core Audio HAL input plug-in and isolated test harness |
+| `Scripts/` and `Tests/` | Build tooling, fixtures and verification |
 
 ## License
 
 MIT
-
-## Product reference
-
-[Nimvo review, viewer roadmap and device checks](docs/nimvo-reference.md)
