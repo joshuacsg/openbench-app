@@ -36,6 +36,9 @@ final class HostManager: ObservableObject {
     /// Optional FastPort virtual display (extended desktop for viewers).
     let virtualDisplay = VirtualDisplayManager()
 
+    lazy var companion = HostCompanion(displays: virtualDisplay)
+    private var certificateURL: URL?
+    @Published private(set) var exitingProcesses = Set<ObjectIdentifier>()
     private var process: Process?
     private var outputPipe: Pipe?
 
@@ -200,11 +203,16 @@ final class HostManager: ObservableObject {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: binary)
         proc.currentDirectoryURL = FileManager.default.temporaryDirectory
+        // Public certificate only. Give each launch its own path so a
+        // settings restart can never associate a viewer with the old process.
+        let certificate = FileManager.default.temporaryDirectory
+            .appendingPathComponent("fastport-\(UUID().uuidString).pem")
         var args = [
             "stream",
             "--pixel-bind", "0.0.0.0:\(pixelPort)",
             "--pen-bind", "0.0.0.0:\(penPort)",
             "--advertise",
+            "--cert-out", certificate.path,
             "--fps", "\(fps)",
             "--bitrate-kbps", "\(bitrateKbps)",
             "--keyframe-interval", "\(keyframeInterval)",
@@ -247,9 +255,11 @@ final class HostManager: ObservableObject {
         }
 
         proc.terminationHandler = { [weak self] proc in
+            try? FileManager.default.removeItem(at: certificate)
             print("[HostManager] process exited with status \(proc.terminationStatus)")
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                self.exitingProcesses.remove(ObjectIdentifier(proc))
                 // A newer subprocess already replaced this one
                 // (settings restart) — nothing to clean up.
                 if let current = self.process, current !== proc { return }
@@ -271,6 +281,8 @@ final class HostManager: ObservableObject {
             print("[HostManager] args: \(proc.arguments ?? [])")
             try proc.run()
             process = proc
+            certificateURL = certificate
+            companion.start(certificateURL: certificate)
             statusMessage = "Starting…"
             localIP = Self.localIPv4Address()
         } catch {
@@ -281,6 +293,7 @@ final class HostManager: ObservableObject {
     }
 
     func stop() {
+        companion.stop()
         restartWork?.cancel()
         stopSubprocess()
         currentFps = 0
@@ -297,10 +310,16 @@ final class HostManager: ObservableObject {
 
     private func stopSubprocess() {
         intentionalStop = true
+        companion.replacingStream()
+        if let certificateURL {
+            try? FileManager.default.removeItem(at: certificateURL)
+            self.certificateURL = nil
+        }
         guard let proc = process, proc.isRunning else {
             process = nil
             return
         }
+        exitingProcesses.insert(ObjectIdentifier(proc))
         proc.terminate()
         // Give it a moment, then force kill if needed.
         DispatchQueue.global().asyncAfter(deadline: .now() + 2) {
@@ -384,7 +403,7 @@ final class HostManager: ObservableObject {
 
     /// The Mac's primary LAN IPv4 address (en0 preferred, otherwise the
     /// first non-loopback IPv4 interface).
-    private static func localIPv4Address() -> String? {
+    static func localIPv4Address() -> String? {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return nil }
         defer { freeifaddrs(ifaddr) }

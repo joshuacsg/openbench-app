@@ -1,0 +1,378 @@
+import AppKit
+import ApplicationServices
+import Network
+
+/// Only the QR code establishes a pairing. An attachment also has to present
+/// the certificate of the current flux-host process before it can send actions.
+struct StreamAttachment {
+    private(set) var fingerprint: String?
+    private(set) var attached = false
+    private(set) var deadline: ContinuousClock.Instant?
+
+    mutating func replaceStream(now: ContinuousClock.Instant = .now) {
+        fingerprint = nil
+        pause(now: now)
+    }
+
+    mutating func setCertificate(_ value: String) {
+        guard CompanionMessage.validFingerprint(value) else { return }
+        if fingerprint != value { attached = false }
+        fingerprint = value
+    }
+
+    mutating func attach(_ value: String) -> Bool {
+        attached = fingerprint == value
+        if attached { deadline = nil }
+        return attached
+    }
+
+    mutating func pause(now: ContinuousClock.Instant = .now) {
+        attached = false
+        // Don't extend the lease on repeated pause messages.
+        if deadline == nil { deadline = now.advanced(by: .seconds(20)) }
+    }
+
+    func expired(now: ContinuousClock.Instant = .now) -> Bool {
+        deadline.map { now >= $0 } ?? false
+    }
+}
+
+@MainActor
+final class HostCompanion: ObservableObject {
+    private static let enabledKey = "host.companion.enabled.v1"
+    private static let keyAccount = "host"
+    private let displays: VirtualDisplayManager
+    private var key: CompanionKey?
+    private var listener: NWListener?
+    private var pending: [UUID: CompanionLink] = [:]
+    private var link: CompanionLink?
+    private var attachment = StreamAttachment()
+    private var commands = MacCommands()
+    private let output = MicrophoneOutput()
+    private let audio = MacAudioSource()
+    private var updating: Task<Void, Never>?
+    private var startingAudio: Task<Void, Never>?
+    private var readingCertificate: Task<Void, Never>?
+    private var streaming = false
+    private var lastSent: CompanionStatus?
+    private var lastResize: ContinuousClock.Instant?
+    private var lastMenu: ContinuousClock.Instant?
+    @Published private(set) var enabled = false
+    @Published private(set) var connected = false
+    @Published private(set) var status = CompanionStatus()
+    @Published private(set) var notice: String?
+
+    init(displays: VirtualDisplayManager) {
+        self.displays = displays
+        if UserDefaults.standard.bool(forKey: Self.enabledKey) {
+            key = CompanionKey.load(account: Self.keyAccount)
+            enabled = key != nil
+            if !enabled { notice = "Unlock your Mac or pair the viewer again." }
+        }
+        audio.onInterruption = { [weak self] _ in
+            self?.stopListening()
+            self?.report(.audioUnavailable)
+        }
+        output.onDeviceLost = { [weak self] in
+            self?.stopMicrophone()
+            self?.status.supportsMicrophone = false
+            self?.report(.microphoneUnavailable)
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+                                                object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stop() }
+        }
+    }
+
+    /// Keep the pairing display outside the captured session.
+    func pairingCode(address: String) -> String? {
+        guard !streaming else { return nil }
+        if key == nil {
+            guard let created = CompanionKey.generate(), created.save(account: Self.keyAccount) else {
+                notice = "Couldn’t save a pairing key. Check Keychain access and app signing."
+                return nil
+            }
+            key = created
+            enabled = true
+            UserDefaults.standard.set(true, forKey: Self.enabledKey)
+        }
+        notice = nil
+        return key?.code(address: address)
+    }
+
+    func revoke() {
+        enabled = false
+        UserDefaults.standard.removeObject(forKey: Self.enabledKey)
+        key = nil
+        shutDownListener()
+        notice = CompanionKey.remove(account: Self.keyAccount) ? nil : "Access is off. Unlock Keychain to remove the old key."
+    }
+
+    /// Called for each subprocess launch. An intentional display restart keeps
+    /// the authenticated viewer and temporary screen, but stops audio at once.
+    func start(certificateURL: URL) {
+        streaming = true
+        guard enabled, let key else { return }
+        replacingStream()
+        if listener == nil { listen(key) }
+        readingCertificate = Task { [weak self] in
+            for _ in 0..<100 {
+                guard !Task.isCancelled, let self else { return }
+                if let pem = try? String(contentsOf: certificateURL, encoding: .utf8),
+                   let fingerprint = CompanionMessage.fingerprint(pem: pem) {
+                    self.attachment.setCertificate(fingerprint)
+                    return
+                }
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            }
+            self?.notice = "Couldn’t read the stream certificate. Restart streaming to retry."
+        }
+    }
+
+    func replacingStream() {
+        readingCertificate?.cancel()
+        readingCertificate = nil
+        if link != nil { attachment.replaceStream() } else { attachment = StreamAttachment() }
+        suspend()
+    }
+
+    func stop() {
+        streaming = false
+        shutDownListener()
+        if enabled { notice = nil }
+    }
+
+    private func shutDownListener() {
+        readingCertificate?.cancel()
+        readingCertificate = nil
+        listener?.stateUpdateHandler = nil
+        listener?.newConnectionHandler = nil
+        listener?.cancel()
+        listener = nil
+        let attempts = pending.values
+        pending = [:]
+        for attempt in attempts { attempt.close() }
+        disconnect()
+        attachment = StreamAttachment()
+    }
+
+    private func listen(_ key: CompanionKey) {
+        do {
+            let parameters = CompanionLink.parameters(key: key)
+            parameters.allowLocalEndpointReuse = true
+            let service = try NWListener(using: parameters, on: CompanionLink.port)
+            service.newConnectionHandler = { [weak self, weak service] connection in
+                MainActor.assumeIsolated {
+                    guard let self, let service, self.listener === service else { connection.cancel(); return }
+                    self.accept(connection)
+                }
+            }
+            service.stateUpdateHandler = { [weak self, weak service] state in
+                MainActor.assumeIsolated {
+                    guard let self, let service, self.listener === service else { return }
+                    switch state {
+                    case .ready: self.notice = nil
+                    case .failed:
+                        self.shutDownListener()
+                        self.notice = "Pairing port 9003 is unavailable. Restart streaming to retry."
+                    default: break
+                    }
+                }
+            }
+            listener = service
+            service.start(queue: .main)
+        } catch {
+            notice = "Couldn’t start the companion. Restart streaming to retry."
+        }
+    }
+
+    private func accept(_ connection: NWConnection) {
+        guard streaming, enabled, pending.count < 3 else { connection.cancel(); return }
+        let id = UUID()
+        let candidate = CompanionLink(connection)
+        pending[id] = candidate
+        candidate.onReady = { [weak self, weak candidate] in
+            guard let self, let candidate, self.pending.removeValue(forKey: id) === candidate else { return }
+            guard self.link == nil else {
+                candidate.send(.issue(.busy))
+                // Keep the candidate alive for just long enough to send the notice.
+                Task { try? await Task.sleep(for: .milliseconds(250)); candidate.close() }
+                return
+            }
+            self.link = candidate
+            self.attachment.pause()
+            candidate.onMessage = { [weak self] message in self?.receive(message) }
+            self.beginUpdates()
+        }
+        candidate.onClose = { [weak self, weak candidate] in
+            guard let self, let candidate else { return }
+            self.pending[id] = nil
+            if self.link === candidate { self.disconnect() }
+        }
+        candidate.start()
+    }
+
+    private func beginUpdates() {
+        updating?.cancel()
+        updating = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+                guard let self else { return }
+                if self.attachment.expired() { self.disconnect(); return }
+                if self.attachment.attached { self.publish() }
+            }
+        }
+    }
+
+    private func suspend() {
+        connected = false
+        commands = MacCommands()
+        stopListening()
+        stopMicrophone()
+        lastSent = nil
+        status = CompanionStatus(displayID: displays.isAdaptive ? status.displayID : nil)
+    }
+
+    private func disconnect() {
+        let old = link
+        link = nil
+        old?.close()
+        updating?.cancel()
+        updating = nil
+        // A new peer must get its own attachment window.
+        let certificate = attachment.fingerprint
+        attachment = StreamAttachment()
+        if let certificate { attachment.setCertificate(certificate) }
+        displays.endAdaptiveDisplay()
+        lastResize = nil
+        lastMenu = nil
+        suspend()
+    }
+
+    private func receive(_ message: CompanionMessage) {
+        if case .attach(let fingerprint) = message {
+            guard attachment.attach(fingerprint) else {
+                suspend()
+                link?.send(.issue(.differentStream))
+                attachment.pause()
+                return
+            }
+            connected = true
+            status.supportsDisplay = displays.isSupported
+            if #available(macOS 14.2, *) { status.supportsQuiet = true }
+            status.supportsMicrophone = output.isInstalled
+            publish(force: true)
+            return
+        }
+        if case .pause = message {
+            attachment.pause()
+            suspend()
+            return
+        }
+        guard attachment.attached else { return }
+        switch message {
+        case .listCommands:
+            let now = ContinuousClock.now
+            guard lastMenu.map({ $0.duration(to: now) >= .milliseconds(250) }) ?? true else { return }
+            lastMenu = now
+            let current = commands.context()
+            let choices = commands.commands()
+            if commands.context().bundleID == current.bundleID {
+                link?.send(.commands(bundleID: current.bundleID, paths: choices))
+            }
+        case .runMenu(let bundle, let path):
+            do { try commands.run(path: path, bundleID: bundle) }
+            catch { report(.commandUnavailable) }
+        case .moveWindow(let target):
+            do {
+                if let target { try commands.moveWindow(to: target) }
+                else { try commands.moveWindowToNextDisplay() }
+            } catch { report(.windowUnavailable) }
+        case .resize(let edge, let aspect):
+            let now = ContinuousClock.now
+            guard lastResize.map({ $0.duration(to: now) >= .milliseconds(450) }) ?? true else {
+                report(.displayUnavailable)
+                return
+            }
+            lastResize = now
+            do {
+                status.displayID = try displays.beginAdaptiveDisplay(longEdge: edge, aspect: aspect)
+                publish(force: true)
+            } catch { report(.displayUnavailable) }
+        case .restore:
+            displays.endAdaptiveDisplay()
+            status.displayID = nil
+            publish(force: true)
+        case .listen(let enabled, let quiet):
+            setListening(enabled, quiet: quiet)
+        case .microphone(let enabled, let useAsDefault):
+            stopMicrophone()
+            if enabled {
+                do {
+                    try output.start(useAsDefault: useAsDefault)
+                    status.microphone = true
+                    status.defaultInput = useAsDefault
+                } catch { report(.microphoneUnavailable); return }
+            }
+            publish(force: true)
+        case .pcm(let bytes):
+            if status.microphone { output.push(bytes) }
+        default: break
+        }
+    }
+
+    private func setListening(_ enabled: Bool, quiet: Bool) {
+        stopListening()
+        guard enabled else { publish(force: true); return }
+        startingAudio = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            do {
+                try await self.audio.start(quiet: quiet) { [weak self] bytes in
+                    guard let self, self.connected, self.status.listening else { return }
+                    self.link?.send(.pcm(bytes))
+                }
+                guard !Task.isCancelled, self.connected else { return }
+                self.status.listening = true
+                self.status.quiet = quiet
+                self.publish(force: true)
+            } catch {
+                if !Task.isCancelled { self.report(.audioUnavailable) }
+            }
+        }
+    }
+
+    private func stopListening() {
+        startingAudio?.cancel()
+        startingAudio = nil
+        audio.stop()
+        status.listening = false
+        status.quiet = false
+    }
+
+    private func stopMicrophone() {
+        output.stop()
+        status.microphone = false
+        status.defaultInput = false
+    }
+
+    private func report(_ issue: CompanionIssue) {
+        link?.send(.issue(issue))
+        publish(force: true)
+    }
+
+    private func publish(force: Bool = false) {
+        guard attachment.attached else { return }
+        var next = status
+        if !displays.isAdaptive { next.displayID = nil }
+        next.accessibility = AXIsProcessTrusted()
+        let app = commands.context()
+        next.bundleID = app.bundleID
+        next.appName = app.name
+        next.textFocused = app.textFocused
+        if next != status { status = next }
+        if force || next != lastSent {
+            lastSent = next
+            link?.send(.status(next))
+        }
+    }
+}

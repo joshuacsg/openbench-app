@@ -76,6 +76,8 @@
 		C8555E3A9B607D0733C3BFEA /* MicrophoneOutput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52180883F72C39901A4B178B /* MicrophoneOutput.swift */; };
 		24DE4F6C13F59958BE83D3AF /* CompanionLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2616BDBD68A29DC6C5E2859 /* CompanionLink.swift */; };
 		B472A8DA8CA272A1831D7DD0 /* CompanionLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2616BDBD68A29DC6C5E2859 /* CompanionLink.swift */; };
+		F960836D3057B4481AEE8556 /* HostCompanion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16D48C516DD15CCC51F94A6C /* HostCompanion.swift */; };
+		2F737A511388C77DA157B654 /* HostCompanionControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF560AE829D06AF54A9F5AF2 /* HostCompanionControls.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -183,6 +185,8 @@
 		174DD43AE87872A28752CC99 /* ViewerAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerAudio.swift"; sourceTree = SOURCE_ROOT; };
 		52180883F72C39901A4B178B /* MicrophoneOutput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/MicrophoneOutput.swift"; sourceTree = SOURCE_ROOT; };
 		B2616BDBD68A29DC6C5E2859 /* CompanionLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/CompanionLink.swift"; sourceTree = SOURCE_ROOT; };
+		16D48C516DD15CCC51F94A6C /* HostCompanion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostCompanion.swift"; sourceTree = SOURCE_ROOT; };
+		EF560AE829D06AF54A9F5AF2 /* HostCompanionControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostCompanionControls.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -282,6 +286,8 @@
 				F8E3BDF8AC030A5C61BEAF93 /* MacCommands.swift */,
 				60C3F8DB0E7077DC691BDBCF /* MacAudioSource.swift */,
 				52180883F72C39901A4B178B /* MicrophoneOutput.swift */,
+				16D48C516DD15CCC51F94A6C /* HostCompanion.swift */,
+				EF560AE829D06AF54A9F5AF2 /* HostCompanionControls.swift */,
 				46175A35F34B87EBA3CAA3A1 /* HostManager.swift */,
 				A1C0FFEE0000000000000002 /* HostControl.swift */,
 				98BC4B06800EF5D7458C2A67 /* PermissionChecker.swift */,
@@ -534,6 +540,8 @@
 				3B0F0CECFFD1FCA83A296BBB /* MacAudioSource.swift in Sources */,
 				C8555E3A9B607D0733C3BFEA /* MicrophoneOutput.swift in Sources */,
 				B472A8DA8CA272A1831D7DD0 /* CompanionLink.swift in Sources */,
+				F960836D3057B4481AEE8556 /* HostCompanion.swift in Sources */,
+				2F737A511388C77DA157B654 /* HostCompanionControls.swift in Sources */,
 				9E777745F882F045D3568AB3 /* HostManager.swift in Sources */,
 				A1C0FFEE0000000000000001 /* HostControl.swift in Sources */,
 				7DBEF88FF97778B490023F36 /* PermissionChecker.swift in Sources */,

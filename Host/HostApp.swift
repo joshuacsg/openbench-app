@@ -175,6 +175,8 @@ struct HostApp: App {
                     .toggleStyle(.switch)
 
                 VirtualDisplayStatusView(virtualDisplay: hostManager.virtualDisplay)
+                HostCompanionControls(companion: hostManager.companion,
+                                      streaming: hostManager.isRunning || !hostManager.exitingProcesses.isEmpty)
 
                 Divider()
 
