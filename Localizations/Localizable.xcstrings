@@ -6260,61 +6260,61 @@
         }
       }
     },
-    "Couldn’t send the attachment" : {
+    "Transfer interrupted" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anhang konnte nicht gesendet werden"
+            "value" : "Übertragung unterbrochen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t send the attachment"
+            "value" : "Transfer interrupted"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo enviar el adjunto"
+            "value" : "Transferencia interrumpida"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Envoi de la pièce jointe impossible"
+            "value" : "Transfert interrompu"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "अटैचमेंट नहीं भेजा जा सका"
+            "value" : "ट्रांसफ़र रुक गया"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Invio dell’allegato non riuscito"
+            "value" : "Trasferimento interrotto"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "添付ファイルを送信できませんでした"
+            "value" : "転送が中断されました"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Não foi possível enviar o anexo"
+            "value" : "Transferência interrompida"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法发送附件"
+            "value" : "传输已中断"
           }
         }
       }
@@ -32350,61 +32350,61 @@
         }
       }
     },
-    "Your attachment is still in the tray. Check the connection before retrying." : {
+    "Check your Mac before retrying. The attachment may have arrived." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Anhang ist noch in der Ablage. Prüfe die Verbindung und versuche es erneut."
+            "value" : "Prüfe vor dem erneuten Senden, ob der Anhang schon auf deinem Mac angekommen ist."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your attachment is still in the tray. Check the connection before retrying."
+            "value" : "Check your Mac before retrying. The attachment may have arrived."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El adjunto sigue en la bandeja. Comprueba la conexión antes de reintentar."
+            "value" : "Antes de volver a intentarlo, comprueba si el adjunto ya llegó al Mac."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La pièce jointe est toujours dans le volet d’envoi. Vérifiez la connexion avant de réessayer."
+            "value" : "Avant de réessayer, vérifiez si la pièce jointe est déjà arrivée sur votre Mac."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "अटैचमेंट अभी भी ट्रे में है। फिर कोशिश करने से पहले कनेक्शन जाँचें।"
+            "value" : "दोबारा कोशिश करने से पहले देखें कि अटैचमेंट आपके Mac पर पहुँच तो नहीं गया है।"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’allegato è ancora nel vassoio. Controlla la connessione prima di riprovare."
+            "value" : "Prima di riprovare, verifica se l’allegato è già arrivato sul Mac."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "添付ファイルはトレイに残っています。接続を確認してからやり直してください。"
+            "value" : "再試行する前に、添付ファイルがすでにMacに届いていないか確認してください。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O anexo continua na bandeja. Verifique a conexão antes de tentar novamente."
+            "value" : "Antes de tentar de novo, confira se o anexo já chegou ao Mac."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "附件仍在托盘中。请检查连接后重试。"
+            "value" : "重试前请先检查 Mac，附件可能已经送达。"
           }
         }
       }

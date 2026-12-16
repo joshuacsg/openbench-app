@@ -637,6 +637,7 @@ struct StreamView: View {
     @State private var draftText = ""
     @State private var dictationHistory: [String] = []
     @State private var transferFailed = false
+    @State private var transferID: UUID?
     @State private var pendingPasteItems: [PastePreviewItem] = []
 #endif
     @State private var showPasteTooLarge = false
@@ -699,6 +700,7 @@ struct StreamView: View {
             .onChange(of: viewerPhase) { _, phase in
                 if phase != .active { watchPreviewEnabled = false }
                 if phase == .background {
+                    cancelAttachmentSend()
                     companion.stop()
                     cancelInput()
                 } else if phase == .active, session.state == .connected {
@@ -881,6 +883,7 @@ struct StreamView: View {
         }
         .onChange(of: pillSession.videoReady) { _, ready in
             if !ready {
+                cancelAttachmentSend()
                 cancelInput()
                 if companion.listening || companion.sharingMicrophone { companion.stopMedia() }
             }
@@ -898,6 +901,7 @@ struct StreamView: View {
             if attached { closeDisplaySidebar() }
         }
         .onChange(of: monitorDrivesInput) { _, toMonitor in
+            cancelAttachmentSend()
             watchPreviewEnabled = false
             // Release any button still held on the session losing
             // input, and skip decoding the iPad's own (hidden) video
@@ -1009,6 +1013,7 @@ struct StreamView: View {
         .onDisappear {
             controlRepeater.cancelAll()
 #if canImport(UIKit)
+            cancelAttachmentSend()
             cancelInput()
             companion.clipboard.receive = nil
             companion.stop()
@@ -1046,10 +1051,10 @@ struct StreamView: View {
         .sheet(isPresented: $showDisplayArrangement) {
             DisplayArrangementView(controller: external)
         }
-        .alert("Couldn’t send the attachment", isPresented: $transferFailed) {
+        .alert("Transfer interrupted", isPresented: $transferFailed) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Your attachment is still in the tray. Check the connection before retrying.")
+            Text("Check your Mac before retrying. The attachment may have arrived.")
         }
         .alert("Too large to paste", isPresented: $showPasteTooLarge) {
             Button("OK", role: .cancel) {}
@@ -1068,6 +1073,7 @@ struct StreamView: View {
                     items: $pendingPasteItems,
                     destination: host.displayName, connected: canTransfer,
                     onSend: { sendPendingPasteItems() },
+                    onCancel: cancelAttachmentSend,
                     onRemove: { item in pendingPasteItems.removeAll { $0.id == item.id } }
                 )
                 .padding(.horizontal, 12)
@@ -1399,21 +1405,41 @@ struct StreamView: View {
     }
 
     private func dispatchPendingPasteItems() {
-        guard canTransfer, !pendingPasteItems.contains(where: \.isSending) else { return }
+        guard canTransfer, viewerPhase == .active, !pendingPasteItems.isEmpty, transferID == nil else { return }
+        let id = UUID()
+        transferID = id
         for index in pendingPasteItems.indices { pendingPasteItems[index].isSending = true }
-        sendNextAttachment()
+        sendNextAttachment(id)
+    }
+
+    private func cancelAttachmentSend() {
+        guard transferID != nil else { return }
+        transferID = nil
+        for index in pendingPasteItems.indices { pendingPasteItems[index].isSending = false }
+        session.cancelClipboardTransfer()
     }
 
     /// Keep the Mac pasteboard from being overwritten by concurrent transfers.
-    private func sendNextAttachment() {
-        guard let item = pendingPasteItems.first(where: \.isSending) else { return }
+    private func sendNextAttachment(_ id: UUID) {
+        guard transferID == id else { return }
+        guard viewerPhase == .active, canTransfer,
+              let index = pendingPasteItems.firstIndex(where: \.isSending) else {
+            cancelAttachmentSend()
+            return
+        }
+        pendingPasteItems[index].attempted = true
+        let item = pendingPasteItems[index]
         session.sendClipboardBlob(item.blob) { success in
-            guard pendingPasteItems.contains(where: { $0.id == item.id && $0.isSending }) else { return }
+            guard transferID == id else { return }
             if success {
                 pendingPasteItems.removeAll { $0.id == item.id }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { sendNextAttachment() }
+                if pendingPasteItems.contains(where: \.isSending) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { sendNextAttachment(id) }
+                } else {
+                    transferID = nil
+                }
             } else {
-                for i in pendingPasteItems.indices { pendingPasteItems[i].isSending = false }
+                cancelAttachmentSend()
                 transferFailed = true
             }
         }

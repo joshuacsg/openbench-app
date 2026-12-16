@@ -11,13 +11,13 @@ import Foundation
 import Network
 
 /// Mirrors `flux_protocol::clipboard::ClipboardKind` (bincode variant index).
-public enum ClipboardBlobKind: UInt32 {
+public enum ClipboardBlobKind: UInt32, Sendable {
     case image = 0
     case file = 1
 }
 
 /// Mirrors `flux_protocol::clipboard::ClipboardBlob`.
-public struct ClipboardBlobData {
+public struct ClipboardBlobData: Sendable {
     public let kind: ClipboardBlobKind
     public let uti: String
     public let filename: String

@@ -23,6 +23,8 @@ struct PastePreviewItem: Identifiable {
     let typeBadge: String
     /// True while its send is in flight.
     var isSending = false
+    /// A transport cancellation cannot recall bytes the Mac already received.
+    var attempted = false
 }
 
 struct PastePreviewTray: View {
@@ -30,6 +32,7 @@ struct PastePreviewTray: View {
     let destination: String
     let connected: Bool
     var onSend: () -> Void
+    var onCancel: () -> Void
     var onRemove: (PastePreviewItem) -> Void
 
     private var anySending: Bool { items.contains { $0.isSending } }
@@ -44,6 +47,13 @@ struct PastePreviewTray: View {
             }
             .font(.caption.weight(.medium))
             tray
+            if !anySending && items.contains(where: \.attempted) {
+                Label("Check your Mac before retrying. The attachment may have arrived.",
+                      systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(12)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
@@ -62,8 +72,19 @@ struct PastePreviewTray: View {
                 .padding(.vertical, 2)
             }
 
-            sendButton
-                .padding(.top, 4)
+            if anySending {
+                Button(action: onCancel) {
+                    Image(systemName: "stop.fill")
+                        .font(.headline)
+                        .frame(width: 44, height: 44)
+                        .background(.quaternary, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Cancel")
+            } else {
+                sendButton
+                    .padding(.top, 4)
+            }
         }
     }
 
@@ -113,6 +134,8 @@ struct PastePreviewTray: View {
                             .font(.system(size: 20))
                             .symbolRenderingMode(.palette)
                             .foregroundStyle(.white, Color(white: 0.25))
+                            .frame(width: 44, height: 44, alignment: .topTrailing)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Remove \(item.displayName)")
@@ -135,14 +158,14 @@ struct PastePreviewTray: View {
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
                 .background(
-                    Circle().fill(items.isEmpty || anySending
+                    Circle().fill(items.isEmpty || !connected
                                   ? Color.gray.opacity(0.5)
                                   : Color.accentColor)
                 )
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Send to \(destination)")
-        .disabled(items.isEmpty || anySending || !connected)
+        .disabled(items.isEmpty || !connected)
     }
 }
 
@@ -249,6 +272,7 @@ struct SendToMacMenu: View {
     let stage: (PastePreviewItem) -> Void
     let prepareCamera: () -> Void
     @State private var selection: PhotosPickerItem?
+    @State private var photos = false
     @State private var files = false
     @State private var camera = false
     @State private var warning: String?
@@ -259,7 +283,7 @@ struct SendToMacMenu: View {
             Button(action: compose) { Label("Type or dictate", systemImage: "mic") }
             Button(action: paste) { Label("Review clipboard", systemImage: "doc.on.clipboard") }
             Divider()
-            PhotosPicker(selection: $selection, matching: .any(of: [.images, .videos])) {
+            Button { photos = true } label: {
                 Label("Photos and videos", systemImage: "photo.on.rectangle")
             }
             Button { files = true } label: { Label("Files", systemImage: "folder") }
@@ -284,9 +308,13 @@ struct SendToMacMenu: View {
             .foregroundStyle(.white)
             .frame(width: 40, height: 36)
             .background(.ultraThinMaterial, in: Capsule())
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .accessibilityLabel("Send to Mac")
         .disabled(loading)
+        // Menu items are transient. Present from the persistent toolbar item.
+        .photosPicker(isPresented: $photos, selection: $selection, matching: .any(of: [.images, .videos]))
         .task(id: selection) {
             guard let selection else { return }
             loading = true

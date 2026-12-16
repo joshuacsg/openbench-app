@@ -7,11 +7,49 @@ private enum RecoveryTests {
         try await session.exerciseRecovery()
         try await StreamSession().exerciseReceiveReplacement()
         try await StreamSession().exerciseDecoderReplacement()
+        try await StreamSession().exerciseAttachmentLifecycle()
         print("StreamSession recovery checks passed")
     }
 }
 
 private extension StreamSession {
+    func exerciseAttachmentLifecycle() async throws {
+        // These connections stay unstarted. Deliver the callbacks directly,
+        // including a result from the previous batch after the next begins.
+        var result = [Bool]()
+        func makeTransfer() -> NWConnection {
+            let conn = NWConnection(host: "127.0.0.1", port: 1, using: .tcp)
+            attachment = AttachmentTransfer(connection: conn, completion: { result.append($0) })
+            return conn
+        }
+        let original = makeTransfer()
+        armAttachmentDeadline(original, after: .milliseconds(5))
+        cancelClipboardTransfer()
+        cancelClipboardTransfer()
+        let retry = makeTransfer()
+        armAttachmentDeadline(retry, after: .seconds(60))
+        finishAttachment(original, success: true)
+        precondition(result == [false] && attachment?.connection === retry)
+        finishAttachment(retry, success: true)
+        finishAttachment(retry, success: false)
+        precondition(attachment == nil && result == [false, true])
+
+        let stalled = makeTransfer()
+        armAttachmentDeadline(stalled, after: .milliseconds(5))
+        try await Task.sleep(for: .milliseconds(80))
+        precondition(attachment == nil && result == [false, true, false])
+        _ = makeTransfer()
+        handleBackground()
+        precondition(attachment == nil && result.last == false)
+        _ = makeTransfer()
+        disconnect()
+        precondition(attachment == nil && result == [false, true, false, false, false])
+        let blob = ClipboardBlobData(kind: .file, uti: "public.data", filename: "a", data: Data([42]))
+        sendClipboardBlob(blob) { result.append($0) }
+        precondition(result.count == 6 && result.last == false && attachment == nil)
+        print("Passed attachment cancellation, timeout, stale completions, background and teardown")
+    }
+
     var lastReceiveTime: TimeInterval {
         get { pipeline.withLock { $0.lastReceiveTime } }
         set { pipeline.withLock { $0.lastReceiveTime = newValue } }

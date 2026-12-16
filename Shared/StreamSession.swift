@@ -441,6 +441,7 @@ public final class StreamSession: ObservableObject {
         recoveryTimer?.cancel()
         pixelConnection?.cancel()
         penConnection?.cancel()
+        cancelClipboardTransfer()
         pendingTrustCompletion?(false)
     }
 
@@ -606,6 +607,7 @@ public final class StreamSession: ObservableObject {
 
     private func handleBackground() {
         isBackgrounded = true
+        cancelClipboardTransfer()
         cancelRetry()
         foregroundProbe = nil
     }
@@ -800,6 +802,7 @@ public final class StreamSession: ObservableObject {
         foregroundProbe = nil
         let old = pixelConnection
         pixelConnection = nil
+        cancelClipboardTransfer()
         stopFpsCounter()
         stopPingLoop()
         stopReceivePipeline()
@@ -875,58 +878,112 @@ public final class StreamSession: ObservableObject {
         pixelConnection?.currentPath?.isExpensive ?? false
     }
 
-    /// Send a large clipboard payload to the host over a dedicated
-    /// reliable QUIC stream (stream mode, not datagrams) to the pen
-    /// port. Opens, sends one framed blob, closes. `onComplete` is
-    /// invoked on the main actor with success/failure.
+    /// One transfer at a time. A peer FIN acknowledges the stream ending,
+    /// not whether the foreground Mac application accepted a paste.
+    private struct AttachmentTransfer {
+        let connection: NWConnection
+        let completion: ((Bool) -> Void)?
+        var timer: Task<Void, Never>?
+        var started = false
+    }
+    private var attachment: AttachmentTransfer?
+
     public func sendClipboardBlob(_ blob: ClipboardBlobData, onComplete: ((Bool) -> Void)? = nil) {
-        guard let path = pixelConnection?.currentPath,
-              case .hostPort(let host, _)? = path.remoteEndpoint else {
-            print("[StreamSession] clipboard: no resolved host — cannot send blob")
+        guard attachment == nil, !isBackgrounded, state == .connected,
+              !blob.data.isEmpty, blob.data.count <= ClipboardBlobData.maxBytes,
+              blob.filename.utf8.count + blob.uti.utf8.count <= 64 * 1024 - 30,
+              let fingerprint = connectedPeerFingerprint,
+              case .hostPort(let host, _)? = pixelConnection?.currentPath?.remoteEndpoint else {
             onComplete?(false)
             return
         }
 
-        let quicOptions = NWProtocolQUIC.Options(alpn: ["flux"])
-        quicOptions.isDatagram = false // reliable stream for the bulk blob
-        sec_protocol_options_set_peer_authentication_required(
-            quicOptions.securityProtocolOptions,
-            false
-        )
-        let conn = NWConnection(
-            to: .hostPort(host: host, port: .init(integerLiteral: penPort)),
-            using: NWParameters(quic: quicOptions)
-        )
-        let payload = blob.encodeWire()
-        let finish: @MainActor @Sendable (Bool) -> Void = { onComplete?($0) }
-        conn.stateUpdateHandler = { newState in
-            switch newState {
-            case .ready:
-                // isComplete: true closes the send side (stream FIN) so
-                // the host's read_to_end completes.
-                conn.send(content: payload, isComplete: true,
-                          completion: .contentProcessed { error in
-                    let ok = (error == nil)
-                    if let error {
-                        print("[StreamSession] clipboard send error: \(error)")
-                    } else {
-                        print("[StreamSession] clipboard blob sent (\(payload.count) bytes)")
+        let options = NWProtocolQUIC.Options(alpn: ["flux"])
+        options.isDatagram = false
+        sec_protocol_options_set_peer_authentication_required(options.securityProtocolOptions, false)
+        let connection = NWConnection(to: .hostPort(host: host, port: .init(integerLiteral: penPort)),
+                                      using: NWParameters(quic: options))
+        attachment = AttachmentTransfer(connection: connection, completion: onComplete)
+        armAttachmentDeadline(connection, after: .seconds(12))
+        connection.stateUpdateHandler = { [weak self, weak connection] state in
+            DispatchQueue.main.async { [weak self, weak connection] in
+                guard let self, let connection, self.attachment?.connection === connection else { return }
+                switch state {
+                case .ready:
+                    guard self.attachment?.started == false else { return }
+                    // Both endpoints of one flux-host process share a leaf. Don't
+                    // send the file to a replacement process after a host restart.
+                    guard Self.peerFingerprint(on: connection) == fingerprint,
+                          self.connectedPeerFingerprint == fingerprint else {
+                        self.finishAttachment(connection, success: false)
+                        return
                     }
-                    DispatchQueue.main.async { finish(ok) }
-                    // Let the FIN flush before tearing the connection down.
-                    DispatchQueue.global().asyncAfter(deadline: .now() + 0.4) {
-                        conn.cancel()
-                    }
-                })
-            case .failed(let e):
-                print("[StreamSession] clipboard connection failed: \(e)")
-                DispatchQueue.main.async { finish(false) }
-                conn.cancel()
-            default:
-                break
+                    self.attachment?.started = true
+                    self.armAttachmentDeadline(connection, after: .seconds(120))
+                    self.writeAttachment(blob, on: connection)
+                case .waiting, .failed, .cancelled:
+                    self.finishAttachment(connection, success: false)
+                default: break
+                }
             }
         }
-        conn.start(queue: .global(qos: .userInitiated))
+        connection.start(queue: .global(qos: .userInitiated))
+    }
+
+    private func writeAttachment(_ blob: ClipboardBlobData, on connection: NWConnection) {
+        // Bincode framing can copy 50 MiB. Keep it off the UI thread.
+        Task { [weak self, weak connection] in
+            let payload = await Task.detached(priority: .userInitiated) { blob.encodeWire() }.value
+            guard let self, let connection, self.attachment?.connection === connection else { return }
+            connection.send(content: payload, contentContext: .finalMessage, isComplete: true,
+                            completion: .contentProcessed { [weak self, weak connection] error in
+                DispatchQueue.main.async { [weak self, weak connection] in
+                    guard let self, let connection, self.attachment?.connection === connection else { return }
+                    guard error == nil else {
+                        self.finishAttachment(connection, success: false)
+                        return
+                    }
+                    self.waitForAttachmentClose(connection)
+                }
+            })
+        }
+    }
+
+    private func waitForAttachmentClose(_ connection: NWConnection) {
+        // The flux receiver closes its half after read_to_end. A local
+        // contentProcessed alone can still leave bytes queued on the sender.
+        armAttachmentDeadline(connection, after: .seconds(15))
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1) {
+            [weak self, weak connection] data, _, complete, error in
+            let success = complete && error == nil && data?.isEmpty != false
+            DispatchQueue.main.async { [weak self, weak connection] in
+                guard let connection else { return }
+                self?.finishAttachment(connection, success: success)
+            }
+        }
+    }
+
+    private func armAttachmentDeadline(_ connection: NWConnection, after duration: Duration) {
+        attachment?.timer?.cancel()
+        attachment?.timer = Task { [weak self, weak connection] in
+            do { try await Task.sleep(for: duration) } catch { return }
+            guard let connection, !Task.isCancelled else { return }
+            self?.finishAttachment(connection, success: false)
+        }
+    }
+
+    public func cancelClipboardTransfer() {
+        guard let connection = attachment?.connection else { return }
+        finishAttachment(connection, success: false)
+    }
+
+    private func finishAttachment(_ connection: NWConnection, success: Bool) {
+        guard let active = attachment, active.connection === connection else { return }
+        attachment = nil
+        active.timer?.cancel()
+        connection.stateUpdateHandler = nil
+        if success { connection.cancel() } else { connection.forceCancel() }
+        active.completion?(success)
     }
 
     /// Ship one stylus sample on the pen flow; falls back to plain
