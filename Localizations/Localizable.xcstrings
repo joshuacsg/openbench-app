@@ -60,65 +60,6 @@
         }
       }
     },
-    "%@  ·  pixel:%u pen:%u" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@  ·  Pixel:%u Stift:%u"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@  ·  pixel:%u pen:%u"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@  ·  píxel:%u lápiz:%u"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@  ·  pixel : %u stylet : %u"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@  ·  पिक्सेल:%u पेन:%u"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@  ·  pixel:%u penna:%u"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@  ·  ピクセル:%u ペン:%u"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@  ·  pixel:%u caneta:%u"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@  ·  像素:%u 笔:%u"
-          }
-        }
-      }
-    },
     "%@ (%lld×%lld)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -769,61 +710,61 @@
         }
       }
     },
-    "A paired device can request a temporary display, see supported commands for the active app, move its window, listen to system audio and send microphone audio while streaming." : {
+    "A paired device can request a temporary display, see supported commands for the active app, move its window, listen to system audio, copy text to this Mac and send microphone audio while streaming." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Während des Streamings kann ein gekoppeltes Gerät ein temporäres Display anfordern, unterstützte Befehle der aktiven App anzeigen, ihr Fenster verschieben, Systemaudio hören und Mikrofonton senden."
+            "value" : "Während des Streamings kann ein gekoppeltes Gerät ein temporäres Display anfordern, unterstützte Befehle der aktiven App anzeigen, ihr Fenster verschieben, Systemaudio hören, Text auf diesen Mac kopieren und Mikrofonton senden."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A paired device can request a temporary display, see supported commands for the active app, move its window, listen to system audio and send microphone audio while streaming."
+            "value" : "A paired device can request a temporary display, see supported commands for the active app, move its window, listen to system audio, copy text to this Mac and send microphone audio while streaming."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Durante la transmisión, un dispositivo enlazado puede solicitar una pantalla temporal, ver los comandos compatibles con la app activa, mover su ventana, escuchar el audio del sistema y enviar audio del micrófono."
+            "value" : "Durante la transmisión, un dispositivo enlazado puede solicitar una pantalla temporal, ver los comandos compatibles con la app activa, mover su ventana, escuchar el audio del sistema, copiar texto a este Mac y enviar audio del micrófono."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pendant la diffusion, un appareil jumelé peut demander un écran temporaire, voir les commandes prises en charge par l’app active, déplacer sa fenêtre, écouter le son du système et transmettre le son du micro."
+            "value" : "Pendant la diffusion, un appareil jumelé peut demander un écran temporaire, voir les commandes prises en charge par l’app active, déplacer sa fenêtre, écouter le son du système, copier du texte sur ce Mac et transmettre le son du micro."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "स्ट्रीमिंग के दौरान पेयर किया गया डिवाइस अस्थायी डिस्प्ले का अनुरोध कर सकता है, सक्रिय ऐप के उपलब्ध कमांड देख सकता है, उसकी विंडो खिसका सकता है, सिस्टम ऑडियो सुन सकता है और माइक्रोफ़ोन का ऑडियो भेज सकता है।"
+            "value" : "स्ट्रीमिंग के दौरान पेयर किया गया डिवाइस अस्थायी डिस्प्ले का अनुरोध कर सकता है, सक्रिय ऐप के उपलब्ध कमांड देख सकता है, उसकी विंडो खिसका सकता है, सिस्टम ऑडियो सुन सकता है, इस Mac पर टेक्स्ट कॉपी कर सकता है और माइक्रोफ़ोन का ऑडियो भेज सकता है।"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Durante la trasmissione, un dispositivo abbinato può richiedere uno schermo temporaneo, vedere i comandi supportati dall’app attiva, spostarne la finestra, ascoltare l’audio di sistema e inviare l’audio del microfono."
+            "value" : "Durante la trasmissione, un dispositivo abbinato può richiedere uno schermo temporaneo, vedere i comandi supportati dall’app attiva, spostarne la finestra, ascoltare l’audio di sistema, copiare testo su questo Mac e inviare l’audio del microfono."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "配信中、ペアリング済みのデバイスは、一時ディスプレイの要求、使用中のアプリが対応するコマンドの表示、ウインドウの移動、システム音声の再生、マイク音声の送信ができます。"
+            "value" : "配信中、ペアリング済みのデバイスは、一時ディスプレイの要求、使用中のアプリが対応するコマンドの表示、ウインドウの移動、システム音声の再生、このMacへのテキストのコピー、マイク音声の送信ができます。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Durante a transmissão, um dispositivo emparelhado pode solicitar uma tela temporária, ver os comandos compatíveis com o app ativo, mover a janela dele, ouvir o áudio do sistema e enviar áudio do microfone."
+            "value" : "Durante a transmissão, um dispositivo emparelhado pode solicitar uma tela temporária, ver os comandos compatíveis com o app ativo, mover a janela dele, ouvir o áudio do sistema, copiar texto para este Mac e enviar áudio do microfone."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "串流期间，已配对的设备可以请求临时显示器、查看当前 App 支持的命令、移动其窗口、收听系统音频和发送麦克风音频。"
+            "value" : "串流期间，已配对的设备可以请求临时显示器、查看当前 App 支持的命令、移动其窗口、收听系统音频、将文本拷贝到这台 Mac，以及发送麦克风音频。"
           }
         }
       }
@@ -1182,65 +1123,6 @@
         }
       }
     },
-    "Add audio, Mac commands and a display sized for this device." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Füge Audio, Mac-Befehle und ein auf dieses Gerät zugeschnittenes Display hinzu."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add audio, Mac commands and a display sized for this device."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añade audio, comandos del Mac y una pantalla adaptada al tamaño de este dispositivo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajoutez l’audio, les commandes du Mac et un écran adapté à la taille de cet appareil."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ऑडियो, Mac कमांड और इस डिवाइस के आकार का डिस्प्ले जोड़ें।"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aggiungi audio, comandi del Mac e uno schermo su misura per questo dispositivo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "オーディオ、Macのコマンド、このデバイスに合ったサイズのディスプレイを追加します。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adicione áudio, comandos do Mac e uma tela do tamanho deste dispositivo."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加音频、Mac 命令和适合此设备尺寸的显示器。"
-          }
-        }
-      }
-    },
     "Address Bar" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1296,6 +1178,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "地址栏"
+          }
+        }
+      }
+    },
+    "Advanced" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erweitert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Advanced"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opciones avanzadas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Options avancées"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "उन्नत विकल्प"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opzioni avanzate"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詳細設定"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opções avançadas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高级"
           }
         }
       }
@@ -1713,6 +1654,65 @@
         }
       }
     },
+    "Allow Watch snapshots" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmfotos auf der Apple Watch erlauben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Watch snapshots"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir capturas en el Apple Watch"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoriser les captures sur l’Apple Watch"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watch पर स्क्रीनशॉट की अनुमति दें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consenti istantanee su Apple Watch"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watchでスクリーンショットを許可"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir capturas no Apple Watch"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许在 Apple Watch 上查看快照"
+          }
+        }
+      }
+    },
     "Allow microphone access in Settings to send voice to your Mac." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2063,6 +2063,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "App 预设"
+          }
+        }
+      }
+    },
+    "Apple Watch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watch"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watch"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watch"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watch"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watch"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watch"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watch"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watch"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watch"
           }
         }
       }
@@ -2476,6 +2535,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有屏幕录制权限，无法自动启动"
+          }
+        }
+      }
+    },
+    "Available" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verfügbar"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Available"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disponible"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disponible"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "उपलब्ध"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disponibile"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "利用可能"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disponível"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可用"
           }
         }
       }
@@ -3483,6 +3601,65 @@
         }
       }
     },
+    "Checking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird geprüft"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobando"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérification en cours"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "जाँच जारी है"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifica in corso"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確認中"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificando"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在检查"
+          }
+        }
+      }
+    },
     "Checking pairing…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3951,6 +4128,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "清除历史记录"
+          }
+        }
+      }
+    },
+    "Clear the name to use %@." : {
+      "comment" : "The argument is the original name of the Mac, used when the nickname is cleared.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lösche den Namen, um „%@“ zu verwenden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear the name to use %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borra el nombre para usar «%@»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacez le nom pour utiliser « %@ »."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” इस्तेमाल करने के लिए नाम मिटाएँ।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancella il nome per usare “%@”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前を消去すると「%@」が使われます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apague o nome para usar “%@”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清空名称即可使用“%@”。"
           }
         }
       }
@@ -4723,6 +4960,65 @@
         }
       }
     },
+    "Connect to your Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit deinem Mac verbinden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect to your Mac"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conéctate al Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion à votre Mac"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अपने Mac से कनेक्ट करें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connettiti al Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macに接続"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conecte-se ao Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接到你的 Mac"
+          }
+        }
+      }
+    },
     "Connected" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5077,6 +5373,65 @@
         }
       }
     },
+    "Connection guide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbindungsanleitung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection guide"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guía de conexión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guide de connexion"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कनेक्शन गाइड"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guida alla connessione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続ガイド"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guia de conexão"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接指南"
+          }
+        }
+      }
+    },
     "Connection timed out" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5314,6 +5669,183 @@
         }
       }
     },
+    "Copied from Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vom Mac kopiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied from Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se ha copiado desde el Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texte copié depuis le Mac."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac से कॉपी किया गया।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Testo copiato dal Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macからコピーしました。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texto copiado do Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已从 Mac 拷贝。"
+          }
+        }
+      }
+    },
+    "Copied to the viewer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In die Zwischenablage des Viewers kopiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied to the viewer."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se ha copiado en el visor."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texte copié dans le visualiseur."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "व्यूअर में कॉपी किया गया।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Testo copiato nel visualizzatore."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビューアにコピーしました。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texto copiado para o visualizador."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已拷贝到查看器。"
+          }
+        }
+      }
+    },
+    "Copies in supported apps go to the paired viewer until you disconnect." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis du die Verbindung trennst, wird Text, den du in unterstützten Apps kopierst, an den gekoppelten Viewer gesendet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copies in supported apps go to the paired viewer until you disconnect."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El texto que copies en apps compatibles se enviará al visor enlazado hasta que te desconectes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jusqu’à la déconnexion, le texte que vous copiez dans les apps compatibles est envoyé au visualiseur jumelé."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "डिस्कनेक्ट करने तक, समर्थित ऐप्स में आप जो टेक्स्ट कॉपी करेंगे, वह पेयर किए गए व्यूअर को भेजा जाएगा।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fino alla disconnessione, il testo che copi nelle app supportate viene inviato al visualizzatore abbinato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続を解除するまで、対応アプリでコピーしたテキストがペアリング済みのビューアに送信されます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Até você se desconectar, o texto que copiar em apps compatíveis será enviado ao visualizador emparelhado."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在断开连接前，你在支持的 App 中拷贝的文本会发送到已配对的查看器。"
+          }
+        }
+      }
+    },
     "Copy" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5369,6 +5901,125 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷贝"
+          }
+        }
+      }
+    },
+    "Copy plain text up to 16 KB first. Private items are skipped." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiere zuerst bis zu 16 KB unformatierten Text. Private Inhalte werden übersprungen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy plain text up to 16 KB first. Private items are skipped."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia primero texto sin formato de hasta 16 KB. Se omiten los elementos privados."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiez d’abord du texte brut (16 Ko maximum). Les éléments privés sont ignorés."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पहले 16 KB तक का सादा टेक्स्ट कॉपी करें। निजी आइटम छोड़ दिए जाते हैं।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prima copia del testo semplice (massimo 16 KB). Gli elementi privati vengono ignorati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まず16 KB以下のプレーンテキストをコピーしてください。非公開の項目はスキップされます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primeiro, copie até 16 KB de texto sem formatação. Os itens privados são ignorados."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先拷贝不超过 16 KB 的纯文本。私密项目将被跳过。"
+          }
+        }
+      }
+    },
+    "Copy to Mac" : {
+      "comment" : "Copies the draft to the Mac clipboard without typing it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf den Mac kopieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy to Mac"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar al Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier sur le Mac"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac पर कॉपी करें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia sul Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macにコピー"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar para o Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝到 Mac"
           }
         }
       }
@@ -6613,6 +7264,65 @@
         }
       }
     },
+    "Dismiss snapshot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmfoto schließen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dismiss snapshot"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrar captura"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer la capture"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्क्रीनशॉट बंद करें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiudi istantanea"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリーンショットを閉じる"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fechar captura"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭快照"
+          }
+        }
+      }
+    },
     "Display" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7613,6 +8323,124 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "手动输入配对码"
+          }
+        }
+      }
+    },
+    "Enter an IP address or hostname" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IP-Adresse oder Hostnamen eingeben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter an IP address or hostname"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduce una dirección IP o un nombre de host"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisissez une adresse IP ou un nom d’hôte"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IP पता या होस्ट नाम दर्ज करें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inserisci un indirizzo IP o un nome host"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPアドレスまたはホスト名を入力"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digite um endereço IP ou nome de host"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输入 IP 地址或主机名"
+          }
+        }
+      }
+    },
+    "Enter an IP address or hostname without a URL or port." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib eine IP-Adresse oder einen Hostnamen ein, ohne URL oder Port."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter an IP address or hostname without a URL or port."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduce una dirección IP o un nombre de host, sin URL ni puerto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisissez une adresse IP ou un nom d’hôte, sans URL ni port."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IP पता या होस्ट नाम दर्ज करें। URL या पोर्ट शामिल न करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inserisci un indirizzo IP o un nome host, senza URL né porta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URLやポート番号を含めずに、IPアドレスまたはホスト名を入力してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digite um endereço IP ou nome de host, sem URL nem porta."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入 IP 地址或主机名，不要包含网址或端口号。"
           }
         }
       }
@@ -12103,6 +12931,66 @@
         }
       }
     },
+    "Look" : {
+      "comment" : "Apple Watch button that requests a single snapshot of the remote desktop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ansehen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voir"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "देखें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guarda"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "見る"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看"
+          }
+        }
+      }
+    },
     "Mac" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13696,6 +14584,65 @@
         }
       }
     },
+    "Nearby discovery is unavailable. Check Wi-Fi and Local Network access." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Suche nach Geräten in der Nähe ist nicht möglich. Prüfe die WLAN-Verbindung und den Zugriff auf das lokale Netzwerk."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nearby discovery is unavailable. Check Wi-Fi and Local Network access."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pueden buscar dispositivos cercanos. Comprueba la conexión wifi y el acceso a la red local."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de détecter les appareils à proximité. Vérifiez la connexion Wi-Fi et l’accès au réseau local."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आस-पास के डिवाइस नहीं खोजे जा सकते। वाई-फ़ाई कनेक्शन और स्थानीय नेटवर्क का ऐक्सेस जाँचें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile rilevare i dispositivi nelle vicinanze. Controlla la connessione Wi-Fi e l’accesso alla rete locale."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "近くのデバイスを検出できません。Wi-Fi接続とローカルネットワークへのアクセス権を確認してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível buscar dispositivos próximos. Verifique a conexão Wi-Fi e o acesso à rede local."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法发现附近的设备。请检查无线局域网连接和本地网络访问权限。"
+          }
+        }
+      }
+    },
     "New Certificate" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14935,6 +15882,65 @@
         }
       }
     },
+    "No reply" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Antwort"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No reply"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin respuesta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune réponse"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कोई जवाब नहीं"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna risposta"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "応答なし"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem resposta"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无响应"
+          }
+        }
+      }
+    },
     "No traffic after resume" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15403,6 +16409,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此语言不支持设备端听写。请尝试其他语言或键入草稿。"
+          }
+        }
+      }
+    },
+    "One desktop snapshot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Desktop-Screenshot"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One desktop snapshot"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una captura del escritorio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une capture du bureau"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "डेस्कटॉप का एक स्क्रीनशॉट"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un’istantanea della scrivania"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デスクトップのスクリーンショット1枚"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uma captura da mesa"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一张桌面快照"
           }
         }
       }
@@ -19302,6 +20367,124 @@
         }
       }
     },
+    "Rename" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umbenennen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renombrar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renommer"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "नाम बदलें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rinomina"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前を変更"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renomear"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重命名"
+          }
+        }
+      }
+    },
+    "Rename Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac umbenennen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename Mac"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renombrar el Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renommer le Mac"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac का नाम बदलें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rinomina Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macの名前を変更"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renomear Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重命名 Mac"
+          }
+        }
+      }
+    },
     "Reopen Tab" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20183,6 +21366,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "恢复 Mac 工作区"
+          }
+        }
+      }
+    },
+    "Restore default ports" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standardports wiederherstellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore default ports"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restablecer puertos predeterminados"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rétablir les ports par défaut"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "डिफ़ॉल्ट पोर्ट बहाल करें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ripristina porte predefinite"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デフォルトのポートに戻す"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar portas padrão"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复默认端口"
           }
         }
       }
@@ -21486,6 +22728,65 @@
         }
       }
     },
+    "Scan a code for audio, commands and more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code für Audio, Befehle und mehr scannen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan a code for audio, commands and more"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanea un código para usar el audio, los comandos y más"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scannez un code pour accéder à l’audio, aux commandes et plus encore"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ऑडियो, कमांड और अन्य सुविधाओं के लिए कोड स्कैन करें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scansiona un codice per usare l’audio, i comandi e altro"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コードをスキャンしてオーディオやコマンドなどを利用"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escaneie um código para usar áudio, comandos e muito mais"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "扫码使用音频、命令等功能"
+          }
+        }
+      }
+    },
     "Screen as trackpad" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22135,6 +23436,65 @@
         }
       }
     },
+    "Send copied text to viewer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopierten Text an den Viewer senden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send copied text to viewer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar el texto copiado al visor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer le texte copié au visualiseur"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कॉपी किया गया टेक्स्ट व्यूअर को भेजें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invia il testo copiato al visualizzatore"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コピーしたテキストをビューアに送信"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar texto copiado ao visualizador"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将拷贝的文本发送到查看器"
+          }
+        }
+      }
+    },
     "Send over cellular?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22603,6 +23963,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设置"
+          }
+        }
+      }
+    },
+    "Share new text copies for this session" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In dieser Sitzung neu kopierten Text teilen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share new text copies for this session"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir el texto que se copie durante esta sesión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partager le texte copié à partir de maintenant pour cette session"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस सत्र में अब से कॉपी किया गया टेक्स्ट शेयर करें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Condividi il testo copiato da ora fino a fine sessione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このセッション中に新たにコピーしたテキストを共有"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartilhar o texto copiado a partir de agora nesta sessão"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在本次会话中共享新拷贝的文本"
           }
         }
       }
@@ -23787,6 +25206,65 @@
         }
       }
     },
+    "Snapshot unavailable." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmfoto nicht verfügbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snapshot unavailable."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captura no disponible."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capture indisponible."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्क्रीनशॉट उपलब्ध नहीं है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Istantanea non disponibile."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリーンショットを表示できません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captura indisponível."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "快照不可用。"
+          }
+        }
+      }
+    },
     "Space" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -23901,6 +25379,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "标准"
+          }
+        }
+      }
+    },
+    "Start FastPort Host on your Mac to find it on this network." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starte FastPort Host auf deinem Mac, damit er in diesem Netzwerk gefunden wird."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start FastPort Host on your Mac to find it on this network."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre FastPort Host en el Mac para encontrarlo en esta red."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrez FastPort Host sur votre Mac pour le détecter sur ce réseau."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अपने Mac को इस नेटवर्क पर खोजने के लिए उस पर FastPort Host खोलें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avvia FastPort Host sul Mac per trovarlo su questa rete."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このネットワークでMacを検出するには、MacでFastPort Hostを起動してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abra o FastPort Host no Mac para encontrá-lo nesta rede."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Mac 上启动 FastPort Host，以便在此网络中发现这台 Mac。"
           }
         }
       }
@@ -25027,6 +26564,65 @@
         }
       }
     },
+    "Tap Look on your Watch for one snapshot of this display. Permission ends when you leave the app, change displays or disconnect." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf deiner Apple Watch auf „Ansehen“, um ein einzelnes Bildschirmfoto dieses Displays zu sehen. Die Erlaubnis erlischt, wenn du die App verlässt, das Display wechselst oder die Verbindung trennst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap Look on your Watch for one snapshot of this display. Permission ends when you leave the app, change displays or disconnect."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca «Ver» en el Apple Watch para ver una sola captura de esta pantalla. El permiso caduca al salir de la app, cambiar de pantalla o desconectarte."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez « Voir » sur votre Apple Watch pour afficher une seule capture de cet écran. L’autorisation prend fin si vous quittez l’app, changez d’écran ou vous déconnectez."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस डिस्प्ले का एक स्क्रीनशॉट देखने के लिए अपनी Apple Watch पर “देखें” पर टैप करें। ऐप छोड़ने, डिस्प्ले बदलने या डिस्कनेक्ट करने पर अनुमति समाप्त हो जाती है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca “Guarda” su Apple Watch per vedere una singola istantanea di questo schermo. L’autorizzazione scade quando esci dall’app, cambi schermo o ti disconnetti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watchで「見る」をタップすると、このディスプレイのスクリーンショットが1枚表示されます。アプリを離れるか、ディスプレイを切り替えるか、接続を解除すると、許可は無効になります。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque em “Ver” no Apple Watch para ver uma única captura desta tela. A permissão expira quando você sai do app, muda de tela ou se desconecta."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Apple Watch 上轻点“查看”即可查看此显示器的一张快照。离开 App、切换显示器或断开连接后，授权即失效。"
+          }
+        }
+      }
+    },
     "Tap the star with one finger." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25082,6 +26678,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "用一根手指轻点星星。"
+          }
+        }
+      }
+    },
+    "Tap to dismiss" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Schließen tippen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap to dismiss"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca para cerrar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez pour fermer"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बंद करने के लिए टैप करें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca per chiudere"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タップして閉じる"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque para fechar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点以关闭"
           }
         }
       }
@@ -25436,6 +27091,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac 无法创建临时显示器。"
+          }
+        }
+      }
+    },
+    "The Mac didn’t confirm the copy." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Mac hat den Kopiervorgang nicht bestätigt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac didn’t confirm the copy."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El Mac no confirmó la copia."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le Mac n’a pas confirmé la copie."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac से कॉपी होने की पुष्टि नहीं मिली।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il Mac non ha confermato la copia."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macからコピー完了の確認がありませんでした。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Mac não confirmou a cópia."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 未确认拷贝操作。"
           }
         }
       }
@@ -25849,6 +27563,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "查看器无法识别当前视频流。请重新连接 Mac。"
+          }
+        }
+      }
+    },
+    "The viewer didn’t confirm the copy." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Viewer hat den Kopiervorgang nicht bestätigt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The viewer didn’t confirm the copy."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El visor no confirmó la copia."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le visualiseur n’a pas confirmé la copie."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "व्यूअर से कॉपी होने की पुष्टि नहीं मिली।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il visualizzatore non ha confermato la copia."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビューアからコピー完了の確認がありませんでした。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O visualizador não confirmou a cópia."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看器未确认拷贝操作。"
           }
         }
       }
@@ -26680,6 +28453,65 @@
         }
       }
     },
+    "Too long to type. Use Copy to Mac to put this text on its clipboard." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Text ist zu lang für die Tastatureingabe. Mit „Auf den Mac kopieren“ legst du ihn in die Zwischenablage des Mac."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too long to type. Use Copy to Mac to put this text on its clipboard."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El texto es demasiado largo para escribirlo. Usa «Copiar al Mac» para ponerlo en el portapapeles del Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce texte est trop long pour être saisi au clavier. Utilisez « Copier sur le Mac » pour le placer dans le presse-papiers du Mac."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह टेक्स्ट टाइप करने के लिए बहुत लंबा है। इसे Mac के क्लिपबोर्ड पर रखने के लिए “Mac पर कॉपी करें” का इस्तेमाल करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il testo è troppo lungo da digitare. Usa “Copia sul Mac” per inserirlo negli appunti del Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テキストが長すぎてキーボードで入力できません。「Macにコピー」でMacのクリップボードにコピーしてください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O texto é longo demais para digitar. Use “Copiar para o Mac” para colocá-lo na área de transferência do Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文本过长，无法键入。请使用“拷贝到 Mac”将文本放入 Mac 的剪贴板。"
+          }
+        }
+      }
+    },
     "Touch" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27211,6 +29043,124 @@
         }
       }
     },
+    "Try the controls without connecting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steuerung ohne Verbindung ausprobieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try the controls without connecting"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prueba los controles sin conectarte"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essayez les commandes sans vous connecter"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कनेक्ट किए बिना कंट्रोल आज़माएँ"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prova i controlli senza connetterti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続せずに操作を試す"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teste os controles sem se conectar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无需连接即可试用控制功能"
+          }
+        }
+      }
+    },
+    "Turn off Streaming before showing a code. Pair Mac adds audio, Mac commands and a temporary display. Start Streaming again after pairing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deaktiviere „Streamen“, bevor du einen Code anzeigst. Mit „Mac koppeln“ erhältst du Audio, Mac-Befehle und ein temporäres Display. Aktiviere „Streamen“ nach dem Koppeln wieder."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off Streaming before showing a code. Pair Mac adds audio, Mac commands and a temporary display. Start Streaming again after pairing."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactiva «Transmitir» antes de mostrar un código. «Enlazar Mac» añade audio, comandos del Mac y una pantalla temporal. Vuelve a activar «Transmitir» después del enlace."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactivez « Diffuser » avant d’afficher un code. « Jumeler le Mac » donne accès à l’audio, aux commandes du Mac et à un écran temporaire. Réactivez « Diffuser » après le jumelage."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कोड दिखाने से पहले “स्ट्रीम करें” बंद करें। “Mac पेयर करें” से ऑडियो, Mac कमांड और एक अस्थायी डिस्प्ले मिलते हैं। पेयर करने के बाद “स्ट्रीम करें” फिर से चालू करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disattiva “Trasmetti” prima di mostrare un codice. Con “Abbina Mac” puoi usare l’audio, i comandi del Mac e uno schermo temporaneo. Riattiva “Trasmetti” dopo l’abbinamento."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コードを表示する前に「配信」をオフにしてください。「Macをペアリング」でオーディオ、Macのコマンド、一時ディスプレイが使えるようになります。ペアリング後に「配信」を再びオンにしてください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desative “Transmitir” antes de mostrar um código. “Emparelhar Mac” permite usar áudio, comandos do Mac e uma tela temporária. Ative “Transmitir” novamente após o emparelhamento."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示配对码前，请先关闭“串流”。通过“配对 Mac”可使用音频、Mac 命令和一个临时显示器。配对后，请重新打开“串流”。"
+          }
+        }
+      }
+    },
     "Turn off Streaming on your Mac. In the menu bar, choose **Pair iPhone or iPad…**, then **Show pairing code**." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27325,6 +29275,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭保护"
+          }
+        }
+      }
+    },
+    "Turn on Streaming in FastPort Host, then select your Mac. If it doesn’t appear, use Connect by IP." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiviere „Streamen“ in FastPort Host und wähle dann deinen Mac aus. Wird er nicht angezeigt, verwende „Über IP verbinden“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on Streaming in FastPort Host, then select your Mac. If it doesn’t appear, use Connect by IP."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activa «Transmitir» en FastPort Host y selecciona el Mac. Si no aparece, usa «Conectar por IP»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activez « Diffuser » dans FastPort Host, puis sélectionnez votre Mac. S’il n’apparaît pas, utilisez « Connexion par IP »."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort Host में “स्ट्रीम करें” चालू करें, फिर अपना Mac चुनें। अगर वह दिखाई न दे, तो “IP से कनेक्ट करें” का इस्तेमाल करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attiva “Trasmetti” in FastPort Host, poi seleziona il Mac. Se non compare, usa “Connetti tramite IP”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort Hostで「配信」をオンにしてから、Macを選択してください。表示されない場合は「IPアドレスで接続」を使用してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ative “Transmitir” no FastPort Host e selecione o Mac. Se ele não aparecer, use “Conectar por IP”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 FastPort Host 中打开“串流”，然后选择你的 Mac。如果没有看到这台 Mac，请使用“通过 IP 连接”。"
           }
         }
       }
@@ -28452,6 +30461,124 @@
         }
       }
     },
+    "Use a trusted local network or VPN." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwende ein vertrauenswürdiges lokales Netzwerk oder VPN."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use a trusted local network or VPN."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa una red local o una VPN de confianza."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisez un réseau local ou un VPN de confiance."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "किसी भरोसेमंद स्थानीय नेटवर्क या VPN का इस्तेमाल करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa una rete locale o una VPN di fiducia."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "信頼できるローカルネットワークまたはVPNを使用してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use uma rede local ou VPN de confiança."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请使用可信的局域网或 VPN。"
+          }
+        }
+      }
+    },
+    "Use a trusted local network or VPN. The video connection doesn’t verify the Mac’s identity." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwende ein vertrauenswürdiges lokales Netzwerk oder VPN. Bei der Videoverbindung wird die Identität des Mac nicht überprüft."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use a trusted local network or VPN. The video connection doesn’t verify the Mac’s identity."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa una red local o una VPN de confianza. La conexión de vídeo no verifica la identidad del Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisez un réseau local ou un VPN de confiance. La connexion vidéo ne vérifie pas l’identité du Mac."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "किसी भरोसेमंद स्थानीय नेटवर्क या VPN का इस्तेमाल करें। वीडियो कनेक्शन में Mac की पहचान की पुष्टि नहीं की जाती।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa una rete locale o una VPN di fiducia. La connessione video non verifica l’identità del Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "信頼できるローカルネットワークまたはVPNを使用してください。映像の接続時に接続先のMacが本物かどうかは確認されません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use uma rede local ou VPN de confiança. A conexão de vídeo não verifica a identidade do Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请使用可信的局域网或 VPN。建立视频连接时不会验证 Mac 的身份。"
+          }
+        }
+      }
+    },
     "Use as Mac’s default input" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28747,6 +30874,65 @@
         }
       }
     },
+    "Use two different ports from 1 to 65535." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle zwei verschiedene Portnummern von 1 bis 65535."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use two different ports from 1 to 65535."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa dos puertos distintos del 1 al 65535."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisez deux ports différents compris entre 1 et 65535."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 से 65535 के बीच दो अलग-अलग पोर्ट चुनें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa due porte diverse da 1 a 65535."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1〜65535の範囲で異なる2つのポートを指定してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use duas portas diferentes de 1 a 65535."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在 1 到 65535 之间选择两个不同的端口号。"
+          }
+        }
+      }
+    },
     "Use up to 60 characters." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28802,6 +30988,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最多可用 60 个字符。"
+          }
+        }
+      }
+    },
+    "Use your Watch to change slides or open Mission Control when one session is active." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn nur eine Sitzung aktiv ist, kannst du mit deiner Apple Watch die Folien wechseln oder Mission Control öffnen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use your Watch to change slides or open Mission Control when one session is active."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando haya una sola sesión activa, usa el Apple Watch para cambiar de diapositiva o abrir Mission Control."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lorsqu’une seule session est active, utilisez votre Apple Watch pour changer de diapositive ou ouvrir Mission Control."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "जब सिर्फ़ एक सत्र सक्रिय हो, तो अपनी Apple Watch से स्लाइड बदलें या Mission Control खोलें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando è attiva una sola sessione, usa Apple Watch per cambiare diapositiva o aprire Mission Control."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アクティブなセッションが1つだけのときは、Apple Watchでスライドを切り替えたり、Mission Controlを開いたりできます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando houver apenas uma sessão ativa, use o Apple Watch para mudar de slide ou abrir o Mission Control."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅有一个活跃会话时，你可以用 Apple Watch 切换幻灯片或打开 Mission Control。"
           }
         }
       }
@@ -29869,6 +32114,65 @@
         }
       }
     },
+    "While connected, open Controls to adjust the pointer, keyboard and clipboard. Tap the connection status for paired features." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne während der Verbindung „Steuerung“, um Zeiger, Tastatur und Zwischenablage anzupassen. Tippe auf den Verbindungsstatus, um die Funktionen für gekoppelte Geräte zu nutzen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While connected, open Controls to adjust the pointer, keyboard and clipboard. Tap the connection status for paired features."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una vez conectado, abre «Controles» para ajustar el puntero, el teclado y el portapapeles. Toca el estado de la conexión para acceder a las funciones del dispositivo enlazado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une fois la connexion établie, ouvrez « Commandes » pour régler le pointeur, le clavier et le presse-papiers. Touchez l’état de la connexion pour accéder aux fonctions liées au jumelage."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कनेक्ट होने पर पॉइंटर, कीबोर्ड और क्लिपबोर्ड की सेटिंग्ज़ बदलने के लिए “कंट्रोल” खोलें। पेयर करने पर मिलने वाली सुविधाओं के लिए कनेक्शन की स्थिति पर टैप करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una volta stabilita la connessione, apri “Controlli” per regolare il puntatore, la tastiera e gli appunti. Tocca lo stato della connessione per accedere alle funzioni disponibili con l’abbinamento."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続中に「コントロール」を開くと、ポインタ、キーボード、クリップボードの設定を変更できます。ペアリングで使える機能にアクセスするには、接続状況をタップしてください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Após a conexão, abra “Controles” para ajustar o cursor, o teclado e a área de transferência. Toque no status da conexão para acessar os recursos disponíveis após o emparelhamento."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接后，打开“控制”可调整指针、键盘和剪贴板设置。轻点连接状态可使用配对后才有的功能。"
+          }
+        }
+      }
+    },
     "With the pointer on the folder, tap anywhere with two fingers." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -30396,65 +32700,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iPhone 不可用。"
-          }
-        }
-      }
-    },
-    "pixel:%u pen:%u v%@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pixel:%u Stift:%u v%@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "pixel:%u pen:%u v%@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "píxel:%u lápiz:%u v%@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "pixel : %u stylet : %u v%@"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "पिक्सेल:%u पेन:%u v%@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "pixel:%u penna:%u v%@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ピクセル:%u ペン:%u v%@"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "pixel:%u caneta:%u v%@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "像素:%u 笔:%u v%@"
           }
         }
       }

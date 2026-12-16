@@ -92,6 +92,8 @@
 		846784C9104149254E980358 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DA0FE6A3EEF2AF1601C4A727 /* Localizable.xcstrings */; };
 		D83B7A39A26441FD16BE3DE0 /* MacClipboardBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F5C198C5E5DF9E8F1EB0182 /* MacClipboardBridge.swift */; };
 		7EA8032D0CE72F714FF1A4D8 /* HostPickerTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = C357FA6FCBC4458E789E7780 /* HostPickerTools.swift */; };
+		1FB400159DD0CEF742FDF811 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */; };
+		1A7012C699AAFE148B0BD9E8 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -211,6 +213,8 @@
 		7BAC8B9C830335B13E2FAF74 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "iOS/InfoPlist.xcstrings"; sourceTree = "<group>"; };
 		8F5C198C5E5DF9E8F1EB0182 /* MacClipboardBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/MacClipboardBridge.swift"; sourceTree = SOURCE_ROOT; };
 		C357FA6FCBC4458E789E7780 /* HostPickerTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/HostPickerTools.swift"; sourceTree = SOURCE_ROOT; };
+		FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "iOS/AppShortcuts.xcstrings"; sourceTree = "<group>"; };
+		097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "MacHost/InfoPlist.xcstrings"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -356,6 +360,8 @@
 			isa = PBXGroup;
 			children = (
 				DA0FE6A3EEF2AF1601C4A727 /* Localizable.xcstrings */,
+				FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */,
+				097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */,
 				7BAC8B9C830335B13E2FAF74 /* InfoPlist.xcstrings */,
 			);
 			path = Localizations;
@@ -505,6 +511,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1FB400159DD0CEF742FDF811 /* AppShortcuts.xcstrings in Resources */,
 				9C3279A3739C03540CF1FB4C /* InfoPlist.xcstrings in Resources */,
 				816E602BED78A9C62AAAF9E6 /* Localizable.xcstrings in Resources */,
 				CC0000FA57704700000000D1 /* Assets.xcassets in Resources */,
@@ -524,6 +531,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1A7012C699AAFE148B0BD9E8 /* InfoPlist.xcstrings in Resources */,
 				659CA9DD707FD60C92206386 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -5,13 +5,15 @@ Both Xcode projects use individual catalogs. English is the development language
 | Catalog | Target membership |
 | --- | --- |
 | `Localizable.xcstrings` | iOS/iPadOS viewer, macOS viewer, macOS host, widget extension and Watch app |
-| `iOS/InfoPlist.xcstrings` | iOS/iPadOS viewer only |
+| `iOS/InfoPlist.xcstrings` | iOS/iPadOS viewer permissions |
+| `iOS/AppShortcuts.xcstrings` | iOS/iPadOS Siri phrases |
+| `MacHost/InfoPlist.xcstrings` | macOS Host permissions |
 
-Copy Bundle Resources includes each applicable catalog once per target. The iOS permission strings follow the five usage descriptions in `iOS/Info.plist`. Mac host permission strings and App Shortcuts invocation phrases need separate localization.
+Copy Bundle Resources includes each applicable catalog once per target. The iOS permission strings follow the five usage descriptions in `iOS/Info.plist`. The Mac host combines a static audio description with three Xcode-generated permissions. Keep each shortcut parameter and the application name token exactly once where present in the original phrase. Translations can reorder these tokens.
 
 ## Verification
 
-From the repository root with Xcode selected, run `Scripts/test-localizations.py`. It compiles both catalogs with `xcrun xcstringstool` in a fresh temporary directory and compares all compiled tables to the source values. It also checks locale sets, translation states, ordered format tokens, duplicate JSON keys and iOS permission text.
+From the repository root with Xcode selected, run `Scripts/test-localizations.py`. It compiles all four catalogs with `xcrun xcstringstool` in a fresh temporary directory and compares all compiled tables to the source values. It also checks locale sets, translation states, ordered format tokens, duplicate JSON keys, permission keys and Siri tokens. Pass `--app path/to/FastPort.app` to validate phrases against the App Intents metadata from a built iOS viewer.
 
 For coverage, pass directories containing Swift frontend `.stringsdata` from the relevant targets to `Scripts/test-localizations.py --extracted DIR [DIR ...]`. Use fresh outputs from `-emit-localized-strings -emit-localized-strings-path DIR` with object emission. Keep outputs from separate targets in separate directories. This checks the Localizable table and permits extra manual keys.
 

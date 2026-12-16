@@ -1,0 +1,242 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSAccessibilityUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugriff auf die Bedienungshilfen ermöglicht es verbundenen Geräten, diesen Mac mit Maus und Tastatur zu steuern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accessibility access lets connected viewers control this Mac with a mouse and keyboard."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El acceso a las funciones de accesibilidad permite que los dispositivos conectados controlen este Mac con el ratón y el teclado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’accès aux fonctions d’accessibilité permet aux appareils connectés de contrôler ce Mac avec la souris et le clavier."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ऐक्सेसिबिलिटी की अनुमति मिलने पर कनेक्ट किए गए डिवाइस माउस और कीबोर्ड से इस Mac को नियंत्रित कर सकते हैं।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’accesso alle funzioni di accessibilità consente ai dispositivi connessi di controllare questo Mac con mouse e tastiera."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アクセシビリティへのアクセスを許可すると、接続中のデバイスからマウスとキーボードでこのMacを操作できます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O acesso aos recursos de acessibilidade permite que os dispositivos conectados controlem este Mac com o mouse e o teclado."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许访问辅助功能后，已连接的设备就能使用鼠标和键盘控制这台 Mac。"
+          }
+        }
+      }
+    },
+    "NSAudioCaptureUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn du die Tonübertragung aktivierst, wird der Ton dieses Mac an das gekoppelte Gerät übertragen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share this Mac’s audio with the paired viewer when you enable listening."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando actives la escucha, se compartirá el audio de este Mac con el dispositivo enlazado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lorsque vous activez l’écoute, le son de ce Mac est transmis à l’appareil jumelé."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सुनने का विकल्प चालू करने पर इस Mac का ऑडियो पेयर किए गए डिवाइस के साथ शेयर किया जाता है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando attivi l’ascolto, l’audio di questo Mac viene condiviso con il dispositivo abbinato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声の再生を有効にすると、このMacの音声がペアリング済みのデバイスに送信されます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando você ativa a escuta, o áudio deste Mac é compartilhado com o dispositivo emparelhado."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开启收听功能后，这台 Mac 的音频会共享给已配对的设备。"
+          }
+        }
+      }
+    },
+    "NSLocalNetworkUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugriff auf das lokale Netzwerk ermöglicht es anderen Geräten, diesen Mac zu finden und sich mit ihm zu verbinden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local network access lets viewers discover and connect to this Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El acceso a la red local permite que otros dispositivos encuentren este Mac y se conecten a él."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’accès au réseau local permet aux autres appareils de détecter ce Mac et de s’y connecter."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "लोकल नेटवर्क का ऐक्सेस मिलने पर दूसरे डिवाइस इस Mac को ढूँढ सकते हैं और इससे कनेक्ट हो सकते हैं।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’accesso alla rete locale consente agli altri dispositivi di trovare questo Mac e di connettersi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカルネットワークへのアクセスを許可すると、ほかのデバイスからこのMacを検出して接続できます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O acesso à rede local permite que outros dispositivos encontrem este Mac e se conectem a ele."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许访问本地网络后，其他设备就能发现并连接这台 Mac。"
+          }
+        }
+      }
+    },
+    "NSScreenCaptureUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Bildschirminhalt dieses Mac wird erfasst und live an verbundene Geräte übertragen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app captures your Mac’s screen to stream it live to connected viewers."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se captura la pantalla de este Mac para transmitirla en directo a los dispositivos conectados."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’app capture l’écran de ce Mac pour le diffuser en direct sur les appareils connectés."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस Mac की स्क्रीन कैप्चर की जाती है ताकि उसे कनेक्ट किए गए डिवाइस पर लाइव दिखाया जा सके।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’app acquisisce lo schermo di questo Mac per trasmetterlo in diretta ai dispositivi connessi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacの画面をキャプチャして、接続中のデバイスにリアルタイムで配信します。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O app captura a tela deste Mac para transmiti-la ao vivo aos dispositivos conectados."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 App 会捕捉这台 Mac 的屏幕画面并实时传输到已连接的设备。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

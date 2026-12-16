@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile both catalogs and check their contents. Optionally check Swift extraction output."""
+"""Compile product catalogs and optionally check Swift extraction output."""
 
 import argparse
 import json
@@ -13,6 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 LANGUAGES = set("en es zh-Hans de ja fr pt-BR it hi".split())
 # These catalogs use simple, ordered printf substitutions (no plural variations).
 FORMAT = re.compile(r"%(?:%|@|(?:\d+)?(?:\.\d+)?(?:hh|h|ll|l|z|t|j)?[diuoxXfFeEgGaAcCsSp])")
+
+
+def shortcut_tokens(phrase):
+    return sorted(re.findall(r"\$\{[^{}]+\}", phrase))
 
 
 def unique(pairs):
@@ -45,10 +49,15 @@ def verify(path, output, usage=None):
             value = unit["value"]
             where = f"{path.name} [{lang}] {key!r}"
             check(unit["state"] == "translated" and value.strip(), f"{where}: incomplete")
-            check(lang != "en" or value == source, f"{where}: source mismatch")
-            check(FORMAT.findall(value) == FORMAT.findall(source)
-                  and value.count("%") == source.count("%"), f"{where}: format mismatch")
-            check(value.count("**") == source.count("**"), f"{where}: bold markup mismatch")
+            if source is not None:
+                check(lang != "en" or value == source, f"{where}: source mismatch")
+                check(FORMAT.findall(value) == FORMAT.findall(source)
+                      and value.count("%") == source.count("%"), f"{where}: format mismatch")
+                check(value.count("**") == source.count("**"), f"{where}: bold markup mismatch")
+            if path.stem == "AppShortcuts":
+                check(shortcut_tokens(source) == shortcut_tokens(value)
+                      and shortcut_tokens(value).count("${applicationName}") == 1,
+                      f"{where}: App Shortcut parameter mismatch")
             expected[lang][key] = value
 
     subprocess.run(["xcrun", "xcstringstool", "compile", str(path),
@@ -57,7 +66,7 @@ def verify(path, output, usage=None):
     for lang, values in expected.items():
         product = output / f"{lang}.lproj" / f"{path.stem}.strings"
         check(plistlib.loads(product.read_bytes()) == values, f"{product}: compiled values differ")
-    print(f"{path.name}: {len(entries)} keys × {len(expected)} languages verified")
+    print(f"{path.parent.name}/{path.name}: {len(entries)} keys × {len(expected)} languages verified")
     return set(entries)
 
 
@@ -65,13 +74,35 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--extracted", type=Path, nargs="+", metavar="DIR",
                         help="one Swift .stringsdata directory per target")
+    parser.add_argument("--app", type=Path, help="Validate app shortcut phrases against a built iOS .app")
     args = parser.parse_args()
     info = plistlib.loads((ROOT / "iOS/Info.plist").read_bytes())
     usage = {k: v for k, v in info.items() if k.endswith("UsageDescription")}
+    mac = plistlib.loads((ROOT / "Host/Info.plist").read_bytes())
+    host_usage = {k: v for k, v in mac.items() if k.endswith("UsageDescription")}
+    # Generated usage strings name the specific product, while the shared
+    # catalog uses brand-neutral wording. Both projects need the same keys.
+    host_keys = []
+    for product in ("FastPort", "OpenBench"):
+        settings = (ROOT / f"{product}.xcodeproj/project.pbxproj").read_text()
+        host_keys.append(set(re.findall(r"INFOPLIST_KEY_(NS\w+UsageDescription) =", settings)))
+    check(host_keys[0] == host_keys[1], "Host permission keys differ between projects")
+    host_usage.update({k: None for k in host_keys[0]})
     with tempfile.TemporaryDirectory(prefix="openbench-localizations-") as temp:
         folder = ROOT / "Localizations"
         keys = verify(folder / "Localizable.xcstrings", Path(temp))
         verify(folder / "iOS/InfoPlist.xcstrings", Path(temp), usage)
+        verify(folder / "iOS/AppShortcuts.xcstrings", Path(temp))
+        # Both permission tables produce InfoPlist.strings.
+        host_output = Path(temp) / "mac"
+        host_output.mkdir()
+        verify(folder / "MacHost/InfoPlist.xcstrings", host_output, host_usage)
+    if args.app:
+        metadata = args.app.resolve() / "Metadata.appintents"
+        check(metadata.is_dir(), f"No App Intents metadata in {args.app}")
+        subprocess.run(["xcrun", "appshortcutstringsprocessor", "--source-file",
+                        str(folder / "iOS/AppShortcuts.xcstrings"), "--input-data-path", str(metadata),
+                        "--platform-family", "iOS", "--deployment-target", "17.0"], check=True)
     if args.extracted:
         extracted = set()
         for directory in args.extracted:
