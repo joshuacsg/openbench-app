@@ -19,11 +19,11 @@ import Foundation
 import Combine
 import CoreGraphics
 
-public enum TrackpadPhase: String {
+public enum TrackpadPhase: String, Sendable {
     case began = "Began", changed = "Changed", ended = "Ended", cancelled = "Cancelled"
 }
 
-public enum TrackpadGestureKind: String {
+public enum TrackpadGestureKind: String, Sendable {
     case magnify = "Magnify", rotate = "Rotate", smartMagnify = "SmartMagnify"
     case swipeSpaces = "SwipeSpaces", swipeVertical = "SwipeVertical", pinchFour = "PinchFour"
 }
@@ -33,7 +33,7 @@ public enum TrackpadGestureKind: String {
 /// JSON-serializable control messages matching the Rust ControlMessage
 /// enum's externally-tagged serde form: `{"VariantName": { fields }}`.
 /// Sent over the control QUIC stream.
-public enum ControlMessage {
+public enum ControlMessage: Sendable {
     case mouseMove(x: Int32, y: Int32, absolute: Bool)
     case mouseButton(button: UInt8, pressed: Bool)
     case mouseScroll(dx: Double, dy: Double)
@@ -186,10 +186,12 @@ public enum ControlMessage {
 }
 
 /// Repeats idempotent control edges over the lossy datagram path.
-/// Call on the main queue; each instance belongs to one input/session route.
+/// Each instance belongs to one input/session route.
+@MainActor
 final class ControlMessageRepeater {
     private enum Edge: Hashable {
         case key(String)
+        case button(UInt8)
         case display
         case videoPaused
     }
@@ -200,19 +202,16 @@ final class ControlMessageRepeater {
         pending.removeAll()
     }
 
-    func send(_ message: ControlMessage, using send: @escaping (ControlMessage) -> Void) {
+    func send(_ message: ControlMessage, using send: @escaping @MainActor (ControlMessage) -> Void) {
         let edge: Edge
         let delays: [Double]
         switch message {
         case .keyEvent(let key, _, let pressed):
             edge = .key(key)
-            if pressed {
-                // A stale release must never lift a key held again.
-                pending.removeValue(forKey: edge)
-                send(message)
-                return
-            }
-            delays = [0.05, 0.15]
+            delays = pressed ? [] : [0.05, 0.15]
+        case .mouseButton(let button, let pressed):
+            edge = .button(button)
+            delays = pressed ? [] : [0.05, 0.15]
         case .setActiveDisplay:
             edge = .display
             delays = [0.1, 0.3]
@@ -220,6 +219,13 @@ final class ControlMessageRepeater {
             edge = .videoPaused
             delays = [0.1, 0.3]
         default:
+            send(message)
+            return
+        }
+
+        // A stale release must never lift a held key or end a new drag.
+        guard !delays.isEmpty else {
+            pending.removeValue(forKey: edge)
             send(message)
             return
         }
@@ -242,19 +248,24 @@ final class ControlMessageRepeater {
 // MARK: - Input manager
 
 /// Manages input capture state and sends messages to the host.
-/// Platform-specific subclasses (iOS TouchInputManager, macOS
-/// KeyboardInputManager) call these methods.
+@MainActor
 public final class InputManager: ObservableObject {
     /// Callback to send a control message to the host.
-    public var sendControl: ((ControlMessage) -> Void)? {
-        didSet { cancelPendingControls() }
+    public var sendControl: (@MainActor (ControlMessage) -> Void)? {
+        didSet {
+            cancelPendingControls()
+            buttonsDown.removeAll()
+            routeID = sendControl == nil ? nil : UUID()
+        }
     }
+    /// A held input or delayed gesture belongs to one installation of sendControl.
+    private(set) var routeID: UUID?
     private let controlRepeater = ControlMessageRepeater()
     private var trackpadEdges: [String: UUID] = [:]
 
     /// Callback to send a stylus sample via flux-core-ffi.
     /// Set by the StreamSession when the pen connection is available.
-    public var sendStylus: ((StylusSampleData) -> Void)?
+    public var sendStylus: (@MainActor (StylusSampleData) -> Void)?
 
     @Published public var isKeyboardActive = false
 
@@ -279,34 +290,16 @@ public final class InputManager: ObservableObject {
     private var buttonsDown = Set<UInt8>()
 
     public func mouseButton(_ button: UInt8, pressed: Bool) {
+        guard let sendControl else { return }
         if pressed {
-            // Self-heal a lost release: if we think this button is
-            // still down (our previous release datagram may have been
-            // lost — control rides unreliable QUIC datagrams), release
-            // it before pressing again so the host can't get stuck in
-            // drag mode.
-            if buttonsDown.contains(button) {
-                sendControl?(.mouseButton(button: button, pressed: false))
+            // Self-heal a lost release before pressing the same button again.
+            if !buttonsDown.insert(button).inserted {
+                sendControl(.mouseButton(button: button, pressed: false))
             }
-            buttonsDown.insert(button)
-            sendControl?(.mouseButton(button: button, pressed: true))
         } else {
             buttonsDown.remove(button)
-            // Releases are idempotent on the host (releasing a released
-            // button is a no-op), so send redundantly — a single lost
-            // release datagram is exactly the "window sticks to the
-            // cursor" bug.
-            sendControl?(.mouseButton(button: button, pressed: false))
-            for delay in [0.05, 0.15] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                    // Skip if the button was pressed again in the
-                    // meantime — a late redundant release would end the
-                    // user's new drag.
-                    guard let self, !self.buttonsDown.contains(button) else { return }
-                    self.sendControl?(.mouseButton(button: button, pressed: false))
-                }
-            }
         }
+        controlRepeater.send(.mouseButton(button: button, pressed: pressed), using: sendControl)
     }
 
     public func scroll(dx: Double, dy: Double) {
@@ -336,8 +329,8 @@ public final class InputManager: ObservableObject {
         for delay in [0.03, 0.09] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self, self.trackpadEdges[stream] == generation else { return }
-                sendControl(message)
                 if delay == 0.09 { self.trackpadEdges.removeValue(forKey: stream) }
+                sendControl(message)
             }
         }
     }
@@ -388,7 +381,7 @@ public final class InputManager: ObservableObject {
 
 /// Platform-agnostic stylus sample, mapped to FluxStylusSample
 /// when sent via the C ABI.
-public struct StylusSampleData {
+public struct StylusSampleData: Sendable {
     public var strokeId: UInt64
     public var seq: UInt32
     public var phase: UInt8    // 1=Begin, 2=Move, 3=End, 4=Cancel
@@ -719,6 +712,7 @@ struct ScrollMomentum {
 #if TRACKPAD_GESTURE_TESTS
 // swiftc -parse-as-library -D TRACKPAD_GESTURE_TESTS Shared/InputManager.swift -o /tmp/trackpad-tests
 @main
+@MainActor
 private enum TrackpadGestureTests {
     static let size = CGSize(width: 200, height: 250)
     static var passed = 0
@@ -727,7 +721,6 @@ private enum TrackpadGestureTests {
         precondition(condition(), "FAILED: \(name)")
         passed += 1
         print("PASS: \(name)")
-        fflush(stdout)
     }
 
     static func touches(_ points: [CGPoint]) -> [TrackpadGestureClassifier.Touch] {

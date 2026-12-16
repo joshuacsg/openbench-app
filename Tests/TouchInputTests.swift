@@ -1,14 +1,17 @@
 // Standalone macOS checks, no app or simulator required.
-// d=$(mktemp -d) && swiftc -parse-as-library Shared/InputManager.swift iOS/TouchInputManager.swift Tests/TouchInputTests.swift -o "$d/touch" && "$d/touch"
+// d=$(mktemp -d) && swiftc -swift-version 6 -parse-as-library Shared/InputManager.swift iOS/TouchInputManager.swift Tests/TouchInputTests.swift -o "$d/touch" && "$d/touch"
 import Foundation
 import CoreGraphics
 
 @main
+@MainActor
 private enum TouchInputTests {
     static func main() {
         testDrag()
         testInterruption()
         testButtonRelease()
+        testReleaseRetries()
+        testRouteChange()
         testMouseGain()
         testMapping()
         print("Touch input checks passed")
@@ -93,6 +96,79 @@ private enum TouchInputTests {
         button.release()
         button.release()
         precondition(events == ["0 down", "0 up"], "Teardown must release via the original route")
+    }
+
+    static func testReleaseRetries() {
+        let manager = InputManager()
+        var releases = [String]()
+        manager.sendControl = { message in
+            MainActor.preconditionIsolated()
+            switch message {
+            case .keyEvent(let key, let modifiers, false):
+                releases.append("\(key)/\(modifiers)")
+            case .mouseButton(let button, false):
+                releases.append("button\(button)")
+            default: break
+            }
+        }
+        func waitForRetries() {
+            // Both redundant releases (50 and 150 ms) must have had time to run.
+            RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+        }
+
+        manager.keyUp("a", modifiers: 8)
+        manager.mouseButton(0, pressed: false)
+        manager.keyDown("a")
+        manager.mouseButton(0, pressed: true)
+        manager.keyUp("b", modifiers: 2)
+        manager.mouseButton(1, pressed: false)
+        waitForRetries()
+        precondition(releases.filter { $0 == "a/8" }.count == 1, "A re-pressed key stays down")
+        precondition(releases.filter { $0 == "button0" }.count == 1, "A new drag stays held")
+        precondition(releases.filter { $0 == "b/2" }.count == 3)
+        precondition(releases.filter { $0 == "button1" }.count == 3)
+
+        releases.removeAll()
+        manager.keyUp("a")
+        manager.mouseButton(0, pressed: false)
+        manager.keyDown("a")
+        manager.mouseButton(0, pressed: true)
+        manager.keyUp("a")
+        manager.mouseButton(0, pressed: false)
+        waitForRetries()
+        precondition(releases.filter { $0 == "a/0" }.count == 4, "Only the newest key release retries")
+        precondition(releases.filter { $0 == "button0" }.count == 4, "Only the newest drag release retries")
+
+        releases.removeAll()
+        manager.keyUp("a")
+        manager.mouseButton(0, pressed: false)
+        manager.cancelPendingControls()
+        waitForRetries()
+        precondition(releases == ["a/0", "button0"], "Explicit cancellation stops all retries")
+    }
+
+    static func testRouteChange() {
+        let manager = InputManager()
+        let button = TouchButtonState()
+        var original = [ControlMessage]()
+        var replacement = [ControlMessage]()
+        manager.sendControl = { original.append($0) }
+        let route = TouchInputRoute(manager)!
+        manager.keyDown("c", modifiers: 8)
+        manager.keyUp("a")
+        manager.mouseButton(1, pressed: false)
+        button.press(0, on: manager)
+        manager.sendControl = { replacement.append($0) }
+        manager.mouseButton(0, pressed: true)
+        route.releaseKey("c", modifiers: 8)
+        button.release()
+        button.release()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+        guard original.count == 6, case .keyEvent("c", 8, false) = original[4],
+              case .mouseButton(0, false) = original.last,
+              replacement.count == 1, case .mouseButton(0, true) = replacement.first else {
+            preconditionFailure("Teardown releases the original key and drag once and leaves the new route untouched")
+        }
     }
 
     static func testMouseGain() {

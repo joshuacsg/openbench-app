@@ -80,28 +80,55 @@ struct TouchDragState {
     }
 }
 
+/// Send the final release to the route that received the press, even if
+/// SwiftUI has already cleared or replaced the view's input callback.
+@MainActor
+struct TouchInputRoute {
+    private weak var manager: InputManager?
+    private let id: UUID
+    private let send: @MainActor (ControlMessage) -> Void
+
+    init?(_ manager: InputManager?) {
+        guard let manager, let id = manager.routeID, let send = manager.sendControl else { return nil }
+        self.manager = manager
+        self.id = id
+        self.send = send
+    }
+
+    func releaseButton(_ button: UInt8) {
+        guard let manager, manager.routeID == id else {
+            send(.mouseButton(button: button, pressed: false))
+            return
+        }
+        manager.mouseButton(button, pressed: false)
+    }
+
+    func releaseKey(_ name: String, modifiers: UInt16) {
+        guard let manager, manager.routeID == id else {
+            send(.keyEvent(key: name, modifiers: modifiers, pressed: false))
+            return
+        }
+        manager.keyUp(name, modifiers: modifiers)
+    }
+}
+
 /// All pointer sources share one held button. Complete the old press
 /// before switching buttons and consume its release exactly once.
+@MainActor
 final class TouchButtonState {
-    private var pendingRelease: (() -> Void)?
+    private var held: (route: TouchInputRoute, button: UInt8)?
 
     func press(_ button: UInt8, on manager: InputManager?) {
         release()
-        guard let manager, let send = manager.sendControl else { return }
-        pendingRelease = { [weak manager] in
-            // SwiftUI may clear the route before removing this view.
-            if manager?.sendControl == nil {
-                send(.mouseButton(button: button, pressed: false))
-            }
-            manager?.mouseButton(button, pressed: false)
-        }
-        manager.mouseButton(button, pressed: true)
+        guard let route = TouchInputRoute(manager) else { return }
+        held = (route, button)
+        manager?.mouseButton(button, pressed: true)
     }
 
     func release() {
-        let finish = pendingRelease
-        pendingRelease = nil
-        finish?()
+        guard let held else { return }
+        self.held = nil
+        held.route.releaseButton(held.button)
     }
 }
 
@@ -235,21 +262,6 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         }
     }
     private var speed: CGFloat { trackingSpeed.isFinite ? min(4, max(0.25, trackingSpeed)) : 1 }
-
-    /// In this full-size overlay's coordinates. Resize the active area
-    /// independently of the video transform. Nil uses the entire view.
-    public var trackpadInputRect: CGRect? {
-        didSet {
-            guard oldValue != trackpadInputRect, trackpadMode else { return }
-            resetTrackpadGestures()
-        }
-    }
-
-    public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        guard super.point(inside: point, with: event) else { return false }
-        guard trackpadMode, let trackpadInputRect else { return true }
-        return trackpadInputRect.contains(point)
-    }
 
     // Two-finger direct touch scroll tracking.
     private var directScrollActive = false
@@ -648,8 +660,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
 
     private func layoutDragLock() {
         guard let border = lockBorder, let hint = lockHint else { return }
-        let area = bounds.intersection(trackpadInputRect ?? bounds)
-        border.frame = area.isNull ? .zero : area
+        border.frame = bounds
         let width = min(max(0, border.bounds.width - 16), hint.intrinsicContentSize.width + 24)
         hint.frame = CGRect(x: (border.bounds.width - width) / 2, y: 10,
                             width: width, height: hint.intrinsicContentSize.height + 14)
@@ -845,9 +856,9 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         emitTrackpadActions(gestureClassifier.update(active.map(snapshot), lifted: lifted.map(snapshot),
                                                      at: time, size: bounds.size))
         rightClickWork?.cancel()
-        if let deadline = gestureClassifier.rightClickDeadline {
+        if let deadline = gestureClassifier.rightClickDeadline, let routeID = inputManager?.routeID {
             let work = DispatchWorkItem { [weak self] in
-                guard let self, self.usesTrackpadGestures else { return }
+                guard let self, self.usesTrackpadGestures, self.inputManager?.routeID == routeID else { return }
                 self.emitTrackpadActions(self.gestureClassifier.flush(at: deadline))
             }
             rightClickWork = work
@@ -891,12 +902,12 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         placeCursorIfNeeded()
         drag.begin(at: touch.location(in: self), time: touch.timestamp)
         if linkedCursor == nil { reportPointer(trackpadCursor) }
-        guard dragLockEnabled, !drag.locked else { return }
+        guard dragLockEnabled, !drag.locked, let routeID = inputManager?.routeID else { return }
         let work = DispatchWorkItem { [weak self, weak touch] in
             guard let self, let touch, self.primaryTouch === touch,
                   self.trackpadMode, self.dragLockEnabled,
                   self.window?.windowScene?.activationState == .foregroundActive,
-                  self.inputManager?.sendControl != nil,
+                  self.inputManager?.routeID == routeID,
                   self.drag.hold() else { return }
             self.pressAtCursor()
             self.showDragLock(true)
@@ -1313,19 +1324,20 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         pendingModifiers ^= UInt16(sender.tag)
     }
 
-    private var heldKeys: [UIKeyboardHIDUsage: (name: String, bits: UInt16)] = [:]
+    private var heldKeys: [UIKeyboardHIDUsage: (route: TouchInputRoute, name: String, bits: UInt16)] = [:]
 
     private func resetKeyboardState() {
-        for key in heldKeys.values {
-            inputManager?.keyUp(key.name, modifiers: key.bits)
-        }
+        let releases = heldKeys.values
         heldKeys.removeAll()
+        for key in releases {
+            key.route.releaseKey(key.name, modifiers: key.bits)
+        }
         pendingModifiers = 0
-        keyRepeatTimer?.invalidate()
-        keyRepeatTimer = nil
+        keyRepeatTask?.cancel()
+        keyRepeatTask = nil
     }
 
-    private var keyRepeatTimer: Timer?
+    private var keyRepeatTask: Task<Void, Never>?
     private lazy var keyBar: UIView = makeKeyBar()
 
     public override var inputAccessoryView: UIView? { keyBar }
@@ -1391,25 +1403,25 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         // One click per physical tap, independent of arrow auto-repeat.
         if keyClicksEnabled { KeyClicks.shared.play(.navigation) }
         let bits = pendingModifiers
+        keyRepeatTask?.cancel()
+        keyRepeatTask = nil
         tapKey(entry.key)
-        keyRepeatTimer?.invalidate()
-        guard entry.repeats else { return }
-        // Hardware-like repeat: 0.4 s delay, then ~14 presses/s.
-        let timer = Timer(timeInterval: 0.4, repeats: false) { [weak self] _ in
-            guard let self else { return }
-            let repeating = Timer(timeInterval: 0.07, repeats: true) { [weak self] _ in
-                self?.tapKey(entry.key, repeating: bits)
-            }
-            RunLoop.main.add(repeating, forMode: .common)
-            self.keyRepeatTimer = repeating
+        guard entry.repeats, let routeID = inputManager?.routeID else { return }
+        keyRepeatTask = Task { @MainActor [weak self] in
+            // The previous timer armed after 400 ms and fired 70 ms later.
+            do {
+                try await Task.sleep(for: .milliseconds(470))
+                while !Task.isCancelled, self?.inputManager?.routeID == routeID {
+                    self?.tapKey(entry.key, repeating: bits)
+                    try await Task.sleep(for: .milliseconds(70))
+                }
+            } catch { return } // Released or interrupted during the delay.
         }
-        RunLoop.main.add(timer, forMode: .common)
-        keyRepeatTimer = timer
     }
 
     @objc private func keyBarUp(_ sender: UIButton) {
-        keyRepeatTimer?.invalidate()
-        keyRepeatTimer = nil
+        keyRepeatTask?.cancel()
+        keyRepeatTask = nil
     }
 
     private func tapKey(_ key: String, repeating: UInt16? = nil) {
@@ -1422,12 +1434,12 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     public override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         stopMomentum()
         for press in presses {
-            if let key = press.key, let name = uiKeyToName(key) {
+            if let key = press.key, let name = uiKeyToName(key), let route = TouchInputRoute(inputManager) {
                 // Carry the chord modifiers (1=Shift 2=Ctrl 4=Alt
                 // 8=Cmd) so the host stamps the right CGEventFlags —
                 // ⌘C from a Magic Keyboard works end-to-end now.
                 let bits = modifierBits(key.modifierFlags)
-                heldKeys[key.keyCode] = (name, bits)
+                heldKeys[key.keyCode] = (route, name, bits)
                 inputManager?.keyDown(name, modifiers: bits)
             }
         }
@@ -1437,7 +1449,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     public override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         for press in presses {
             if let code = press.key?.keyCode, let held = heldKeys.removeValue(forKey: code) {
-                inputManager?.keyUp(held.name, modifiers: held.bits)
+                held.route.releaseKey(held.name, modifiers: held.bits)
             }
         }
     }
