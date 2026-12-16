@@ -44,7 +44,7 @@ swift_test Clipboard "${host[@]}" Host/MacClipboardBridge.swift Tests/ClipboardT
 
 # These scripts manage their own specialized fixtures and compiler flags.
 for script in Scripts/test-localizations.py Scripts/test-audio.sh Microphone/test.sh \
-              Scripts/test-recovery.sh Scripts/test-companion-session.sh; do
+              Scripts/test-recovery.sh Scripts/test-frame-delivery.sh Scripts/test-companion-session.sh; do
     echo "==> $script"
     "$script"
 done

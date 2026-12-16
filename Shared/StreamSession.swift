@@ -178,6 +178,19 @@ public final class StreamSession: ObservableObject {
         let maxBytes: Int
     }
 
+    private var snapshotGeneration = UUID()
+
+    /// Wake a waiting caller now, and discard any old JPEG already being
+    /// compressed. A display change can reuse the same network connection.
+    private func cancelSnapshot() {
+        snapshotGeneration = UUID()
+        let pending = output.withLock { state in
+            defer { state.snapshot = nil }
+            return state.snapshot
+        }
+        pending?.reply.finish()
+    }
+
 #if canImport(UIKit)
     /// Await one newly decoded frame, never a cached minimap from a previous
     /// display. This does not turn on recurring thumbnail publication.
@@ -186,6 +199,7 @@ public final class StreamSession: ObservableObject {
               !isBackgrounded, maxBytes > 0, !Task.isCancelled else { return nil }
         let (stream, reply) = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let request = SnapshotRequest(reply: reply, maxBytes: maxBytes)
+        snapshotGeneration = request.id
         output.withLock { state in
             state.snapshot?.reply.finish()
             state.snapshot = request
@@ -202,7 +216,8 @@ public final class StreamSession: ObservableObject {
             }
         }
         for await data in stream {
-            guard pixelConnection === connection, state == .connected, !isDecodePaused,
+            guard snapshotGeneration == request.id, pixelConnection === connection,
+                  state == .connected, !isDecodePaused,
                   !isBackgrounded, !Task.isCancelled else { return nil }
             return data
         }
@@ -324,6 +339,7 @@ public final class StreamSession: ObservableObject {
         didSet {
             guard isDecodePaused != oldValue else { return }
             let paused = isDecodePaused
+            if paused { cancelSnapshot() }
             pipeline.withLock { $0.setPaused(paused) }
         }
     }
@@ -510,6 +526,7 @@ public final class StreamSession: ObservableObject {
     }
 
     private func stopReceivePipeline() {
+        cancelSnapshot()
         feedbackTimer?.cancel()
         feedbackTimer = nil
         recoveryTimer?.cancel()
@@ -728,6 +745,7 @@ public final class StreamSession: ObservableObject {
     /// from a different display/resolution start clean. Call this before
     /// sending SetActiveDisplay.
     public func resetDecodePipeline() {
+        cancelSnapshot()
         // The receive queue may be mid-decode on the session reset()
         // invalidates — that raced into EXC_BAD_ACCESS inside
         // VTDecompressionSessionDecodeFrame on display switches.
