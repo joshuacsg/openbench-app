@@ -30,7 +30,7 @@ public struct DisplayPickerView: View {
            let display = displays.first(where: { $0.id == id }) {
             return display.name.isEmpty ? "\(display.width)×\(display.height)" : display.name
         }
-        return "All Displays"
+        return String(localized: "All Displays")
     }
 
     public var body: some View {

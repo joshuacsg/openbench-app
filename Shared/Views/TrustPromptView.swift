@@ -119,16 +119,16 @@ public struct TrustPromptView: View {
 
     private var navigationTitle: String {
         if case .changed = prompt.decision {
-            return "Certificate Changed"
+            return String(localized: "Certificate Changed")
         }
-        return "New Certificate"
+        return String(localized: "New Certificate")
     }
 
     private var trustButtonLabel: String {
         if case .changed = prompt.decision {
-            return "Trust Anyway"
+            return String(localized: "Trust Anyway")
         }
-        return "Trust This Host"
+        return String(localized: "Trust This Host")
     }
 
     /// Show first 8 + last 8 hex chars separated by "…" for readability.

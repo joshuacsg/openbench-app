@@ -1303,7 +1303,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
             for button in modifierButtons {
                 let selected = pendingModifiers & UInt16(button.tag) != 0
                 button.isSelected = selected
-                button.accessibilityValue = selected ? "On" : "Off"
+                button.accessibilityValue = selected ? String(localized: "On") : String(localized: "Off")
             }
         }
     }
@@ -1354,8 +1354,8 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         let modifiers = UIStackView()
         modifiers.spacing = 6
         modifiers.distribution = .fillEqually
-        for (symbol, name, bit) in [("⌃", "Control", 2), ("⌥", "Option", 4),
-                                     ("⇧", "Shift", 1), ("⌘", "Command", 8)] {
+        for (symbol, name, bit) in [("⌃", String(localized: "Control"), 2), ("⌥", String(localized: "Option"), 4),
+                                     ("⇧", String(localized: "Shift"), 1), ("⌘", String(localized: "Command"), 8)] {
             var config = UIButton.Configuration.gray()
             config.title = symbol
             let button = UIButton(configuration: config)
@@ -1366,7 +1366,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
                 button.configuration = style
             }
             button.accessibilityLabel = name
-            button.accessibilityHint = "Applies to the next key"
+            button.accessibilityHint = String(localized: "Applies to the next key")
             button.addTarget(self, action: #selector(toggleModifier(_:)), for: .primaryActionTriggered)
             modifierButtons.append(button)
             modifiers.addArrangedSubview(button)

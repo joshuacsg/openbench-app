@@ -164,12 +164,12 @@ struct ExternalDisplayMenu: View, Equatable {
 
     private var statusLine: String {
         switch state.status {
-        case .idle: return "External display · idle"
-        case .connecting: return "External display · connecting…"
-        case .streaming: return "External display · streaming"
-        case .failed: return "External display · reconnecting…"
-        case .unsupported: return "Host doesn't support a second stream yet"
-        case .viewerLimit: return "Host viewer limit reached"
+        case .idle: return String(localized: "External display · idle")
+        case .connecting: return String(localized: "External display · connecting…")
+        case .streaming: return String(localized: "External display · streaming")
+        case .failed: return String(localized: "External display · reconnecting…")
+        case .unsupported: return String(localized: "Host doesn't support a second stream yet")
+        case .viewerLimit: return String(localized: "Host viewer limit reached")
         }
     }
 
@@ -263,11 +263,11 @@ struct ExternalTrackpadSurface: View {
     private var hint: String {
         switch controller.status {
         case .streaming:
-            return "Controlling the external display · tap to click, two fingers to scroll or right-click"
+            return String(localized: "Controlling the external display · tap to click, two fingers to scroll or right-click")
         case .failed:
-            return "External display reconnecting…"
+            return String(localized: "External display reconnecting…")
         default:
-            return "Connecting to the external display…"
+            return String(localized: "Connecting to the external display…")
         }
     }
 }

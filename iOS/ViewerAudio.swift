@@ -57,7 +57,7 @@ final class ViewerAudio {
         try Task.checkCancellation()
         try requireForeground()
         guard granted else {
-            throw ViewerAudioError("Allow microphone access in Settings to send voice to your Mac.")
+            throw ViewerAudioError(String(localized: "Allow microphone access in Settings to send voice to your Mac."))
         }
         do {
             try configure(mic: output)
@@ -91,7 +91,7 @@ final class ViewerAudio {
 
     private func requireForeground() throws {
         guard UIApplication.shared.applicationState == .active else {
-            throw ViewerAudioError("Return to the viewer to start audio.")
+            throw ViewerAudioError(String(localized: "Return to the viewer to start audio."))
         }
     }
 
@@ -105,7 +105,7 @@ final class ViewerAudio {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.graphID == token else { return }
-                self.interrupt(ViewerAudioError("Viewer audio stopped in the background."))
+                self.interrupt(ViewerAudioError(String(localized: "Viewer audio stopped in the background.")))
             }
         }
         lifetime.observers.append(background)
@@ -128,7 +128,7 @@ final class ViewerAudio {
                 }
                 Task { @MainActor in
                     guard let self, self.graphID == token else { return }
-                    self.interrupt(ViewerAudioError("Viewer audio stopped. Start it again when ready."))
+                    self.interrupt(ViewerAudioError(String(localized: "Viewer audio stopped. Start it again when ready.")))
                 }
             }
             lifetime.observers.append(observer)
@@ -152,7 +152,7 @@ final class ViewerAudio {
             lifetime.engine = engine
 
             if let mic {
-                guard session.isInputAvailable else { throw ViewerAudioError("No microphone is available.") }
+                guard session.isInputAvailable else { throw ViewerAudioError(String(localized: "No microphone is available.")) }
                 let input = engine.inputNode
                 try input.setVoiceProcessingEnabled(true)
                 let format = input.outputFormat(forBus: 0)
@@ -161,7 +161,7 @@ final class ViewerAudio {
                     switch result {
                     case .success(let packet):
                         guard UIApplication.shared.applicationState != .background else {
-                            self.interrupt(ViewerAudioError("Microphone stopped in the background."))
+                            self.interrupt(ViewerAudioError(String(localized: "Microphone stopped in the background.")))
                             return
                         }
                         self.microphone?(packet)
@@ -179,7 +179,7 @@ final class ViewerAudio {
             let hardware = engine.outputNode.outputFormat(forBus: 0)
             guard hardware.sampleRate > 0, hardware.channelCount > 0,
                   let format = AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1) else {
-                throw ViewerAudioError("No audio output is available.")
+                throw ViewerAudioError(String(localized: "No audio output is available."))
             }
             let playback = ViewerPlayback()
             self.playback = playback
@@ -192,7 +192,7 @@ final class ViewerAudio {
             ) { [weak self] _ in
                 Task { @MainActor in
                     guard let self, self.graphID == token else { return }
-                    self.interrupt(ViewerAudioError("The audio route changed. Start viewer audio again."))
+                    self.interrupt(ViewerAudioError(String(localized: "The audio route changed. Start viewer audio again.")))
                 }
             }
             lifetime.observers.append(observer)
@@ -350,7 +350,7 @@ final class ViewerMicrophone: @unchecked Sendable {
               let converter = AVAudioConverter(from: mono, to: wire),
               let input = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: AVAudioFrameCount(format.sampleRate / 10)),
               let pcm = AVAudioPCMBuffer(pcmFormat: wire, frameCapacity: 2400) else {
-            throw ViewerAudioError("This microphone format isn’t supported.")
+            throw ViewerAudioError(String(localized: "This microphone format isn’t supported."))
         }
         self.converter = converter
         self.input = input
@@ -402,7 +402,7 @@ final class ViewerMicrophone: @unchecked Sendable {
             return input
         }
         if let error { throw error }
-        guard status != .error else { throw ViewerAudioError("Microphone conversion failed.") }
+        guard status != .error else { throw ViewerAudioError(String(localized: "Microphone conversion failed.")) }
         guard pcm.frameLength > 0 else { return nil }
         return Data(bytes: pcm.int16ChannelData![0], count: Int(pcm.frameLength) * 2)
     }

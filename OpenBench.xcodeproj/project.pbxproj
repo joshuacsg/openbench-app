@@ -84,6 +84,12 @@
 		0EBBE9D71FA1BDD511890AE6 /* CompanionSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDB6B96AACD38FECB0B59C32 /* CompanionSettings.swift */; };
 		DB228610C540E64620A1E4F3 /* CommandPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E9F85215B1B569121163739 /* CommandPalette.swift */; };
 		A3416FEEEAAF470283344135 /* AppIconPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6A66CC08280B7168B6539A8 /* AppIconPicker.swift */; };
+		816E602BED78A9C62AAAF9E6 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DA0FE6A3EEF2AF1601C4A727 /* Localizable.xcstrings */; };
+		9C3279A3739C03540CF1FB4C /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 7BAC8B9C830335B13E2FAF74 /* InfoPlist.xcstrings */; };
+		659CA9DD707FD60C92206386 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DA0FE6A3EEF2AF1601C4A727 /* Localizable.xcstrings */; };
+		1B5C98E33DE3ABE581330E53 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DA0FE6A3EEF2AF1601C4A727 /* Localizable.xcstrings */; };
+		33E69EE3DC9A921B6B24FE0E /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DA0FE6A3EEF2AF1601C4A727 /* Localizable.xcstrings */; };
+		846784C9104149254E980358 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DA0FE6A3EEF2AF1601C4A727 /* Localizable.xcstrings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -199,6 +205,8 @@
 		CDB6B96AACD38FECB0B59C32 /* CompanionSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/CompanionSettings.swift"; sourceTree = SOURCE_ROOT; };
 		0E9F85215B1B569121163739 /* CommandPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/CommandPalette.swift"; sourceTree = SOURCE_ROOT; };
 		B6A66CC08280B7168B6539A8 /* AppIconPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/AppIconPicker.swift"; sourceTree = SOURCE_ROOT; };
+		DA0FE6A3EEF2AF1601C4A727 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "Localizable.xcstrings"; sourceTree = "<group>"; };
+		7BAC8B9C830335B13E2FAF74 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "iOS/InfoPlist.xcstrings"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -275,6 +283,7 @@
 		815A93A780771795184A73F3 = {
 			isa = PBXGroup;
 			children = (
+				E82FCCECF5531D2CD4AD5D07 /* Localizations */,
 				168B9110F48CA4044FFE96B0 /* Host */,
 				0B92B07D15AD5BEAF1810B2C /* iOS */,
 				0523B13251E3D43A3ED63B28 /* macOS */,
@@ -337,6 +346,15 @@
 			path = Watch;
 			sourceTree = "<group>";
 		};
+		E82FCCECF5531D2CD4AD5D07 /* Localizations */ = {
+			isa = PBXGroup;
+			children = (
+				DA0FE6A3EEF2AF1601C4A727 /* Localizable.xcstrings */,
+				7BAC8B9C830335B13E2FAF74 /* InfoPlist.xcstrings */,
+			);
+			path = Localizations;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -367,6 +385,7 @@
 			buildConfigurationList = A7369677084F67196D413A58 /* Build configuration list for PBXNativeTarget "OpenBench Viewer" */;
 			buildPhases = (
 				57BF0ED0309A304181146FC7 /* Sources */,
+				0AEA21B0062157890C15CE88 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -384,6 +403,7 @@
 			buildConfigurationList = 9CD2A4D814CA18FCE8B635B9 /* Build configuration list for PBXNativeTarget "OpenBench Host" */;
 			buildPhases = (
 				070A11007CB40AB009D6CBF6 /* Sources */,
+				83EE4372DC348E67791C7F69 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -401,6 +421,7 @@
 			buildConfigurationList = CAFECE00000000000000006C /* Build configuration list for PBXNativeTarget "ViewerWidgets" */;
 			buildPhases = (
 				CAFECE00000000000000006A /* Sources */,
+				F56D9638051C52B860F9E3E4 /* Resources */,
 			);
 			buildRules = ();
 			dependencies = ();
@@ -450,6 +471,14 @@
 			knownRegions = (
 				Base,
 				en,
+				de,
+				es,
+				fr,
+				hi,
+				it,
+				ja,
+				"pt-BR",
+				"zh-Hans",
 			);
 			mainGroup = 815A93A780771795184A73F3;
 			minimizedProjectReferenceProxies = 1;
@@ -470,6 +499,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				9C3279A3739C03540CF1FB4C /* InfoPlist.xcstrings in Resources */,
+				816E602BED78A9C62AAAF9E6 /* Localizable.xcstrings in Resources */,
 				CC0000FA57704700000000D1 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -478,7 +509,32 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				846784C9104149254E980358 /* Localizable.xcstrings in Resources */,
 				CAFECE0000000000000000E3 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		83EE4372DC348E67791C7F69 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				659CA9DD707FD60C92206386 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0AEA21B0062157890C15CE88 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1B5C98E33DE3ABE581330E53 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F56D9638051C52B860F9E3E4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				33E69EE3DC9A921B6B24FE0E /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

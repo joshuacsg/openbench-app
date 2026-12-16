@@ -24,7 +24,7 @@ private final class ReviewDictation: ObservableObject {
         warning = nil
         guard let recognizer = SFSpeechRecognizer(locale: locale),
               recognizer.supportsOnDeviceRecognition, recognizer.isAvailable else {
-            warning = "On-device dictation is unavailable for this language. Try another language or type your draft."
+            warning = String(localized: "On-device dictation is unavailable for this language. Try another language or type your draft.")
             return
         }
         let current = UUID()
@@ -36,7 +36,7 @@ private final class ReviewDictation: ObservableObject {
         guard generation == current else { return }
         guard permission == .authorized, await AVAudioApplication.requestRecordPermission() else {
             requesting = false
-            warning = "Allow Microphone and Speech Recognition in Settings to dictate."
+            warning = String(localized: "Allow Microphone and Speech Recognition in Settings to dictate.")
             return
         }
         guard current == generation, !Task.isCancelled else { return }
@@ -73,13 +73,15 @@ private final class ReviewDictation: ObservableObject {
                     }
                     if error != nil || finished {
                         self.stop()
-                        if error != nil { self.warning = "Dictation stopped. Review your draft or try again." }
+                        if error != nil {
+                            self.warning = String(localized: "Dictation stopped. Review your draft or try again.")
+                        }
                     }
                 }
             }
         } catch {
             stop()
-            warning = "Couldn’t start the microphone. Check your audio input and try again."
+            warning = String(localized: "Couldn’t start the microphone. Check your audio input and try again.")
         }
     }
 
@@ -110,6 +112,8 @@ struct PasteModalView: View {
     @AppStorage("dictation.locale") private var language = Locale.current.identifier
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var minimumDraftHeight: CGFloat = 72
     @FocusState private var isFocused: Bool
     @State private var didLoad = false
     @State private var confirmNewlines = false
@@ -124,7 +128,11 @@ struct PasteModalView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 12) {
+            let stacked = dynamicTypeSize.isAccessibilitySize
+            let row = stacked
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout())
+            let review = VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Label(destination, systemImage: "desktopcomputer").lineLimit(1)
                     Spacer()
@@ -152,8 +160,8 @@ struct PasteModalView: View {
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 14))
                     .accessibilityLabel("Draft")
                     .disabled(voice.listening)
-                    .frame(minHeight: 72)
-                HStack {
+                    .frame(minHeight: stacked ? minimumDraftHeight : 72)
+                row {
                     Button {
                         if voice.listening { voice.stop() }
                         else {
@@ -166,26 +174,32 @@ struct PasteModalView: View {
                     .buttonStyle(.bordered)
                     .tint(voice.listening ? .red : .accentColor)
                     .disabled(voice.requesting)
-                    Spacer()
+                    if !stacked { Spacer() }
                     Menu {
                         ForEach(Self.languages, id: \.identifier) { locale in
                             Button(Self.label(locale)) { language = locale.identifier }
                         }
                     } label: {
-                        Label(Self.label(Locale(identifier: language)), systemImage: "globe").lineLimit(1)
+                        Label(Self.label(Locale(identifier: language)), systemImage: "globe").lineLimit(stacked ? nil : 1)
                     }
                     .disabled(voice.listening || voice.requesting)
                 }
-                Text(!connected ? "Waiting for the Mac to reconnect." :
-                    (voice.warning ?? (fits ? "Dictation stays on this device. Only the text you send goes to your Mac." : "This draft is too long for a single message. Shorten it or send a text file.")))
+                Text(statusMessage)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                HStack {
+                row {
                     Button("Type") { prepare(returnKey: false) }.buttonStyle(.bordered)
-                    Spacer()
+                    if !stacked { Spacer() }
                     Button("Type and Return") { prepare(returnKey: true) }.buttonStyle(.borderedProminent)
                 }
                 .disabled(!connected || voice.draft.isEmpty || !fits || voice.listening || voice.requesting)
+            }
+            Group {
+                if stacked {
+                    ScrollView { review }
+                } else {
+                    review
+                }
             }
             .padding()
             .navigationTitle("Review text")
@@ -209,6 +223,14 @@ struct PasteModalView: View {
             }
             .onDisappear { voice.stop() }
         }
+    }
+
+    private var statusMessage: String {
+        if !connected { return String(localized: "Waiting for the Mac to reconnect.") }
+        if let warning = voice.warning { return warning }
+        return fits
+            ? String(localized: "Dictation stays on this device. Only the text you send goes to your Mac.")
+            : String(localized: "This draft is too long for a single message. Shorten it or send a text file.")
     }
 
     // Keep text and any requested Return in one control datagram. Splitting

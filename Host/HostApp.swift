@@ -143,14 +143,14 @@ struct HostApp: App {
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
                     }
-                    Text(hostManager.statusMessage)
+                    Text(LocalizedStringKey(hostManager.statusMessage))
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 } else {
                     Text("Idle")
                         .font(.headline)
                     if hostManager.statusMessage != "Idle" {
-                        Text(hostManager.statusMessage)
+                        Text(LocalizedStringKey(hostManager.statusMessage))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

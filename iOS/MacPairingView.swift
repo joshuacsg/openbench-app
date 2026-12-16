@@ -250,13 +250,13 @@ struct MacPairingView: View {
 
     private func cameraUnavailable() {
         stopScanner()
-        error = "Camera unavailable. Paste or type the code from your Mac."
+        error = String(localized: "Camera unavailable. Paste or type the code from your Mac.")
     }
 
     private func accept(_ value: String) {
         guard let parsed = CompanionKey.parse(value) else {
             focused = nil
-            error = "Unrecognized code. Use the full pairing code shown on your Mac."
+            error = String(localized: "Unrecognized code. Use the full pairing code shown on your Mac.")
             return
         }
         code = ""
@@ -382,11 +382,11 @@ struct MacPairingView: View {
             case .confirmReplacement:
                 replacing = true
             case .broadcast:
-                error = "This is a network broadcast address. Enter the IP address of your Mac."
+                error = String(localized: "This is a network broadcast address. Enter the IP address of your Mac.")
             case .privateName:
-                error = "Keep the pairing code out of the Mac name."
+                error = String(localized: "Keep the pairing code out of the Mac name.")
             case .failed:
-                error = "Couldn’t save the pairing key. Unlock this device and try again."
+                error = String(localized: "Couldn’t save the pairing key. Unlock this device and try again.")
             case .saved:
                 self.key = nil
                 paired = true

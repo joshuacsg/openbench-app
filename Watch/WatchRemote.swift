@@ -38,7 +38,7 @@ final class WatchRemote: NSObject, ObservableObject, WCSessionDelegate {
         guard active else { return }
         guard link.activationState == .activated, link.isReachable else {
             clear()
-            notice = "Open FastPort on your iPhone."
+            notice = String(localized: "Open FastPort on your iPhone.")
             return
         }
         if busy {
@@ -58,7 +58,7 @@ final class WatchRemote: NSObject, ObservableObject, WCSessionDelegate {
         guard link.activationState == .activated, link.isReachable,
               let data = try? JSONEncoder().encode(request) else {
             clear()
-            notice = "iPhone unavailable."
+            notice = String(localized: "iPhone unavailable.")
             return
         }
         let id = UUID()
@@ -83,9 +83,9 @@ final class WatchRemote: NSObject, ObservableObject, WCSessionDelegate {
         busy = false
         response = data.flatMap { try? JSONDecoder().decode(WatchResponse.self, from: $0) }
         if response == nil {
-            notice = "No confirmation from iPhone."
+            notice = String(localized: "No confirmation from iPhone.")
         } else if let accepted = response?.accepted {
-            notice = accepted ? "Sent to iPhone" : "Action declined"
+            notice = accepted ? String(localized: "Sent to iPhone") : String(localized: "Action declined")
         }
         if refreshAfterReply {
             refreshAfterReply = false

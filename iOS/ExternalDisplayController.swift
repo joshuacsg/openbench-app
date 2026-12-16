@@ -47,8 +47,8 @@ final class ExternalDisplayController: ObservableObject {
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .trackpad: return "Trackpad"
-            case .secondScreen: return "Second screen"
+            case .trackpad: return String(localized: "Trackpad")
+            case .secondScreen: return String(localized: "Second screen")
             }
         }
     }
@@ -68,7 +68,7 @@ final class ExternalDisplayController: ObservableObject {
         var isQuarterTurn: Bool { self == .clockwise90 || self == .clockwise270 }
         var label: String {
             switch self {
-            case .none: return "Standard"
+            case .none: return String(localized: "Standard")
             case .clockwise90: return "90°"
             case .upsideDown: return "180°"
             case .clockwise270: return "270°"
@@ -295,8 +295,8 @@ final class ExternalDisplayController: ObservableObject {
 
     /// Name of a host display for labels (nil = all displays).
     func displayName(_ id: UInt32?) -> String {
-        guard let id else { return "All displays" }
-        guard let display = pickerDisplays.first(where: { $0.id == id }) else { return "Display" }
+        guard let id else { return String(localized: "All displays") }
+        guard let display = pickerDisplays.first(where: { $0.id == id }) else { return String(localized: "Display") }
         return display.name.isEmpty ? "\(display.width)×\(display.height)" : display.name
     }
 

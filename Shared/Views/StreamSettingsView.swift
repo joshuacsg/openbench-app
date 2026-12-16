@@ -41,7 +41,7 @@ public struct StreamSettingsView: View {
         ("1080p-class (1920)", 1920),
         ("2.5K (2560)", 2560),
         ("4K (3840)", 3840),
-        ("Native", 0),
+        (String(localized: "Native"), 0),
     ]
     private static let fpsOptions = [20, 30, 60, 120]
     private static let bitrateOptions: [(label: String, kbps: Int)] = [
@@ -119,6 +119,7 @@ public struct StreamSettingsView: View {
                 .foregroundStyle(.white.opacity(0.85))
         }
         .menuStyle(.borderlessButton)
+        .accessibilityLabel("Settings")
         #if os(iOS)
         .sheet(isPresented: $practicing) {
             GesturePractice()
@@ -138,6 +139,7 @@ public struct StreamSettingsView: View {
 struct GesturePractice: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var heightClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var trackpad = UserDefaults.standard.bool(forKey: "input.trackpadMode")
     @State private var lesson = Lesson.click
     @State private var passed = false
@@ -153,23 +155,29 @@ struct GesturePractice: View {
 
         var title: String {
             switch self {
-            case .click: "Click"
-            case .drag: "Drag and drop"
-            case .secondary: "Right-click"
-            case .scroll: "Scroll"
+            case .click: String(localized: "Click")
+            case .drag: String(localized: "Drag and drop")
+            case .secondary: String(localized: "Right-click")
+            case .scroll: String(localized: "Scroll")
             }
         }
 
         func instructions(trackpad: Bool) -> String {
             switch self {
             case .click:
-                trackpad ? "Slide one finger to aim at the star. Lift, then tap anywhere." : "Tap the star with one finger."
+                trackpad
+                    ? String(localized: "Slide one finger to aim at the star. Lift, then tap anywhere.")
+                    : String(localized: "Tap the star with one finger.")
             case .drag:
-                trackpad ? "The pointer starts on the folder. Tap once, then immediately touch again and slide to the ring. Lift to drop." : "Touch the folder and slide it into the ring. Lift to drop."
+                trackpad
+                    ? String(localized: "The pointer starts on the folder. Tap once, then immediately touch again and slide to the ring. Lift to drop.")
+                    : String(localized: "Touch the folder and slide it into the ring. Lift to drop.")
             case .secondary:
-                trackpad ? "With the pointer on the folder, tap anywhere with two fingers." : "Tap with two fingers, one on each side of the folder."
+                trackpad
+                    ? String(localized: "With the pointer on the folder, tap anywhere with two fingers.")
+                    : String(localized: "Tap with two fingers, one on each side of the folder.")
             case .scroll:
-                "Slide two fingers up together until the flag reaches the line."
+                String(localized: "Slide two fingers up together until the flag reaches the line.")
             }
         }
     }
@@ -199,7 +207,11 @@ struct GesturePractice: View {
     }
 
     private var controls: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let stacked = dynamicTypeSize.isAccessibilitySize
+        let row = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout())
+        return VStack(alignment: .leading, spacing: 14) {
             Picker("Practice mode", selection: $trackpad) {
                 Text("Touch").tag(false)
                 Text("Trackpad").tag(true)
@@ -207,9 +219,10 @@ struct GesturePractice: View {
             .pickerStyle(.segmented)
             .onChange(of: trackpad) { reset() }
 
-            HStack {
+            row {
                 Text(lesson.title).font(.title2.bold())
-                Spacer()
+                    .accessibilityAddTraits(.isHeader)
+                if !stacked { Spacer() }
                 Text("\(lesson.rawValue + 1) of \(Lesson.allCases.count)")
                     .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
             }
@@ -222,13 +235,13 @@ struct GesturePractice: View {
                 Text(hint ?? lesson.instructions(trackpad: trackpad))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
+            row {
                 Button { reset() } label: {
                     Image(systemName: "arrow.counterclockwise")
                 }
                 .accessibilityLabel("Retry gesture")
                 Button("Back") { advance(-1) }.disabled(lesson == .click)
-                Spacer()
+                if !stacked { Spacer() }
                 Button(lesson == .scroll ? "Start over" : (passed ? "Next" : "Skip")) {
                     advance(1)
                 }
@@ -322,12 +335,18 @@ struct GesturePractice: View {
                             holding = false
                         } else if tap && lesson == .click {
                             passed = near(current, goal)
-                            if !passed { hint = trackpad ? "Slide the pointer onto the star before tapping." : "Try tapping closer to the star." }
+                            if !passed {
+                                hint = trackpad
+                                    ? String(localized: "Slide the pointer onto the star before tapping.")
+                                    : String(localized: "Try tapping closer to the star.")
+                            }
                         }
                     case .secondary(let point):
                         if !trackpad { pointer = point }
                         passed = lesson == .secondary && near(trackpad ? current : point, center)
-                        if lesson == .secondary && !passed { hint = "Center the two-finger click on the folder." }
+                        if lesson == .secondary && !passed {
+                            hint = String(localized: "Center the two-finger click on the folder.")
+                        }
                     case .scroll(let dy):
                         if lesson == .scroll {
                             scroll = min(1, max(0, scroll - dy / max(1, size.height / 2)))

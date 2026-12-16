@@ -75,8 +75,9 @@ final class ViewerPrivacy: ObservableObject {
         defer {
             if context === auth { checking = false; context = nil }
         }
-        let reason = setting == nil ? "Unlock your remote desktops." :
-            "Confirm the change to viewer protection."
+        let reason = setting == nil
+            ? String(localized: "Unlock your remote desktops.")
+            : String(localized: "Confirm the change to viewer protection.")
         do {
             guard try await auth.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason),
                   context === auth else { return }

@@ -1652,9 +1652,9 @@ struct StreamView: View {
             // when the host emits FrameTiming (FLUX_FRAME_TIMING set).
             let pd = pillSession.stats.hostPdMs.map { " · pd \(Int($0.rounded()))ms" } ?? ""
             return "\(fps) fps\(rtt)\(pd)"
-        case .connecting: return "Connecting…"
-        case .disconnected: return "Disconnected"
-        case .failed: return pillSession.retryAttempt > 0 ? "Reconnecting…" : "Connection failed"
+        case .connecting: return String(localized: "Connecting…")
+        case .disconnected: return String(localized: "Disconnected")
+        case .failed: return pillSession.retryAttempt > 0 ? String(localized: "Reconnecting…") : String(localized: "Connection failed")
         }
     }
 }

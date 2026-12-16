@@ -67,7 +67,7 @@ final class HostCompanion: ObservableObject {
         if UserDefaults.standard.bool(forKey: Self.enabledKey) {
             key = CompanionKey.load(account: Self.keyAccount)
             enabled = key != nil
-            if !enabled { notice = "Unlock your Mac or pair the viewer again." }
+            if !enabled { notice = String(localized: "Unlock your Mac or pair the viewer again.") }
         }
         audio.onInterruption = { [weak self] _ in
             self?.stopListening()
@@ -89,7 +89,7 @@ final class HostCompanion: ObservableObject {
         guard !streaming else { return nil }
         if key == nil {
             guard let created = CompanionKey.generate(), created.save(account: Self.keyAccount) else {
-                notice = "Couldn’t save a pairing key. Check Keychain access and app signing."
+                notice = String(localized: "Couldn’t save a pairing key. Check Keychain access and app signing.")
                 return nil
             }
             key = created
@@ -105,7 +105,7 @@ final class HostCompanion: ObservableObject {
         UserDefaults.standard.removeObject(forKey: Self.enabledKey)
         key = nil
         shutDownListener()
-        notice = CompanionKey.remove(account: Self.keyAccount) ? nil : "Access is off. Unlock Keychain to remove the old key."
+        notice = CompanionKey.remove(account: Self.keyAccount) ? nil : String(localized: "Access is off. Unlock Keychain to remove the old key.")
     }
 
     /// Called for each subprocess launch. An intentional display restart keeps
@@ -125,7 +125,7 @@ final class HostCompanion: ObservableObject {
                 }
                 do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
             }
-            self?.notice = "Couldn’t read the stream certificate. Restart streaming to retry."
+            self?.notice = String(localized: "Couldn’t read the stream certificate. Restart streaming to retry.")
         }
     }
 
@@ -174,7 +174,7 @@ final class HostCompanion: ObservableObject {
                     case .ready: self.notice = nil
                     case .failed:
                         self.shutDownListener()
-                        self.notice = "Pairing port 9003 is unavailable. Restart streaming to retry."
+                        self.notice = String(localized: "Pairing port 9003 is unavailable. Restart streaming to retry.")
                     default: break
                     }
                 }
@@ -182,7 +182,7 @@ final class HostCompanion: ObservableObject {
             listener = service
             service.start(queue: .main)
         } catch {
-            notice = "Couldn’t start the companion. Restart streaming to retry."
+            notice = String(localized: "Couldn’t start the companion. Restart streaming to retry.")
         }
     }
 
