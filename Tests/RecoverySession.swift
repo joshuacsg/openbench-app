@@ -53,9 +53,17 @@ private extension StreamSession {
         precondition(state == .connected && retryDate == nil && pongs == [11])
         precondition(stats.framesReceived == 1 && stats.bytesReceived == UInt64(pong.utf8.count + 1))
         precondition(canvasSize == CGSize(width: 640, height: 480))
+        precondition(!acceptsViewerInput(.textInput(text: "test")))
+        precondition(!acceptsViewerInput(.mouseButton(button: 0, pressed: true)))
+        precondition(acceptsViewerInput(.mouseButton(button: 0, pressed: false)))
+        precondition(acceptsViewerInput(.keyEvent(key: "Shift", modifiers: 0, pressed: false)))
+        availableDisplays = [DisplayInfo(id: 1, name: "Test", width: 640, height: 480)]
+        trackpadGestures = true
         precondition(!handleReceive(nil, complete: false, error: .posix(.ECONNRESET), on: current))
         try await Task.sleep(for: .milliseconds(30))
         precondition(retryAttempt == 1 && retryDate != nil && pixelConnection == nil)
+        precondition(availableDisplays.isEmpty && !trackpadGestures && canvasSize == .zero)
+        precondition(stats.framesReceived == 0 && !videoReady)
         print("Passed stale datagrams, queued stats, EOF, paused controls and receive failure")
     }
 
@@ -72,6 +80,7 @@ private extension StreamSession {
         let original = pixelConnection!
         defer { withExtendedLifetime(original) {} }
         handleState(.ready, on: original)
+        precondition(!videoReady && canRetry)
         let oldOutput = pipeline.withLockUnchecked { $0.decoder.onDecodedFrame! }
         oldOutput(Self.testBuffer(), 1) // Queue a canvas update, then replace before it runs.
         connect(host: "127.0.0.2", port: 9002)
@@ -85,6 +94,7 @@ private extension StreamSession {
         oldOutput(Self.testBuffer(), 2)
         try await Task.sleep(for: .milliseconds(30))
         precondition(canvasSize == .zero && output.withLock { $0.count == 0 })
+        precondition(!videoReady, "A late frame enabled input to a different endpoint")
         await withCheckedContinuation { continuation in
             receiveQueue.async { [self] in
                 // Simulate VT delivering output while reset holds the pipeline
@@ -99,6 +109,26 @@ private extension StreamSession {
         precondition(timestamps.withLock { $0 == [3] })
         precondition(canvasSize == CGSize(width: 16, height: 12))
         precondition(output.withLock { $0.count == 1 })
+        precondition(videoReady && !canRetry)
+        resetDecodePipeline()
+        precondition(!videoReady && canRetry)
+        // A refresh queued before a second display change is stale even
+        // though both displays use the same underlying QUIC connection.
+        let current = pipeline.withLockUnchecked { $0.decoder.onDecodedFrame! }
+        onDecodedFrame = nil
+        current(Self.testBuffer(), 4)
+        resetDecodePipeline()
+        try await Task.sleep(for: .milliseconds(30))
+        precondition(!videoReady)
+        current(Self.testBuffer(), 5)
+        try await Task.sleep(for: .milliseconds(30))
+        precondition(videoReady, "An equal-sized replacement display was not shown")
+        isDecodePaused = true
+        precondition(!videoReady && !canRetry)
+        isDecodePaused = false
+        precondition(!videoReady && canRetry)
+        retryNow()
+        precondition(state == .connecting && !videoReady)
         print("Passed decoder generation, canvas inference and off-main renderer delivery")
     }
 

@@ -196,6 +196,8 @@ private extension StreamSession {
         }
         thumbnailEnabled = false
         expectColor(thumbnail!.cgImage, blue: false)
+        precondition(videoReady)
+        precondition(acceptsViewerInput(.keyEvent(key: "Shift", modifiers: 0, pressed: true)))
 
         let cancelled = try await request()
         let start = ContinuousClock.now
@@ -226,6 +228,8 @@ private extension StreamSession {
 
         let beforePause = try await request()
         isDecodePaused = true
+        precondition(!videoReady && thumbnail == nil)
+        precondition(!acceptsViewerInput(.keyEvent(key: "Shift", modifiers: 0, pressed: true)))
         let pauseStart = ContinuousClock.now
         let duringPause = await beforePause.value
         precondition(duringPause == nil && pendingID == nil && ContinuousClock.now - pauseStart < .seconds(1),
@@ -247,6 +251,7 @@ private extension StreamSession {
             fatalError("No Watch snapshot after reset")
         }
         expectColor(recovered, blue: false)
+        try await waitFor("new picture ready") { videoReady }
         try await waitFor("renderer callbacks") { timestamps.withLock { $0.count >= 4 } }
         resetDecodePipeline() // Drain asynchronous decoder output before checking exact delivery.
         let actual = timestamps.withLock { $0 }
@@ -262,6 +267,7 @@ private extension StreamSession {
         let pending = try await request()
         let stop = ContinuousClock.now
         disconnect()
+        precondition(!videoReady && !canRetry)
         let disconnected = await pending.value
         let elapsed = ContinuousClock.now - stop
         precondition(disconnected == nil && pendingID == nil && elapsed < .seconds(1),

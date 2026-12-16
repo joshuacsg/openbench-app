@@ -490,12 +490,26 @@ private struct ConnectionFeedback: View {
     @ObservedObject var session: StreamSession
     let name: String
     let close: () -> Void
+    @State private var waiting = false
 
     var body: some View {
         VStack(spacing: 14) {
             switch session.state {
             case .connected:
-                EmptyView()
+                ProgressView().controlSize(.regular)
+                    .task {
+                        waiting = false
+                        do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                        waiting = true
+                    }
+                Text("Waiting for stream").font(.headline)
+                Text(verbatim: name).font(.callout).foregroundStyle(.secondary)
+                HStack {
+                    Button("Close", action: close).buttonStyle(.bordered)
+                    if waiting && session.canRetry {
+                        Button("Retry now") { session.retryNow() }.buttonStyle(.borderedProminent)
+                    }
+                }
             case .connecting:
                 ProgressView().controlSize(.regular)
                 Text(session.retryAttempt == 0 ? "Connecting to \(name)" : "Reconnecting to \(name)")
@@ -702,7 +716,7 @@ struct StreamView: View {
             .onChange(of: adaptiveRequest) { _, next in companion.resize(next) }
             .onChange(of: companion.status.textFocused) { _, focused in
                 guard focused, profile.autoKeyboard, !showKeys, !presentingControls,
-                      viewerPhase == .active, pillSession.state == .connected else { return }
+                      viewerPhase == .active, pillSession.videoReady else { return }
                 showKeyboard = true
             }
             .onChange(of: showPasteModal) { _, open in
@@ -737,7 +751,7 @@ struct StreamView: View {
                     inputManager: inputManager,
                     profile: profile,
                     surfaces: inputSurfaces,
-                    showKeyboard: showKeyboard
+                    showKeyboard: showKeyboard && pillSession.videoReady
                 )
                 .padding(.horizontal, 8)
                 .padding(.top, topInset)
@@ -762,7 +776,6 @@ struct StreamView: View {
                 .padding(.bottom, 8)
 #endif
         }
-        .allowsHitTesting(pillSession.state == .connected)
         // Status bar + minimap as an overlay ON TOP of the ZStack,
         // so they receive touches above the UIView input capture.
         .overlay(alignment: .top) {
@@ -846,7 +859,7 @@ struct StreamView: View {
         }
     }
 
-    private var streamingView: some View {
+    private var streamControls: some View {
         interactiveCanvas
         .onReceive(thumbnailRefreshTimer) { _ in
             if showDisplaySidebar {
@@ -865,6 +878,12 @@ struct StreamView: View {
         .onChange(of: watchRegistration, initial: true) { _, _ in registerWatch() }
         .onChange(of: watchEnabled) { _, enabled in
             if !enabled { watchPreviewEnabled = false }
+        }
+        .onChange(of: pillSession.videoReady) { _, ready in
+            if !ready {
+                cancelInput()
+                if companion.listening || companion.sharingMicrophone { companion.stopMedia() }
+            }
         }
         .onChange(of: pillSession.state) { _, state in
             if state != .connected { watchPreviewEnabled = false }
@@ -894,10 +913,14 @@ struct StreamView: View {
             // Cancel pending key releases and bind retries to the new
             // destination rather than following a changing input route.
             let target = external.inputSession(primary: session)
-            inputManager.sendControl = { [weak target] in target?.sendControl($0) }
+            inputManager.sendControl = { [weak target] in target?.sendViewerInput($0) }
             if !toMonitor { external.monitorCursor = nil }
         }
 #endif
+    }
+
+    private var streamLifecycle: some View {
+        streamControls
         .onAppear {
             session.connect(endpoint: host.endpoint, hostName: host.name, penPort: host.penPort)
 
@@ -908,7 +931,7 @@ struct StreamView: View {
             attachExternalDisplay()
             session.isDecodePaused = monitorDrivesInput
             let target = external.inputSession(primary: session)
-            inputManager.sendControl = { [weak target] in target?.sendControl($0) }
+            inputManager.sendControl = { [weak target] in target?.sendViewerInput($0) }
 
             // Apple Pencil → dedicated pen flow (pressure + tilt at
             // 240 Hz, isolated from pixel traffic).
@@ -919,7 +942,7 @@ struct StreamView: View {
 #else
             // Wire the InputManager's send callback to the session.
             inputManager.sendControl = { [weak session] message in
-                session?.sendControl(message)
+                session?.sendViewerInput(message)
             }
 
             // Apple Pencil → dedicated pen flow (pressure + tilt at
@@ -1001,6 +1024,14 @@ struct StreamView: View {
             session.onClipboardSync = nil
             session.disconnect()
         }
+    }
+
+    private var canTransfer: Bool {
+        session.state == .connected && pillSession.videoReady
+    }
+
+    private var streamingView: some View {
+        streamLifecycle
         // Show TrustPromptView whenever the TLS verify block produces a new
         // or changed certificate that requires user attention.
         .sheet(item: $session.trustPrompt) { prompt in
@@ -1035,7 +1066,7 @@ struct StreamView: View {
             if !pendingPasteItems.isEmpty {
                 PastePreviewTray(
                     items: $pendingPasteItems,
-                    destination: host.displayName, connected: session.state == .connected,
+                    destination: host.displayName, connected: canTransfer,
                     onSend: { sendPendingPasteItems() },
                     onRemove: { item in pendingPasteItems.removeAll { $0.id == item.id } }
                 )
@@ -1046,10 +1077,12 @@ struct StreamView: View {
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: pendingPasteItems.count)
 #endif
+        .allowsHitTesting(pillSession.videoReady)
+        .accessibilityHidden(!pillSession.videoReady)
         .overlay {
-            if pillSession.state != .connected {
+            if !pillSession.videoReady {
                 ZStack {
-                    Color.black.opacity(0.72).ignoresSafeArea()
+                    Color(white: 0.08).ignoresSafeArea()
                     ConnectionFeedback(session: pillSession, name: host.displayName, close: disconnectViewer)
                 }
             }
@@ -1139,7 +1172,7 @@ struct StreamView: View {
                 canvasSize: session.canvasSize,
                 profile: profile,
                 surfaces: inputSurfaces,
-                showKeyboard: showKeyboard,
+                showKeyboard: showKeyboard && session.videoReady,
                 trackpadMode: trackpadMode,
                 trackpadGestures: session.trackpadGestures,
                 viewportScale: viewportScale,
@@ -1150,7 +1183,7 @@ struct StreamView: View {
                     // the monitor's: input follows it.
                     external.setCursorOnMonitor(onMonitor)
                     let target = external.inputSession(primary: session)
-                    inputManager.sendControl = { [weak target] in target?.sendControl($0) }
+                    inputManager.sendControl = { [weak target] in target?.sendViewerInput($0) }
                 },
                 onLinkedCursorMoved: { pt in
                     if let pt { external.monitorCursor = pt }
@@ -1227,7 +1260,7 @@ struct StreamView: View {
 
     private var watchRegistration: WatchRegistration {
         let available = viewerPhase == .active && !presentingControls && pendingPasteItems.isEmpty && session.trustPrompt == nil
-        return WatchRegistration(connected: pillSession.state == .connected && available,
+        return WatchRegistration(connected: pillSession.videoReady && available,
                                  enabled: watchEnabled, monitor: monitorDrivesInput,
                                  preview: watchEnabled && watchPreviewEnabled)
     }
@@ -1245,7 +1278,7 @@ struct StreamView: View {
         CompanionBridge.shared.setSession(watchSessionID, connected: registration.connected,
             allowed: registration.enabled ? Set(WatchAction.allCases) : [],
             preview: capture) { [weak target, weak inputManager] action in
-            guard let inputManager, target?.state == .connected,
+            guard let inputManager, target?.videoReady == true,
                   UserDefaults.standard.bool(forKey: "watch.controls") else { return false }
             switch action {
             case .previousSlide: inputManager.tapHostAction("ArrowLeft")
@@ -1366,7 +1399,7 @@ struct StreamView: View {
     }
 
     private func dispatchPendingPasteItems() {
-        guard session.state == .connected, !pendingPasteItems.contains(where: \.isSending) else { return }
+        guard canTransfer, !pendingPasteItems.contains(where: \.isSending) else { return }
         for index in pendingPasteItems.indices { pendingPasteItems[index].isSending = true }
         sendNextAttachment()
     }
@@ -1397,7 +1430,7 @@ struct StreamView: View {
     private var pasteModalContent: some View {
 #if canImport(UIKit)
         PasteModalView(destination: host.displayName, initialText: draftText,
-                       connected: session.state == .connected, history: $dictationHistory,
+                       connected: canTransfer, history: $dictationHistory,
                        companion: companion) { text in
             inputManager.textInput(text)
         }
@@ -1587,7 +1620,7 @@ struct StreamView: View {
         ViewerCommandBar(hostKey: ViewerProfile.key(for: host),
                          bundleID: companion.status.bundleID, appName: companion.status.appName,
                          menuPaths: companion.menuPaths,
-                         connected: viewerPhase == .active && pillSession.state == .connected,
+                         connected: viewerPhase == .active && pillSession.videoReady,
                          input: inputManager, isPresented: $showCommands,
                          refresh: companion.requestCommands, runMenu: companion.runMenu)
 

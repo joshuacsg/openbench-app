@@ -48,6 +48,10 @@ import AppKit
 @MainActor
 public final class StreamSession: ObservableObject {
     @Published public var state: ConnectionState = .disconnected
+    /// QUIC can be ready before a single picture arrives. A Welcome or a
+    /// Pong alone must never expose a previous desktop to input.
+    @Published public private(set) var hasVideoFrame = false
+    public var videoReady: Bool { state == .connected && hasVideoFrame && !isDecodePaused }
     /// One-based scheduled/in-progress retry. Zero on a fresh dial or ready.
     @Published public private(set) var retryAttempt: Int = 0
     /// Wall-clock deadline for countdown UI, nil unless a retry is scheduled.
@@ -230,6 +234,7 @@ public final class StreamSession: ObservableObject {
     // under the output lock. The renderer retains its off-main contract.
     private struct DecoderOutput {
         weak var connection: NWConnection?
+        var generation: UInt64 = 0
         var handler: ((CVPixelBuffer, UInt64) -> Void)?
         var thumbnailEnabled = false
         var snapshot: SnapshotRequest?
@@ -240,7 +245,7 @@ public final class StreamSession: ObservableObject {
         // Snapshot only the work for this frame. Rendering and image
         // conversion must both run after the lock has been released.
         mutating func record(_ size: CGSize, on conn: NWConnection)
-            -> (resize: Bool, thumbnail: Bool, snapshot: SnapshotRequest?, handler: ((CVPixelBuffer, UInt64) -> Void)?)? {
+            -> (resize: Bool, generation: UInt64, thumbnail: Bool, snapshot: SnapshotRequest?, handler: ((CVPixelBuffer, UInt64) -> Void)?)? {
             guard connection === conn else { return nil }
             count += 1
             let resize = size.width > 0 && size.height > 0 && canvas != size
@@ -256,7 +261,7 @@ public final class StreamSession: ObservableObject {
             }
 #endif
             defer { snapshot = nil }
-            return (resize, thumbnail, snapshot, handler)
+            return (resize, generation, thumbnail, snapshot, handler)
         }
     }
     // Only the legacy renderer closure needs unchecked transfer. Its
@@ -339,8 +344,9 @@ public final class StreamSession: ObservableObject {
         didSet {
             guard isDecodePaused != oldValue else { return }
             let paused = isDecodePaused
-            if paused { cancelSnapshot() }
+            if !paused { clearVideo() }
             pipeline.withLock { $0.setPaused(paused) }
+            if paused { clearVideo() }
         }
     }
 
@@ -387,10 +393,13 @@ public final class StreamSession: ObservableObject {
                 guard let conn else { return }
                 let size = CGSize(width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb))
                 guard let frame = output.withLockUnchecked({ $0.record(size, on: conn) }) else { return }
+                let generation = frame.generation
                 if frame.resize {
                     Task { @MainActor [weak self] in
-                        guard self?.pixelConnection === conn else { return }
-                        self?.canvasSize = size
+                        guard let self, self.pixelConnection === conn, !self.isDecodePaused,
+                              output.withLock({ $0.generation == generation }) else { return }
+                        self.canvasSize = size
+                        if !self.hasVideoFrame { self.hasVideoFrame = true }
                     }
                 }
 #if canImport(UIKit)
@@ -412,7 +421,8 @@ public final class StreamSession: ObservableObject {
                     }
                     if frame.thumbnail, let image {
                         Task { @MainActor [weak self] in
-                            guard self?.pixelConnection === conn else { return }
+                            guard self?.pixelConnection === conn,
+                                  output.withLock({ $0.generation == generation }) else { return }
                             self?.thumbnail = image
                         }
                     }
@@ -526,13 +536,13 @@ public final class StreamSession: ObservableObject {
     }
 
     private func stopReceivePipeline() {
-        cancelSnapshot()
         feedbackTimer?.cancel()
         feedbackTimer = nil
         recoveryTimer?.cancel()
         recoveryTimer = nil
         output.withLock { $0.connection = nil }
         pipeline.withLock { $0.stop() }
+        clearVideo()
     }
 
     /// Retire the connection before publishing a failure. A receive error,
@@ -572,11 +582,15 @@ public final class StreamSession: ObservableObject {
     }
 
     public var canRetry: Bool {
-        guard case .failed = state else { return false }
-        return lastEndpoint != nil && !isBackgrounded && !awaitingTrust
+        guard lastEndpoint != nil, !isBackgrounded, !awaitingTrust else { return false }
+        switch state {
+        case .failed: return true
+        case .connected: return !hasVideoFrame && !isDecodePaused
+        default: return false
+        }
     }
 
-    /// Skip backoff for a failed session. A deliberate disconnect or
+    /// Retry a failed session or a connection without video. A deliberate disconnect or
     /// cancelled trust decision requires a new explicit connect().
     public func retryNow() {
         guard canRetry else { return }
@@ -745,11 +759,24 @@ public final class StreamSession: ObservableObject {
     /// from a different display/resolution start clean. Call this before
     /// sending SetActiveDisplay.
     public func resetDecodePipeline() {
-        cancelSnapshot()
         // The receive queue may be mid-decode on the session reset()
         // invalidates — that raced into EXC_BAD_ACCESS inside
         // VTDecompressionSessionDecodeFrame on display switches.
         pipeline.withLock { $0.reset() }
+        clearVideo()
+    }
+
+    private func clearVideo() {
+        cancelSnapshot()
+        output.withLock {
+            $0.generation &+= 1
+            $0.canvas = .zero
+            $0.lastThumbnailTime = 0
+        }
+        if hasVideoFrame { hasVideoFrame = false }
+#if canImport(UIKit)
+        if thumbnail != nil { thumbnail = nil }
+#endif
     }
 
     public func disconnect() {
@@ -776,6 +803,13 @@ public final class StreamSession: ObservableObject {
         stopFpsCounter()
         stopPingLoop()
         stopReceivePipeline()
+        // Invalidate the previous desktop and force a new Welcome to
+        // restore the selected display even when the same IDs return.
+        availableDisplays = []
+        displayThumbnails = [:]
+        canvasSize = .zero
+        trackpadGestures = false
+        stats = StreamStats()
         old?.cancel()
         penConnection?.cancel()
         penConnection = nil
@@ -899,6 +933,7 @@ public final class StreamSession: ObservableObject {
     /// mouse events (no pressure) when the pen connection is down so
     /// the Pencil always draws something.
     public func sendStylusSample(_ sample: StylusSampleData) {
+        guard videoReady || sample.phase == 3 || sample.phase == 4 else { return }
         if penReady, let conn = penConnection {
             conn.send(content: sample.encodeWire(), completion: .idempotent)
             return
@@ -917,6 +952,24 @@ public final class StreamSession: ObservableObject {
 
     // MARK: - Control message send
 
+    /// A first responder can still deliver hardware events behind a SwiftUI
+    /// overlay. Allow pending releases through, including after display changes.
+    func acceptsViewerInput(_ message: ControlMessage) -> Bool {
+        if videoReady { return true }
+        guard state == .connected else { return false }
+        switch message {
+        case .mouseButton(_, false), .keyEvent(_, _, false): return true
+        case .trackpadScroll(_, _, let phase, _, _), .trackpadGesture(_, let phase, _, _):
+            return phase == .ended || phase == .cancelled
+        default: return false
+        }
+    }
+
+    func sendViewerInput(_ message: ControlMessage) {
+        guard acceptsViewerInput(message) else { return }
+        sendControl(message)
+    }
+
     /// Serialise `message` to JSON, prepend the 0x02 type byte, and send
     /// it as a QUIC datagram on the existing pixel connection.
     ///
@@ -926,11 +979,10 @@ public final class StreamSession: ObservableObject {
     /// side, swap the datagram send below for a stream write.
     public func sendControl(_ message: ControlMessage) {
         guard let conn = pixelConnection, state == .connected else {
-            print("[StreamSession] sendControl: not connected, dropping \(message)")
             return
         }
         guard let jsonData = message.toJSON() else {
-            print("[StreamSession] sendControl: failed to serialise \(message)")
+            print("[StreamSession] sendControl: failed to serialise control message")
             return
         }
 
