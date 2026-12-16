@@ -815,35 +815,6 @@ struct StreamView: View {
             }
         }
 #if canImport(UIKit)
-        .overlay {
-            if showMinimap && !monitorDrivesInput {
-                MinimapView(
-                        thumbnail: session.thumbnail,
-                        viewportScale: viewportScale,
-                        viewportOffset: viewportOffset,
-                        viewBounds: pictureSize,
-                        canvasSize: session.canvasSize,
-                        onPanNormalized: { nx, ny in
-                            let zoomed = fittedSize(scale: viewportScale)
-                            viewportOffset = minimapOffset(for: CGPoint(x: (0.5 - nx) * zoomed.width,
-                                                                       y: (0.5 - ny) * zoomed.height),
-                                                           scale: viewportScale)
-                        },
-                        onZoomChanged: { newScale in
-                            // Preserve the visible center as we zoom, even
-                            // when returning from a far corner of the map.
-                            let ratio = newScale / viewportScale
-                            let proposed = CGPoint(x: viewportOffset.x * ratio, y: viewportOffset.y * ratio)
-                            viewportOffset = minimapOffset(for: proposed, scale: newScale)
-                            viewportScale = newScale
-                        },
-                        isVisible: $showMinimap
-                    )
-                .allowsHitTesting(true)
-                .transition(.scale(scale: 0.8).combined(with: .opacity))
-            }
-        }
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: showMinimap)
         .onChange(of: showMinimap) { _, visible in session.thumbnailEnabled = visible }
 #endif
         .overlay(alignment: .leading) {
@@ -1203,8 +1174,36 @@ struct StreamView: View {
 #endif
         }
 #if canImport(UIKit)
+        .overlay {
+            if showMinimap && !monitorDrivesInput {
+                MinimapView(
+                    thumbnail: session.thumbnail,
+                    viewportScale: viewportScale,
+                    viewportOffset: viewportOffset,
+                    viewBounds: pictureSize,
+                    canvasSize: session.canvasSize,
+                    onPanNormalized: { nx, ny in
+                        let zoomed = fittedSize(scale: viewportScale)
+                        viewportOffset = minimapOffset(for: CGPoint(x: (0.5 - nx) * zoomed.width,
+                                                                   y: (0.5 - ny) * zoomed.height),
+                                                       scale: viewportScale)
+                    },
+                    onZoomChanged: { newScale in
+                        // Preserve the visible center as we zoom, even
+                        // when returning from a far corner of the map.
+                        let ratio = newScale / viewportScale
+                        let proposed = CGPoint(x: viewportOffset.x * ratio, y: viewportOffset.y * ratio)
+                        viewportOffset = minimapOffset(for: proposed, scale: newScale)
+                        viewportScale = newScale
+                    },
+                    isVisible: $showMinimap
+                )
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: showMinimap)
         .overlay(alignment: .bottomLeading) {
-            if viewportScale > 1.01 {
+            if viewportScale > 1.01 && !showMinimap {
                 Button(action: fitDisplay) {
                     Label("Fit", systemImage: "arrow.down.right.and.arrow.up.left")
                         .font(.subheadline.weight(.medium))
@@ -1602,7 +1601,7 @@ struct StreamView: View {
                     .foregroundStyle(.white.opacity(0.85))
             }
             .buttonStyle(GlassButtonStyle(isActive: showMinimap))
-        .accessibilityLabel("Overview and zoom")
+            .accessibilityLabel("Overview and zoom")
         }
         Button {
             inputManager.tapHostAction("SpaceLeft")

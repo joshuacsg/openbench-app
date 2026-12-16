@@ -1,3 +1,44 @@
+import Foundation
+
+/// Keep the floating controls inside the video view, including when the
+/// keyboard shrinks it to a short strip. The preview always fits its canvas.
+struct MinimapLayout {
+    let bounds: CGSize
+    let panel: CGSize
+    let picture: CGSize
+    let margin: CGFloat
+    let compact: Bool
+
+    init(bounds: CGSize, canvas: CGSize) {
+        self.bounds = bounds
+        let w = max(0, bounds.width)
+        let h = max(0, bounds.height)
+        margin = min(10, w / 20, h / 20)
+        let usableHeight = max(0, h - 2 * margin)
+        compact = usableHeight < 176
+        let width = min(max(0, w - 2 * margin), compact ? 290 : min(286, max(196, w * 0.52)))
+        let room = max(0, width - 20)
+        let maxHeight = min(170, max(0, usableHeight * 0.70 - 88))
+        let aspect = canvas.width > 0 && canvas.height > 0 ? canvas.width / canvas.height : 16 / 9
+        let height = compact ? 0 : min(room / aspect, maxHeight)
+        picture = CGSize(width: min(room, height * aspect), height: height)
+        panel = CGSize(width: width, height: min(usableHeight, compact ? 48 : 88 + height))
+    }
+
+    func center(left: Bool, top: Bool) -> CGPoint {
+        let x = margin + panel.width / 2
+        let y = margin + panel.height / 2
+        return CGPoint(x: left ? x : bounds.width - x, y: top ? y : bounds.height - y)
+    }
+
+    func clamp(_ point: CGPoint) -> CGPoint {
+        let first = center(left: true, top: true)
+        let last = center(left: false, top: false)
+        return CGPoint(x: min(last.x, max(first.x, point.x)),
+                       y: min(last.y, max(first.y, point.y)))
+    }
+}
+
 #if canImport(UIKit)
 import SwiftUI
 import UIKit
@@ -8,214 +49,137 @@ struct MinimapView: View {
     let viewportOffset: CGPoint
     let viewBounds: CGSize
     let canvasSize: CGSize
-    var onPanNormalized: ((CGFloat, CGFloat) -> Void)?
-    var onZoomChanged: ((CGFloat) -> Void)?
+    let onPanNormalized: (CGFloat, CGFloat) -> Void
+    let onZoomChanged: (CGFloat) -> Void
     @Binding var isVisible: Bool
 
-    @State private var sliderValue: CGFloat = 1.0
-
-    // Drag-to-corner state.
-    @State private var corner: Corner = .bottomTrailing
-    /// Absolute panel center while dragging; `nil` means use corner position.
-    @State private var dragPosition: CGPoint? = nil
-    /// The panel center at the moment the drag started.
-    @State private var dragStartPosition: CGPoint = .zero
-    @State private var isDragging: Bool = false
-
-    private let panelWidth: CGFloat = 300
-
-    enum Corner: CaseIterable {
-        case topLeading, topTrailing, bottomLeading, bottomTrailing
-    }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var left = false
+    @State private var top = false
+    @GestureState private var translation = CGSize.zero
 
     var body: some View {
-        GeometryReader { container in
-            let pos = panelPosition(in: container.size)
-
-            VStack(spacing: 6) {
-                // Draggable header
-                HStack {
-                    Text("Minimap")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button {
-                        isVisible = false
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 10)
-                .padding(.top, 16)
-                .padding(.bottom, 8)
-                .contentShape(Rectangle())
-                .gesture(panelDragGesture(containerSize: container.size))
-
-                // Thumbnail + draggable viewport rectangle
-                GeometryReader { geo in
-                    let tw = geo.size.width
-                    let th = geo.size.height
-
-                    ZStack {
-                        if let thumbnail {
-                            Image(uiImage: thumbnail)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: tw, height: th)
-                                .clipped()
+        GeometryReader { geo in
+            let layout = MinimapLayout(bounds: geo.size, canvas: canvasSize)
+            let home = layout.center(left: left, top: top)
+            let position = layout.clamp(CGPoint(x: home.x + translation.width, y: home.y + translation.height))
+            if layout.panel.width > 0, layout.panel.height > 0 {
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        if layout.compact {
+                            zoom.padding(.leading, 8)
                         } else {
-                            Color.black.opacity(0.4)
+                            HStack(spacing: 6) {
+                                Image(systemName: "line.3.horizontal")
+                                Text("Minimap")
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                Spacer(minLength: 0)
+                            }
+                            .font(.caption.weight(.medium))
+                            .padding(.leading, 10)
+                            .frame(height: 44)
+                            .contentShape(Rectangle())
+                            .gesture(drag(home: home, size: geo.size))
                         }
-
-                        // Viewport rectangle — draggable to pan.
-                        viewportRect(thumbWidth: tw, thumbHeight: th)
+                        if layout.compact || viewportScale > 1.01 {
+                            Button { onZoomChanged(1) } label: {
+                                Image(systemName: "arrow.down.right.and.arrow.up.left")
+                                    .frame(width: 44, height: 44).contentShape(Rectangle())
+                            }
+                            .accessibilityLabel("Fit entire display")
+                            .disabled(viewportScale <= 1.01)
+                        }
+                        Button { isVisible = false } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Close")
                     }
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 1)
-                            .onChanged { value in
-                                // Convert drag position in thumbnail to normalized coords.
-                                let nx = min(max(value.location.x / tw, 0), 1)
-                                let ny = min(max(value.location.y / th, 0), 1)
-                                onPanNormalized?(nx, ny)
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.plain)
+                    if !layout.compact {
+                        preview(size: layout.picture)
+                        HStack(spacing: 5) {
+                            zoom
+                            Menu {
+                                Button("Fit") { onZoomChanged(1) }
+                                ForEach([CGFloat(1.5), 2, 3, 4, 5, 6], id: \.self) { scale in
+                                    Button { onZoomChanged(scale) } label: {
+                                        Text(scale, format: .percent)
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 3) {
+                                    Text(viewportScale, format: .percent.precision(.fractionLength(0)))
+                                        .font(.caption.monospacedDigit())
+                                    Image(systemName: "chevron.down").font(.caption2)
+                                }
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                             }
-                    )
-                    .simultaneousGesture(
-                        // Tap to jump.
-                        DragGesture(minimumDistance: 0)
-                            .onEnded { value in
-                                let nx = min(max(value.location.x / tw, 0), 1)
-                                let ny = min(max(value.location.y / th, 0), 1)
-                                onPanNormalized?(nx, ny)
-                            }
-                    )
-                }
-                .aspectRatio(thumbnailAspect, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-                .padding(.horizontal, 10)
-
-                // Zoom slider
-                HStack(spacing: 6) {
-                    Slider(value: $sliderValue, in: 1.0...6.0, step: 0.1)
-                        .onChange(of: sliderValue) { _, newValue in
-                            onZoomChanged?(newValue)
+                            .fixedSize(horizontal: true, vertical: false)
                         }
-                    Text(String(format: "%.1fx", sliderValue))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .frame(width: 32, alignment: .trailing)
+                        .frame(height: 44)
+                        .padding(.horizontal, 10)
+                    }
                 }
-                .padding(.horizontal, 10)
-                .padding(.bottom, 8)
+                .frame(width: layout.panel.width, height: layout.panel.height)
+                .foregroundStyle(.white)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 15))
+                .overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(.white.opacity(0.15)) }
+                .environment(\.colorScheme, .dark)
+                .shadow(color: .black.opacity(0.2), radius: 7, y: 3)
+                .position(position)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: home)
             }
-            .frame(width: panelWidth)
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(.white.opacity(0.12), lineWidth: 0.5)
-            )
-            .shadow(radius: 8)
-            .position(dragPosition ?? pos)
-            .animation(isDragging ? nil : .spring(response: 0.35, dampingFraction: 0.75), value: dragPosition)
-            .animation(isDragging ? nil : .spring(response: 0.35, dampingFraction: 0.75), value: corner)
-        }
-        .onAppear { sliderValue = viewportScale }
-        .onChange(of: viewportScale) { _, v in sliderValue = v }
-    }
-
-    // MARK: - Thumbnail aspect
-
-    private var thumbnailAspect: CGFloat {
-        guard let thumbnail else { return 16.0 / 9.0 }
-        let s = thumbnail.size
-        guard s.height > 0 else { return 16.0 / 9.0 }
-        return s.width / s.height
-    }
-
-    // MARK: - Viewport rectangle
-
-    @ViewBuilder
-    private func viewportRect(thumbWidth: CGFloat, thumbHeight: CGFloat) -> some View {
-        if viewportScale > 1.01 {
-            let viewport = TouchViewport(bounds: CGRect(origin: .zero, size: viewBounds),
-                                         canvas: canvasSize, zoom: viewportScale, offset: viewportOffset)
-            let w = max(1, viewport.frame.width)
-            let h = max(1, viewport.frame.height)
-            let rw = thumbWidth * min(1, viewBounds.width / w)
-            let rh = thumbHeight * min(1, viewBounds.height / h)
-            let cx = thumbWidth * (0.5 - viewportOffset.x / w)
-            let cy = thumbHeight * (0.5 - viewportOffset.y / h)
-
-            Rectangle()
-                .strokeBorder(Color.white, lineWidth: 2)
-                .background(Color.white.opacity(0.05))
-                .frame(width: rw, height: rh)
-                .position(x: cx, y: cy)
         }
     }
 
-    // MARK: - Panel positioning + drag-to-corner
-
-    private func panelPosition(in containerSize: CGSize) -> CGPoint {
-        let margin: CGFloat = 20
-        // Estimate panel height from width + aspect ratio.
-        let thumbH = panelWidth / thumbnailAspect
-        let panelH = thumbH + 96 // header + slider + padding
-        let halfW = panelWidth / 2
-        let halfH = panelH / 2
-
-        switch corner {
-        case .topLeading:
-            return CGPoint(x: margin + halfW, y: margin + halfH)
-        case .topTrailing:
-            return CGPoint(x: containerSize.width - margin - halfW, y: margin + halfH)
-        case .bottomLeading:
-            return CGPoint(x: margin + halfW, y: containerSize.height - margin - halfH)
-        case .bottomTrailing:
-            return CGPoint(x: containerSize.width - margin - halfW, y: containerSize.height - margin - halfH)
-        }
+    private var zoom: some View {
+        Slider(value: Binding(get: { viewportScale }, set: onZoomChanged),
+               in: 1...6, step: 0.1)
+            .accessibilityLabel("Overview and zoom")
+            .accessibilityValue(Text(viewportScale, format: .percent.precision(.fractionLength(0))))
     }
 
-    private func panelDragGesture(containerSize: CGSize) -> some Gesture {
+    private func preview(size: CGSize) -> some View {
+        ZStack {
+            Color.black.opacity(0.32)
+            if let thumbnail {
+                Image(uiImage: thumbnail).resizable().scaledToFit()
+                    .accessibilityHidden(true)
+            }
+            if viewportScale > 1.01 {
+                let viewport = TouchViewport(bounds: CGRect(origin: .zero, size: viewBounds),
+                                             canvas: canvasSize, zoom: viewportScale, offset: viewportOffset)
+                let w = max(1, viewport.frame.width), h = max(1, viewport.frame.height)
+                Rectangle().strokeBorder(.white, lineWidth: 2)
+                    .background(.white.opacity(0.08))
+                    .frame(width: size.width * min(1, viewBounds.width / w),
+                           height: size.height * min(1, viewBounds.height / h))
+                    .position(x: size.width * (0.5 - viewportOffset.x / w),
+                              y: size.height * (0.5 - viewportOffset.y / h))
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipShape(RoundedRectangle(cornerRadius: 5))
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+            guard size.width > 0, size.height > 0 else { return }
+            onPanNormalized(min(max(value.location.x / size.width, 0), 1),
+                            min(max(value.location.y / size.height, 0), 1))
+        })
+    }
+
+    private func drag(home: CGPoint, size: CGSize) -> some Gesture {
         DragGesture(coordinateSpace: .global)
-            .onChanged { value in
-                if !isDragging {
-                    isDragging = true
-                    dragStartPosition = panelPosition(in: containerSize)
-                }
-                dragPosition = CGPoint(
-                    x: dragStartPosition.x + value.translation.width,
-                    y: dragStartPosition.y + value.translation.height
-                )
-            }
+            .updating($translation) { value, state, _ in state = value.translation }
             .onEnded { value in
-                let currentX = dragStartPosition.x + value.translation.width
-                let currentY = dragStartPosition.y + value.translation.height
-
-                // Project velocity forward (180ms) to determine throw target.
-                let targetX = currentX + value.predictedEndLocation.x - value.location.x
-                let targetY = currentY + value.predictedEndLocation.y - value.location.y
-
-                // Use projected position to pick the corner the user is
-                // "throwing" toward, not just the nearest to current position.
-                let midX = containerSize.width / 2
-                let midY = containerSize.height / 2
-
-                let newCorner: Corner
-                if targetX < midX {
-                    newCorner = targetY < midY ? .topLeading : .bottomLeading
-                } else {
-                    newCorner = targetY < midY ? .topTrailing : .bottomTrailing
-                }
-
-                isDragging = false
-                corner = newCorner
-                dragPosition = nil
+                left = home.x + value.predictedEndTranslation.width < size.width / 2
+                top = home.y + value.predictedEndTranslation.height < size.height / 2
             }
     }
 }
