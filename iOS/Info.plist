@@ -22,6 +22,8 @@
 	<string>1</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Unlock the viewer on this device before accessing your Macs.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Capture a photo or video to review and send to your Mac, or scan a Mac pairing code.</string>
 	<key>NSMicrophoneUsageDescription</key>

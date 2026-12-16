@@ -169,21 +169,23 @@ struct HostPickerView: View {
                             .textFieldStyle(.roundedBorder)
                     }
                     Button("Connect") {
-                        guard !manualHost.isEmpty,
-                              let pp = UInt16(manualPixelPort),
-                              let penP = UInt16(manualPenPort) else { return }
+                        let address = manualHost.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !address.isEmpty,
+                              let pp = UInt16(manualPixelPort), pp > 0,
+                              let penP = UInt16(manualPenPort), penP > 0 else { return }
                         let host = FluxHost(
-                            id: manualHost,
-                            name: manualHost,
+                            id: "\(address):\(pp)",
+                            name: address,
                             pixelPort: pp,
                             penPort: penP,
                             version: "manual",
                             certSHA256: "",
-                            endpoint: .hostPort(host: .init(manualHost), port: .init(integerLiteral: pp))
+                            endpoint: .hostPort(host: .init(address), port: .init(integerLiteral: pp))
                         )
                         select(host)
                     }
-                    .disabled(manualHost.isEmpty)
+                    .disabled(manualHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                              (UInt16(manualPixelPort) ?? 0) == 0 || (UInt16(manualPenPort) ?? 0) == 0)
                 }
             }
             .navigationTitle(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "OpenBench")
@@ -191,6 +193,7 @@ struct HostPickerView: View {
             .refreshable { saved.refresh() }
             .toolbar {
                 #if os(iOS)
+                ToolbarItem(placement: .topBarTrailing) { ViewerProtectionButton() }
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         practicing = true
@@ -207,14 +210,6 @@ struct HostPickerView: View {
                         Image(systemName: "arrow.clockwise")
                     }
                     .help("Refresh host list")
-                }
-            }
-            .overlay {
-                if browser.hosts.isEmpty {
-                    // Only show the empty state if the manual section
-                    // is scrolled out of view (i.e. the list is truly
-                    // empty). Since we always have the manual section,
-                    // don't show the overlay.
                 }
             }
         }
@@ -263,7 +258,9 @@ struct SavedHostEntity: AppEntity {
 struct SavedHostQuery: EntityStringQuery {
     @MainActor
     func suggestedEntities() async throws -> [SavedHostEntity] {
-        SavedHostsStore.shared.hosts.map {
+        // Keep hostnames out of system suggestions when app lock is on.
+        guard !UserDefaults.standard.bool(forKey: ViewerPrivacy.key) else { return [] }
+        return SavedHostsStore.shared.hosts.map {
             SavedHostEntity(id: $0.id, name: $0.name.isEmpty ? $0.host : $0.name)
         }
     }
