@@ -98,7 +98,7 @@ struct SharedJob {
         status.report = report?.kind
         status.reportedAt = report?.at
         switch file() {
-        case .none: status.file = seen ? .removed : .none
+        case .none: status.file = seen || report?.file != nil ? .removed : .none
         case .refused: status.file = .refused
         case .unavailable: status.file = .unavailable
         case .ready(let identity):

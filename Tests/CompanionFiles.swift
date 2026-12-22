@@ -28,8 +28,9 @@ private enum FileFixtures {
     static let defaults = UserDefaults(suiteName: root.appendingPathComponent("defaults").path)!
     static let finder = ChosenFile()
     static let windows = RecordedWindows()
+    static var skew: TimeInterval = 0
     static let mac = HostFileTransfers(defaults: defaults, journal: root.appendingPathComponent("journal.json"),
-                                       finder: finder, windows: windows)
+                                       finder: finder, windows: windows, now: { Date() + skew })
     static let phone = MacFiles(defaults: defaults)
     static let inbox = root.appendingPathComponent("Inbox", isDirectory: true)
 
@@ -82,6 +83,7 @@ private extension CompanionSessionTests {
         try await saveWithAudio()
         try await saveInterrupted()
         try await fetchInterrupted()
+        try await sharedJobEnds()
         try await sharedJob()
         UIAccessibility.announcements = []
     }
@@ -278,6 +280,45 @@ private extension CompanionSessionTests {
         try check(!partialCopies, "partial copy after the switch")
     }
 
+    /// Access that ends in the middle of a transfer stops it, without the phone asking again.
+    func sharedJobEnds() async throws {
+        let model = FileFixtures.phone.job
+        let jobs = FileFixtures.mac.jobs
+        let output = FileFixtures.root.appendingPathComponent("long.bin")
+        let size = FileTransfer.chunk * 100
+        try FileFixtures.data(size, 9).write(to: output)
+        let forward = fetcher.send
+        defer { (fetcher.send, FileFixtures.skew) = (forward, 0) }
+        for expires in [false, true] {
+            jobs.share(label: "Long", file: output, hours: 1, window: nil)
+            try await wait("long job") { model.job?.label == "Long" && model.job?.file == .ready }
+            fetcher.ask(model.requestFile)
+            try await wait("long offer") { if case .review = fetcher.phase { true } else { false } }
+            var ended = false
+            fetcher.send = { request in
+                if case .ack(_, let offset) = request, offset >= Int64(size / 2) {
+                    if !ended {
+                        ended = true
+                        if expires { FileFixtures.skew = 3_601 } else { jobs.end() }
+                    }
+                    // Hold the transfer while the Mac's own timer notices the limit.
+                    if expires { return true }
+                }
+                return forward?(request) ?? false
+            }
+            fetcher.confirm()
+            try await wait("transfer after the job ended", timeout: .seconds(20)) {
+                switch fetcher.phase { case .failed, .ready: true; default: false }
+            }
+            try check(ended && fetcher.phase == .failed(.ended) && jobs.job == nil, "\(expires ? "expiry" : "Stop") at 50%: \(fetcher.phase)")
+            try check(!partialCopies, "partial copy after the job ended")
+            try await wait("ended on the phone") { model.job == nil }
+            fetcher.close()
+            (fetcher.send, FileFixtures.skew) = (forward, 0)
+        }
+        try check(viewer.ready, "ending a job closed the link")
+    }
+
     func sharedJob() async throws {
         let model = FileFixtures.phone.job
         let jobs = FileFixtures.mac.jobs
@@ -320,10 +361,35 @@ private extension CompanionSessionTests {
         try await wait("job after the restart") { model.job?.id == id && id != nil }
     }
 
+    /// A relaunch keeps what the owner allowed. A new key does not, even when
+    /// the old one could not be read and so was never revoked.
+    func filesAfterLockedLaunch() throws {
+        let enabled = "host.companion.enabled.v1"
+        MemoryDefaults.standard.set(true, forKey: enabled)
+        defer {
+            MemoryDefaults.standard.removeObject(forKey: enabled)
+            _ = MemoryKey.remove(account: "host")
+        }
+        for locked in [false, true] {
+            FileFixtures.mac.inbox.choose(ApprovedFolder(FileFixtures.inbox))
+            FileFixtures.defaults.set(true, forKey: "host.fileFetch.finder.v1")
+            if locked { _ = MemoryKey.remove(account: "host") } else { _ = MemoryKey.generate()?.save(account: "host") }
+            let companion = HostCompanion(displays: VirtualDisplayManager())
+            let files = HostFileTransfers(defaults: FileFixtures.defaults, journal: FileFixtures.root.appendingPathComponent("next.json"),
+                                          finder: FileFixtures.finder, windows: FileFixtures.windows)
+            files.install(on: companion)
+            try check(companion.enabled == !locked && files.inbox.folder != nil && files.fetch.finderAllowed, "a relaunch lost the approvals")
+            try check(companion.pairingCode(address: Loopback.address) != nil && companion.enabled, "pairing")
+            try check((files.inbox.folder == nil) == locked && files.fetch.finderAllowed != locked,
+                      locked ? "a new pairing inherited file access" : "showing the code again removed file access")
+        }
+    }
+
     /// After `terminate`, which revokes the pairing.
     func filesRevoked() throws {
         let mac = FileFixtures.mac
         try check(mac.jobs.job == nil && mac.inbox.folder == nil && !mac.fetch.finderAllowed, "file access survived a revoked pairing")
+        try filesAfterLockedLaunch()
         try FileManager.default.removeItem(at: FileFixtures.root)
     }
 }

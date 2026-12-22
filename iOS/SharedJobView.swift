@@ -54,20 +54,27 @@ final class SharedJobModel: ObservableObject {
     /// Silence is never described as the end of the job. Only its own report is.
     func line(at now: Date) -> String {
         guard let job else { return String(localized: "Sharing for this job has ended.") }
+        if job.file == .ready, job.changedAfterReport, job.report == .finished {
+            return String(localized: "Changed after the job reported finished.")
+        }
+        var report: String?
+        if let kind = job.report, let at = job.reportedAt {
+            let time = at.formatted(date: .omitted, time: .shortened)
+            report = kind == .finished ? String(localized: "The job reported it finished at \(time).")
+                : String(localized: "The job reported it failed at \(time).")
+        }
+        if let report, job.file == .ready, !job.changedAfterReport { return report }
+        // A job can fail without leaving a file, so its report is shown with the file's state.
+        return [report, state(job, at: now)].compactMap { $0 }.joined(separator: "\n")
+    }
+
+    private func state(_ job: SharedJobStatus, at now: Date) -> String {
         switch job.file {
         case .none: return String(localized: "No file yet.")
         case .removed: return String(localized: "The file is no longer there.")
         case .refused: return String(localized: "This kind of item can’t be sent.")
         case .unavailable: return String(localized: "The Mac can’t open the folder of this file.")
         case .ready: break
-        }
-        if job.changedAfterReport, job.report == .finished {
-            return String(localized: "Changed after the job reported finished.")
-        }
-        if let report = job.report, let at = job.reportedAt, !job.changedAfterReport {
-            let time = at.formatted(date: .omitted, time: .shortened)
-            return report == .finished ? String(localized: "The job reported it finished at \(time).")
-                : String(localized: "The job reported it failed at \(time).")
         }
         let seconds = quiet(at: now) ?? 0
         let elapsed = DateComponentsFormatter()

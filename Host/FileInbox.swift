@@ -30,6 +30,26 @@ struct ApprovedFolder: Codable, Equatable, Sendable {
         return fd
     }
 
+    /// Whether the disk can refuse a rename that would replace a file. ExFAT can't,
+    /// so nothing could be saved there without risking the owner's own files. Try
+    /// it: FAT32 can, although it does not report the capability.
+    static func renamesSafely(_ fd: Int32) -> Bool {
+        let (from, to) = (FileInbox.part(UUID()), FileInbox.part(UUID()))
+        let file = openat(fd, from, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        // A full disk is reported as such when a file is offered.
+        guard file >= 0 else { return errno == ENOSPC || errno == EDQUOT }
+        close(file)
+        let moved = renameatx_np(fd, from, fd, to, UInt32(RENAME_EXCL)) == 0
+        unlinkat(fd, moved ? to : from, 0)
+        return moved
+    }
+
+    var savesSafely: Bool {
+        guard let fd = try? open() else { return false }
+        defer { close(fd) }
+        return Self.renamesSafely(fd)
+    }
+
     private static func descriptor(_ path: String) -> Int32? {
         // No component may be a link: the path was resolved when it was chosen.
         let fd = Darwin.open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
@@ -121,7 +141,7 @@ actor FileInbox {
     var usable: Bool {
         guard let folder, let fd = try? folder.open() else { return false }
         defer { close(fd) }
-        return faccessat(fd, ".", W_OK, 0) == 0
+        return faccessat(fd, ".", W_OK, 0) == 0 && ApprovedFolder.renamesSafely(fd)
     }
 
     // MARK: Transfer
@@ -180,6 +200,8 @@ actor FileInbox {
         guard let folder else { return refuse(.off) }
         let directory: Int32
         do { directory = try folder.open() } catch { return refuse(error) }
+        // Say so now, not after every byte was sent.
+        guard ApprovedFolder.renamesSafely(directory) else { close(directory); return refuse(.folder) }
         var space = statfs()
         if fstatfs(directory, &space) == 0, Int64(space.f_bavail) * Int64(space.f_bsize) < size + 1_048_576 {
             close(directory)
@@ -335,7 +357,7 @@ actor FileInbox {
         return offset == size ? Data(hash.finalize()) : nil
     }
 
-    private static func part(_ id: UUID) -> String { ".fastport-\(id.uuidString).part" }
+    fileprivate static func part(_ id: UUID) -> String { ".fastport-\(id.uuidString).part" }
 
     // MARK: Journal
 

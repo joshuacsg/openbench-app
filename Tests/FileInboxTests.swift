@@ -78,7 +78,8 @@ private enum FileInboxTests {
         try await rules()
         try await badFolders()
         try await fullDisk()
-        print("File inbox passed (20 sizes, 45 interruptions, 24 hostile names, full disk, replaced folder)")
+        try await otherDisks()
+        print("File inbox passed (20 sizes, 45 interruptions, 24 hostile names, full disk, replaced folder, ExFAT refused, FAT32 saved)")
     }
 
     static func place(_ name: String) throws -> (folder: ApprovedFolder, journal: URL) {
@@ -344,6 +345,32 @@ private enum FileInboxTests {
         try check(reply?.failure == .space, "full disk: \(String(describing: reply))")
         let left = try contents(folder).filter { !$0.hasPrefix(".") || $0.hasPrefix(".fastport") }
         try check(left == ["filler"], "full disk left \(left)")
+    }
+
+    /// ExFAT can't refuse a rename over an existing file. That has to be said before any byte is sent.
+    static func otherDisks() async throws {
+        for (format, works) in [("ExFAT", false), ("MS-DOS FAT32", true)] {
+            let image = root.appendingPathComponent("\(format).dmg").path
+            let mount = root.appendingPathComponent(format, isDirectory: true)
+            try run("/usr/bin/hdiutil", "create", "-quiet", "-size", "40m", "-fs", format, "-volname", "other", image)
+            try run("/usr/bin/hdiutil", "attach", "-quiet", "-nobrowse", "-noautoopen", "-mountpoint", mount.path, image)
+            defer { try? run("/usr/bin/hdiutil", "detach", "-quiet", "-force", mount.path) }
+            guard let folder = ApprovedFolder(mount) else { throw Failure(description: "\(format) folder") }
+            let inbox = FileInbox(journal: root.appendingPathComponent("\(format).json"), folder: folder)
+            let usable = await inbox.usable
+            try check(usable == works && folder.savesSafely == works, "\(format) usable: \(usable)")
+            let phone = Phone("a.txt", bytes(100_000))
+            if works {
+                try check(await phone.save(to: inbox)?.savedName == "a.txt", "\(format) save")
+                try check(await Phone("a.txt", bytes(9)).save(to: inbox)?.savedName == "a 2.txt", "\(format) name clash")
+                try check(try Data(contentsOf: mount.appendingPathComponent("a.txt")) == phone.data, "\(format) replaced a file")
+            } else {
+                try check(await inbox.handle(phone.offer) == [.receipt(id: phone.id, state: .notSaved, name: nil, reason: .folder)],
+                          "\(format) accepted an offer it can't finish")
+            }
+            let left = try contents(folder).filter { !$0.hasPrefix(".") || $0.hasPrefix(".fastport") }
+            try check(left == (works ? ["a 2.txt", "a.txt"] : []), "\(format) left \(left)")
+        }
     }
 
     static func run(_ tool: String, _ arguments: String...) throws {

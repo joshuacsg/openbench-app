@@ -95,10 +95,14 @@ final class FileSaver: ObservableObject {
 
     func canRetry(_ entry: Entry) -> Bool { contents[entry.id] != nil && folder != nil && usable }
 
-    func retry(_ id: UUID) {
-        guard let index = index(id), case .failed = entries[index].state, contents[id] != nil else { return }
+    /// Sends the whole file again, so it needs the same consent as the first time.
+    /// False when the connection is metered and the person has to agree first.
+    func retry(_ id: UUID, metered: Bool) -> Bool {
+        guard let index = index(id), case .failed = entries[index].state, canRetry(entries[index]) else { return true }
+        guard !metered else { return false }
         restart(index)
         advance()
+        return true
     }
 
     func check(_ id: UUID) {
@@ -114,7 +118,11 @@ final class FileSaver: ObservableObject {
         hashing?.cancel()
         hashing = nil
         cancelActive()
-        for entry in entries where entry.state == .waiting { set(entry.id, .failed(.stopped)) }
+        failWaiting(.stopped)
+    }
+
+    private func failWaiting(_ reason: FileSaveFailure) {
+        for entry in entries where entry.state == .waiting { set(entry.id, .failed(reason)) }
     }
 
     private func cancelActive() {
@@ -152,7 +160,14 @@ final class FileSaver: ObservableObject {
         guard let reply = try? JSONDecoder().decode(FileSaveReply.self, from: payload) else { return }
         switch reply {
         case .folder(let name, let usable):
+            let approved = folder
             (folder, self.usable) = (name, name != nil && usable)
+            // The person agreed to the folder named under the button, not to the next one.
+            if name != approved || !self.usable {
+                resend = []
+                cancelActive()
+                failWaiting(name == nil ? .off : usable ? .stopped : .folder)
+            }
             advance()
         case .accept(let id):
             guard active?.id == id else { return }
@@ -230,7 +245,8 @@ final class FileSaver: ObservableObject {
     private func settle(_ id: UUID, _ state: FileReceipt, _ name: String?, _ reason: FileSaveFailure) {
         guard let index = index(id), active?.id == id || entries[index].state == .checking else { return }
         let entry = entries[index]
-        if active?.id == id { active = nil }
+        let sending = active?.id == id
+        if sending { active = nil }
         watchdog?.cancel()
         let again = resend.remove(id) != nil
         switch state {
@@ -243,6 +259,8 @@ final class FileSaver: ObservableObject {
             persist()
         case .notSaved:
             set(id, .failed(reason))
+            // The Mac withdrew or lost the folder. The next offer could reach a different one.
+            if sending, reason == .off || reason == .folder { failWaiting(reason) }
             announce?(String(localized: "\(entry.name) was not saved."))
         case .unknown:
             set(id, .unknown)
@@ -348,6 +366,8 @@ struct FileSavePanel: View {
     let metered: Bool
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var confirming = false
+    /// The file to send again after the confirmation. Nil for the staged files.
+    @State private var retrying: UUID?
 
     private var savable: [PastePreviewItem] { items.filter { saver.canSave($0.id) && !$0.isSending } }
 
@@ -373,7 +393,9 @@ struct FileSavePanel: View {
             }
         }
         .confirmationDialog("Send over cellular?", isPresented: $confirming, titleVisibility: .visible) {
-            Button("Send anyway", action: save)
+            Button("Send anyway") {
+                if let retrying { _ = saver.retry(retrying, metered: false) } else { save() }
+            }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("You're on a metered connection — this may use significant data.")
@@ -386,7 +408,10 @@ struct FileSavePanel: View {
 
     private var offer: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Button { if metered { confirming = true } else { save() } } label: {
+            Button {
+                retrying = nil
+                if metered { confirming = true } else { save() }
+            } label: {
                 Label("Save to Mac", systemImage: "tray.and.arrow.down")
                     .frame(maxWidth: .infinity, minHeight: 32)
             }
@@ -454,7 +479,13 @@ struct FileSavePanel: View {
             Button("Check") { saver.check(entry.id) }.disabled(!connected)
             close(entry)
         case .failed:
-            if saver.canRetry(entry) { Button("Try again") { saver.retry(entry.id) }.disabled(saver.busy) }
+            if saver.canRetry(entry) {
+                Button("Try again") {
+                    guard !saver.retry(entry.id, metered: metered) else { return }
+                    (retrying, confirming) = (entry.id, true)
+                }
+                .disabled(saver.busy)
+            }
             close(entry)
         }
     }

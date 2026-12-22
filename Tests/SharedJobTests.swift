@@ -100,9 +100,22 @@ private enum SharedJobTests {
         try write(Data("!".utf8), file, append: true)
         try check(try line(jobs) == "Changed after the job reported finished.", try line(jobs))
         try check(jobs.report(.failed) && line(jobs).hasPrefix("The job reported it failed at "), "failure report")
+        clock += 5
+        try write(Data("?".utf8), file, append: true)
+        try check(try line(jobs).hasPrefix("The job reported it failed at "), "the failure vanished when the file changed")
+        // The tool deletes its partial output, or never made one.
         try FileManager.default.removeItem(at: file)
+        var text = try line(jobs)
+        try check(text.hasPrefix("The job reported it failed at ") && text.hasSuffix("\nThe file is no longer there."), text)
         jobs.end()
         try check(!jobs.report(.finished), "a report after Stop")
+        jobs.share(label: "", file: file, hours: 1, window: nil)
+        for (kind, start) in [(SharedJobStatus.Report.failed, "The job reported it failed at "), (.finished, "The job reported it finished at ")] {
+            try check(jobs.report(kind), "report without a file")
+            text = try line(jobs)
+            try check(text.hasPrefix(start) && text.hasSuffix("\nNo file yet."), text)
+        }
+        jobs.end()
     }
 
     static func reason(_ result: Result<URL, FileRefusal>?) -> FileRefusal? {
@@ -145,8 +158,9 @@ private enum SharedJobTests {
         try check(reason(fetch.sharedFile?(last!)) == .ended, "after Stop")
     }
 
-    /// Sends the job's file through the real outbox and fetcher. Stops the job after `limit` bytes.
-    static func fetch(_ jobs: SharedJobFeature, _ files: FileFetchFeature, stopAfter limit: Int64 = .max) async throws -> FileFetcher {
+    /// Sends the job's file through the real outbox and fetcher. Tests/CompanionFiles.swift
+    /// ends a job in the middle of a transfer, over the real link.
+    static func fetch(_ jobs: SharedJobFeature, _ files: FileFetchFeature) async throws -> FileFetcher {
         let outbox = FileOutbox()
         let folder = root.appendingPathComponent("copies-\(UUID().uuidString)")
         let fetcher = FileFetcher(folder: folder)
@@ -160,10 +174,7 @@ private enum SharedJobTests {
             var replies: [FileFetchReply] = []
             switch queue.removeFirst() {
             case .confirm(let offer): replies = await outbox.begin(offer, current: try files.sharedFile!(id).get())
-            case .ack(let offer, let offset):
-                if offset >= limit { clock += 90_000 }
-                // What the feature does when the job ends in the middle.
-                replies = reason(files.sharedFile!(id)) == .ended ? await outbox.abort(.ended) : await outbox.acknowledge(offer, offset)
+            case .ack(let offer, let offset): replies = await outbox.acknowledge(offer, offset)
             default: break
             }
             for reply in replies { fetcher.receive(try JSONEncoder().encode(reply)) }
@@ -195,14 +206,9 @@ private enum SharedJobTests {
     }
 
     static func expiry() async throws {
-        let (jobs, files) = feature()
+        let (jobs, _) = feature()
         let url = root.appendingPathComponent("long.bin")
-        try write(Data(count: FileTransfer.chunk * 20), url)
-        jobs.share(label: "long", file: url, hours: 8, window: nil)
-        let fetcher = try await fetch(jobs, files, stopAfter: Int64(FileTransfer.chunk * 10))
-        try check(fetcher.phase == .failed(.ended) && jobs.job == nil, "expiry at 50%: \(fetcher.phase)")
-        let left = try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasPrefix("copies") }
-        try check(left.isEmpty, "partial copy after expiry: \(left)")
+        try write(Data("x".utf8), url)
         // The Mac ends it on its own, without a request from the phone.
         jobs.share(label: "long", file: url, hours: 1, window: nil)
         clock += 3_601

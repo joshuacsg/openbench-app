@@ -14,11 +14,11 @@ final class HostFileTransfers {
     private var pairing: AnyCancellable?
 
     init(defaults: UserDefaults = .standard, journal: URL? = nil, finder: (any FileSelectionSource)? = nil,
-         windows: (any JobWindowSource)? = nil) {
+         windows: (any JobWindowSource)? = nil, now: @escaping () -> Date = { Date() }) {
         inbox = FileInboxFeature(defaults: defaults, journal: journal ?? URL.applicationSupportDirectory
             .appending(path: "FastPort Host/saved-files.json"))
         fetch = FileFetchFeature(finder: finder ?? FinderSelection(), defaults: defaults)
-        jobs = SharedJobFeature(fetch: fetch, windows: windows ?? AccessibilityWindows())
+        jobs = SharedJobFeature(fetch: fetch, windows: windows ?? AccessibilityWindows(), now: now)
     }
 
     func install(on companion: HostCompanion) {
@@ -26,10 +26,9 @@ final class HostFileTransfers {
         companion.register(fetch)
         companion.register(jobs)
         // A new pairing must not inherit what the owner allowed the old one.
-        // Only a change counts: a locked Keychain at launch also reads as off.
-        pairing = companion.$enabled.scan((false, false)) { ($0.1, $1) }.sink { [weak self] was, now in
-            if was, !now { self?.withdraw() }
-        }
+        // The value at launch is not a change: a locked Keychain also reads as off.
+        // Turning on later means a new key, even when the old one was never revoked.
+        pairing = companion.$enabled.removeDuplicates().dropFirst().sink { [weak self] _ in self?.withdraw() }
     }
 
     private func withdraw() {
@@ -45,6 +44,7 @@ struct HostFileControls: View {
     @ObservedObject private var inbox: FileInboxFeature
     @ObservedObject private var fetch: FileFetchFeature
     private let jobs: SharedJobFeature
+    @State private var unsafeDisk = false
 
     init(companion: HostCompanion, files: HostFileTransfers? = nil) {
         self.companion = companion
@@ -60,7 +60,7 @@ struct HostFileControls: View {
                     Spacer()
                     if inbox.folder != nil {
                         Button("Change") { chooseFolder() }
-                        Button("Turn off") { inbox.choose(nil) }
+                        Button("Turn off") { inbox.choose(nil); unsafeDisk = false }
                     } else {
                         Button("Choose folder…") { chooseFolder() }
                     }
@@ -73,6 +73,7 @@ struct HostFileControls: View {
                         note("This folder was moved or can’t be written to. Choose it again.").foregroundStyle(.orange)
                     }
                 }
+                if unsafeDisk { note("This disk can’t protect files from being replaced. Choose a folder on another disk.").foregroundStyle(.orange) }
                 if let name = inbox.lastSaved { note("Last saved: \(name)") }
 
                 Toggle("Let the viewer request files selected in Finder",
@@ -99,6 +100,7 @@ struct HostFileControls: View {
         panel.message = String(localized: "Files the paired viewer sends are saved in this folder.")
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url, let folder = ApprovedFolder(url) else { return }
-        inbox.choose(folder)
+        unsafeDisk = !folder.savesSafely
+        if !unsafeDisk { inbox.choose(folder) }
     }
 }

@@ -11157,6 +11157,65 @@
         }
       }
     },
+    "This disk can’t protect files from being replaced. Choose a folder on another disk." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Volume kann Dateien nicht vor dem Ersetzen schützen. Wähle einen Ordner auf einem anderen Volume."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This disk can’t protect files from being replaced. Choose a folder on another disk."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este disco no puede evitar que se reemplacen archivos. Elige una carpeta en otro disco."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce disque ne peut pas empêcher le remplacement de fichiers. Choisissez un dossier sur un autre disque."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह डिस्क फ़ाइलों को बदले जाने से नहीं बचा सकती। किसी दूसरी डिस्क पर फ़ोल्डर चुनें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo disco non può impedire che i file vengano sostituiti. Scegli una cartella su un altro disco."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このディスクではファイルの置き換えを防げません。別のディスクのフォルダを選択してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este disco não consegue impedir que arquivos sejam substituídos. Escolha uma pasta em outro disco."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此磁盘无法防止文件被替换。请选取其他磁盘上的文件夹。"
+          }
+        }
+      }
+    },
     "This file is larger than 500 MB." : {
       "extractionState" : "manual",
       "localizations" : {
