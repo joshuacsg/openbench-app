@@ -30,6 +30,7 @@ private enum ConnectionAnnouncerTests {
         gaps()
         identity()
         failures()
+        secondLoss()
         background()
         try languages()
         print("Connection announcements passed (session, debounce, gaps, identity, failures, languages)")
@@ -131,6 +132,33 @@ private enum ConnectionAnnouncerTests {
         player.hold(.connecting, 1)
         player.hold(.failed)
         precondition(player.heard.suffix(3) == [.failed, .connecting, .failed])
+    }
+
+    /// Connected without a verified picture in between is still connected.
+    static func secondLoss() {
+        for (phase, message) in [(Announcer.Phase.waiting, Message.waiting), (.viewOnly, .viewOnly),
+                                 (.unverified, .unverified), (.checking, .checking)] {
+            var player = Player()
+            for _ in 0..<2 {
+                player.hold(.connecting)
+                player.hold(phase, for: 600)
+                player.hold(.retrying, 1)
+                for attempt in 2...4 { player.hold(.connecting, attempt) }
+            }
+            precondition(player.heard == [.connecting, message, .lost, message, .lost], "\(phase) \(player.heard)")
+            precondition(player.log.last == .init(message: .lost, focus: .card, urgent: true))
+            // Too brief to be spoken is too brief to count as connected.
+            player.hold(phase, for: 0.2)
+            player.hold(.retrying, 1)
+            precondition(player.heard.count == 5, "\(phase) \(player.heard)")
+        }
+        // The picture after a spoken loss is a recovery, also with a long wait.
+        var player = Player()
+        player.hold(.picture)
+        player.hold(.retrying, 1)
+        player.hold(.waiting)
+        player.hold(.picture)
+        precondition(player.heard == [.pictureReady, .lost, .waiting, .reconnected])
     }
 
     static func background() {

@@ -116,13 +116,17 @@ final class ViewerCompanion: ObservableObject {
         retryNow()
     }
 
-    /// `nil` when a Mac that predates this question stayed silent.
+    /// `nil` when the Mac stayed silent or hung up. One that predates this
+    /// question closes the link by itself soon after `busy`.
     private func concludeWhileBusy(_ answer: HostIdentityAnswer?) {
-        guard state == .busy, let channel = link else { return }
+        guard state == .busy, answering != nil else { return }
         answering?.cancel()
-        channel.close()
+        answering = nil
+        link?.close()
         guard let answer, CompanionMessage.validFingerprint(answer.fingerprint) else {
             conclude(.unreachable(.busy))
+            // The other viewer may leave at any time, so keep asking.
+            retryQuietly(after: 5)
             return
         }
         if answer.matches && answer.fingerprint == fingerprint {
@@ -133,9 +137,13 @@ final class ViewerCompanion: ObservableObject {
         // attached viewer does before calling it another Mac.
         denials += 1
         guard denials < 3 else { conclude(.mismatch); return }
+        retryQuietly(after: 2)
+    }
+
+    private func retryQuietly(after seconds: Int) {
         retry?.cancel()
         retry = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
             self?.retryNow()
         }
     }
@@ -205,7 +213,7 @@ final class ViewerCompanion: ObservableObject {
             self.clearMedia()
             self.clearContext()
             self.attachmentCheck?.cancel()
-            guard self.state != .busy else { return }
+            guard self.state != .busy else { self.concludeWhileBusy(nil); return }
             self.state = .offline
             self.failures += 1
             if self.failures >= 2 { self.conclude(.unreachable(.link)) }
@@ -237,11 +245,7 @@ final class ViewerCompanion: ObservableObject {
         guard fingerprint != nil, retries < 4 else { return }
         let delay = 1 << retries
         retries += 1
-        retry?.cancel()
-        retry = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
-            self?.retryNow()
-        }
+        retryQuietly(after: delay)
     }
 
     func retryNow() { attach(address: address, fingerprint: fingerprint) }
@@ -435,6 +439,8 @@ final class ViewerCompanion: ObservableObject {
             guard state != .busy else { return }
             state = .busy
             attachmentCheck?.cancel()
+            failures = 0 // The paired link itself works.
+            retries = 0
             // It still says whose certificate this is. No controls follow.
             answering?.cancel()
             answering = Task { [weak self] in

@@ -388,7 +388,10 @@ private final class CompanionSessionTests {
         try await Task.sleep(for: .milliseconds(400))
         try check(packets == [.issue(.busy)] && viewer.ready, "older viewer")
 
-        // An older Mac says busy and nothing else. Silence is not proof.
+        try await olderBusyMac(other) { heard }
+
+        // A Mac that has not read its new certificate stays silent after busy.
+        // Silence is not proof, and the check goes on without the person.
         let certificateURL = certificate
         viewer.pause()
         try await wait("paused host") { !host.connected }
@@ -397,10 +400,54 @@ private final class CompanionSessionTests {
         other.attach(address: Loopback.address, fingerprint: fingerprint)
         try await wait("silent Mac") { !heard.isEmpty }
         try check(heard == [.unreachable(.busy)], "silence \(heard)")
-        other.stop()
         host.start(certificateURL: certificateURL)
+        try await wait("late answer", timeout: .seconds(9)) { heard.last == .verified }
+        try check(Set(heard.map(String.init(describing:))).count == 2, "late answer \(heard)")
+        other.stop()
         try await attach()
         verdicts = []
+    }
+
+    /// Up to build 29 a Mac sends busy and hangs up 250 ms later, whatever the
+    /// refused viewer asks. test-companion-compat.sh runs that build itself.
+    func olderBusyMac(_ other: ViewerCompanion, heard: () -> [HostIdentity.Verdict]) async throws {
+        guard let key = MemoryKey.load(account: MemoryKey.viewerAccount(address: Loopback.address)) else {
+            throw Failure(description: "no pairing")
+        }
+        let parameters = Loopback.parameters(key: key)
+        let listener = try NWListener(using: parameters, on: .any)
+        var refused: [CompanionLink] = []
+        listener.newConnectionHandler = { connection in
+            MainActor.assumeIsolated {
+                let link = CompanionLink(connection)
+                refused.append(link)
+                link.onReady = {
+                    link.send(.issue(.busy))
+                    Task { try? await Task.sleep(for: .milliseconds(250)); link.close() }
+                }
+                link.start()
+            }
+        }
+        listener.start(queue: .main)
+        defer { listener.cancel() }
+        try await wait("older Mac") { (listener.port ?? .any) != .any }
+        let port = Loopback.port
+        defer { Loopback.port = port }
+        Loopback.port = listener.port
+        let before = heard().count
+        other.attach(address: Loopback.address, fingerprint: fingerprint)
+        try await wait("older busy Mac") { heard().count > before }
+        try check(heard().dropFirst(before) == [.unreachable(.busy)], "older busy Mac \(heard())")
+        try await wait("quiet retry", timeout: .seconds(9)) { refused.count >= 2 }
+        // The first viewer leaves. Nobody presses Try again.
+        Loopback.port = port
+        viewer.stop()
+        try await wait("released link") { host.idle }
+        try await wait("free link", timeout: .seconds(12)) { other.ready }
+        try check(heard().last == .verified && !heard().contains(.unreachable(.link)), "freed link \(heard())")
+        other.stop()
+        try await wait("released link") { host.idle }
+        try await attach()
     }
 
     func rawLink() throws -> CompanionLink {

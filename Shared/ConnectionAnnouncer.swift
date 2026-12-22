@@ -61,6 +61,8 @@ struct ConnectionAnnouncer {
     private var outage = false
     private var saidOutage = false
     private var saidStillTrying = false
+    /// A loss was spoken and no picture has followed yet.
+    private var recovering = false
 
     mutating func observe(_ snapshot: Snapshot, at now: TimeInterval) {
         guard snapshot != current else { return }
@@ -88,12 +90,20 @@ struct ConnectionAnnouncer {
         settled = current
         let fresh = before != current.phase
         switch current.phase {
+        case .checking, .unverified, .waiting, .viewOnly:
+            // Connected and held, so the next loss is a new one even if no
+            // picture came in between.
+            (outage, saidOutage, saidStillTrying) = (false, false, false)
+        default: break
+        }
+        switch current.phase {
         case .idle:
             return nil
         case .connecting, .retrying:
             guard outage else { return fresh ? .init(message: .connecting, focus: .card) : nil }
             if !saidOutage {
                 saidOutage = true
+                recovering = true
                 return .init(message: everConnected ? .lost : .unreachable, focus: .card, urgent: true)
             }
             guard current.attempt >= 5, !saidStillTrying else { return nil }
@@ -113,13 +123,15 @@ struct ConnectionAnnouncer {
             defer {
                 hadPicture = true
                 pictureLost = nil
+                recovering = false
                 (outage, saidOutage, saidStillTrying) = (false, false, false)
             }
             if before == .viewOnly { return .init(message: .verified) }
-            if saidOutage { return .init(message: .reconnected, focus: .controls) }
+            if recovering { return .init(message: .reconnected, focus: .controls) }
             if let pictureLost, changed - pictureLost <= Self.shortGap { return nil }
             return .init(message: .pictureReady, focus: .controls)
         case .failed, .wrongMac:
+            recovering = false
             (outage, saidOutage, saidStillTrying) = (false, false, false)
             guard fresh else { return nil }
             return .init(message: current.phase == .wrongMac ? .wrongMac : .failed, focus: .card, urgent: true)

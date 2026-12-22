@@ -959,7 +959,6 @@ struct StreamView: View {
                         viewportOffset = minimapOffset(for: viewportOffset, scale: viewportScale)
                     }
                 }
-                .allowsHitTesting(!viewOnly)
                 .padding(.horizontal, compactChrome ? 0 : 8)
                 .padding(.top, topInset)
                 .padding(.bottom, compactChrome ? 0 : 8)
@@ -1427,6 +1426,8 @@ struct StreamView: View {
                     viewportOffset = offset
                 }
             )
+            // Only the input surface: Show controls and Fit lie on top of it.
+            .allowsHitTesting(!viewOnly)
 #elseif canImport(AppKit)
             MacInputCaptureViewRepresentable(
                 inputManager: inputManager,
