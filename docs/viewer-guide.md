@@ -16,7 +16,7 @@ Use FastPort to operate a Mac from an iPhone or iPad. The examples below use an 
   <img src="viewer/accessibility.png" alt="Spanish host picker with accessibility text sizes and a simplified header" width="300">
 </p>
 
-The host picker makes the next actions available even with no discoverable Mac. With large accessibility text, the illustration gives way to the controls. The gear opens searchable settings, including the connection guide, app icon and local viewer protection.
+The host picker makes the next actions available even with no discoverable Mac. With large accessibility text, the illustration gives way to the controls. The gear opens searchable settings, including the connection guide, what’s new, app icon and local viewer protection.
 
 ## Pair the companion
 
@@ -45,6 +45,8 @@ The host picker makes the next actions available even with no discoverable Mac. 
 | Change input size | Drag the grabbers above the keys and pad. The picture keeps a minimum amount of room. Use the system keyboard for alternate languages and input methods, or use hardware input. |
 | Find a command | Tap the Command symbol. Search, choose a manual app preset or use the paired app context. Open a row’s options to customize, pin, move or edit it. A custom shortcut can send one to three key combinations. Check the focused target before running it. |
 | Learn safely | Open **Practice gestures** from the picker or stream settings. Practice click, drag and drop, right-click and scroll locally. |
+
+A new viewer starts with a short toolbar: connection status, keyboard, send, **More** (the ellipsis) and Close. **More** opens the full toolbar and **Fewer controls** returns to the short one. If you used FastPort before this version, you keep the full toolbar. Change it at any time under **Controls ▸ Toolbar**. **Customize toolbar** hides, shows and reorders the buttons for one Mac. Connection, sharing, display and Close buttons always stay visible.
 
 Turn the phone sideways to place the picture beside the keys and pad on a short, wide screen. **Hide controls** gives the picture more room. Tap the ellipsis on the picture to bring the toolbar back.
 
