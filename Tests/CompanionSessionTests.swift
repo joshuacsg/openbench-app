@@ -299,7 +299,7 @@ private final class CompanionSessionTests {
         reviewed.send("too early", returnKey: true) { states.append($0) }
         viewer.moveWindow(to: 7) // Ordered fence.
         try await wait("fence") { MacCommands.moves == [7] }
-        try check(!reviewed.supported && packets == 0 && reviewed.destination == .none && states.isEmpty &&
+        try check(!reviewed.supported && reviewed.path == .unchecked && packets == 0 && reviewed.destination == .none && states.isEmpty &&
                   reviewed.pending.item == nil, "older host received reviewed input")
         MacCommands.moves = []
         host.peer?.onMessage = deliver
@@ -328,6 +328,7 @@ private final class CompanionSessionTests {
         }
         let draft = String(repeating: "0123456789", count: 9)
         try await target()
+        try check(reviewed.path == .checked, "supported path")
         guard case .bound(let bound) = reviewed.destination, bound.label == "TextEdit: Notes.txt" else {
             throw Failure(description: "target label")
         }
@@ -353,6 +354,8 @@ private final class CompanionSessionTests {
         reviewed.send(draft, returnKey: true) { states.append($0) }
         try await wait("cut while typing") { !states.isEmpty }
         try check(states == [.unknown] && reviewed.pending.item?.text == draft, "interrupted state")
+        // The older path must not open up just because the paired link dropped.
+        try check([.lost, .waiting].contains(reviewed.path), "lost link offered an unchecked send")
         try await wait("recovered partial result") {
             guard case .known(let result) = reviewed.pending.item?.state else { return false }
             return result.outcome == .stopped && result.typed == chunks.joined().count && result.typed < 90

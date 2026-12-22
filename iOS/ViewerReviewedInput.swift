@@ -28,6 +28,28 @@ final class ViewerReviewedInput: ObservableObject {
     @Published private var waiting: (id: UUID, done: (PendingSubmission.State) -> Void)?
     private var timer: Task<Void, Never>?
     private var watching: AnyCancellable?
+    private var wasSupported = false
+
+    /// A lost link must not quietly turn a checked send into an unchecked one.
+    enum Path: Equatable {
+        case checked
+        /// The paired link is still being set up.
+        case waiting
+        /// This Mac checked earlier in the session but can't be asked now.
+        case lost
+        /// Unpaired, or a host without this feature. Labelled as such.
+        case unchecked
+    }
+
+    var path: Path {
+        guard let companion else { return .unchecked }
+        if supported { return .checked }
+        switch companion.state {
+        case .connecting: return .waiting
+        case .offline, .busy, .missingCertificate: return wasSupported ? .lost : .unchecked
+        case .ready, .unpaired: return .unchecked
+        }
+    }
 
     /// The Mac checks every send. False for an unpaired viewer or an older host.
     var supported: Bool { companion?.supports(ReviewedInput.feature) == true }
@@ -124,6 +146,7 @@ final class ViewerReviewedInput: ObservableObject {
         timer?.cancel()
         pending.clear()
         destination = .none
+        wasSupported = false
     }
 
     private func finish() {
@@ -136,6 +159,7 @@ final class ViewerReviewedInput: ObservableObject {
     // MARK: Link
 
     private func attached() {
+        if supported { wasSupported = true }
         guard supported, let companion, let host = companion.peerAddress,
               let question = pending.question(host: host) else { return }
         companion.send(question, to: ReviewedInput.feature)

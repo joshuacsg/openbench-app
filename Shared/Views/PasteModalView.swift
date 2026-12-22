@@ -288,8 +288,13 @@ struct PasteModalView: View {
 
     @ViewBuilder private var target: some View {
         Group {
-            if !reviewed.supported {
+            if reviewed.path == .unchecked {
                 Label("Destination not checked.", systemImage: "questionmark.circle")
+            } else if reviewed.path == .waiting {
+                HStack { ProgressView(); Text("Checking the destination…") }
+            } else if reviewed.path == .lost {
+                Text("Waiting for the Mac to reconnect.")
+                uncheckedChoice
             } else if reviewed.sending {
                 HStack { ProgressView(); Text("Typing on the Mac…") }
             } else {
@@ -306,17 +311,19 @@ struct PasteModalView: View {
                 case .refused(let refusal):
                     Text(refusal.message)
                     newTarget
-                    if refusal == .unsupported {
-                        Button("Type without checking") { confirmUnchecked = true }
-                            .disabled(!canType || voice.draft.contains(where: \.isNewline))
-                        if voice.draft.contains(where: \.isNewline) {
-                            Text("Remove line breaks to type without checking.").foregroundStyle(.secondary)
-                        }
-                    }
+                    if refusal == .unsupported { uncheckedChoice }
                 }
             }
         }
         .font(.footnote)
+    }
+
+    @ViewBuilder private var uncheckedChoice: some View {
+        Button("Type without checking") { confirmUnchecked = true }
+            .disabled(!canType || voice.draft.contains(where: \.isNewline))
+        if voice.draft.contains(where: \.isNewline) {
+            Text("Remove line breaks to type without checking.").foregroundStyle(.secondary)
+        }
     }
 
     private var newTarget: some View {
@@ -337,9 +344,11 @@ struct PasteModalView: View {
 
     private var canSend: Bool {
         guard canType else { return false }
-        guard reviewed.supported else { return true }
-        if case .bound = reviewed.destination { return true }
-        return false
+        switch reviewed.path {
+        case .unchecked: return true
+        case .waiting, .lost: return false
+        case .checked: if case .bound = reviewed.destination { return true } else { return false }
+        }
     }
 
     private func announce(_ text: String) {
@@ -379,7 +388,7 @@ struct PasteModalView: View {
 
     private func send() {
         guard canSend else { return }
-        guard reviewed.supported else {
+        guard reviewed.path == .checked else {
             sendUnchecked(returnKey: appendReturn)
             return
         }
@@ -419,6 +428,10 @@ struct PasteModalView: View {
     /// Look once more first. The focus may have reached a password field or a
     /// field the Mac can check since the refusal.
     private func typeUnchecked() {
+        if reviewed.path == .lost, canType, !voice.draft.contains(where: \.isNewline) {
+            sendUnchecked(returnKey: false)
+            return
+        }
         reviewed.findTarget(accept: false) { found in
             guard found == .refused(.unsupported), canType, !voice.draft.contains(where: \.isNewline) else { return }
             sendUnchecked(returnKey: false)
