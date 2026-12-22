@@ -110,6 +110,7 @@ final class MicrophoneOutput {
     func start(useAsDefault: Bool) throws { starts.append(useAsDefault); active = true }
     func push(_ bytes: Data) { received.append(bytes) }
     func stop() { active = false }
+    func probe() -> OSStatus? { noErr }
 }
 
 @MainActor
@@ -271,12 +272,16 @@ private final class CompanionSessionTests {
         try pem.write(to: certificate, atomically: true, encoding: .utf8)
         host.register(sample)
         host.register(cover)
+        try installDriver()
+        let setup = MicrophoneSetup(driver: driver, resources: nil, output: MicrophoneOutput(), open: { _ in })
+        host.register(MicrophoneSetupFeature(setup: setup, interval: .milliseconds(100)) { [host] in host.setMicrophoneAvailable($0) })
         try await pair()
         try await features()
         try await copyText()
         try await actions()
         try await adaptive()
         try await covers()
+        try await microphoneSetup()
         try await media()
         try await restart()
         try await disconnect()
@@ -465,6 +470,25 @@ private final class CompanionSessionTests {
         try await wait("viewer disconnect") { host.idle }
         try await attach()
         try check(screens.covers.isEmpty, "covers returned by themselves")
+    }
+
+    var driver: URL { certificate.deletingLastPathComponent().appendingPathComponent("FastPortMicrophone.driver") }
+
+    func installDriver() throws {
+        let contents = driver.appendingPathComponent("Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleShortVersionString": "1.0"], format: .xml, options: 0)
+            .write(to: contents.appendingPathComponent("Info.plist"))
+    }
+
+    func microphoneSetup() async throws {
+        try await wait("driver state") { viewer.microphoneSetup.state == .untested && viewer.status.supportsMicrophone }
+        try FileManager.default.removeItem(at: driver)
+        try await wait("missing driver") { viewer.microphoneSetup.state == .missing && !viewer.status.supportsMicrophone }
+        try installDriver()
+        try await wait("driver is back") { viewer.microphoneSetup.state == .untested && viewer.status.supportsMicrophone }
+        try check(host.sink.starts.isEmpty && host.sink.received.isEmpty && viewer.device.starts == 0 &&
+                  !viewer.sharingMicrophone && !viewer.status.microphone, "a driver change started the microphone")
     }
 
     func startWorkspace() async throws {

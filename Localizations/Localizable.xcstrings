@@ -592,6 +592,65 @@
         }
       }
     },
+    "1. Stop sharing the phone microphone and quit FastPort Host." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. Beende die Freigabe des Telefonmikrofons und beende FastPort Host."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. Stop sharing the phone microphone and quit FastPort Host."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. Deja de compartir el micrófono del teléfono y sal de FastPort Host."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. Arrêtez de partager le micro du téléphone et quittez FastPort Host."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. फ़ोन का माइक्रोफ़ोन शेयर करना रोकें और FastPort Host बंद करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. Interrompi la condivisione del microfono del telefono ed esci da FastPort Host."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. 電話のマイクの共有を停止し、FastPort Hostを終了します。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. Pare de compartilhar o microfone do telefone e encerre o FastPort Host."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. 停止共享手机麦克风并退出 FastPort Host。"
+          }
+        }
+      }
+    },
     "1080p-class (1920)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -647,6 +706,124 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1080p 级别（1920）"
+          }
+        }
+      }
+    },
+    "2. In Finder, move only FastPortMicrophone.driver to the Trash. An administrator has to approve this." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. Lege im Finder nur FastPortMicrophone.driver in den Papierkorb. Ein Administrator muss dies bestätigen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. In Finder, move only FastPortMicrophone.driver to the Trash. An administrator has to approve this."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. En el Finder, traslada solo FastPortMicrophone.driver a la papelera. Un administrador debe autorizarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. Dans le Finder, placez uniquement FastPortMicrophone.driver dans la corbeille. Un administrateur doit l’autoriser."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. Finder में केवल FastPortMicrophone.driver को ट्रैश में ले जाएँ। इसके लिए ऐडमिनिस्ट्रेटर की मंज़ूरी चाहिए।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. Nel Finder, sposta nel Cestino solo FastPortMicrophone.driver. Serve l’autorizzazione di un amministratore."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. FinderでFastPortMicrophone.driverだけをゴミ箱に入れます。管理者の承認が必要です。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. No Finder, mova apenas FastPortMicrophone.driver para o Lixo. Um administrador precisa autorizar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. 在“访达”中，仅将 FastPortMicrophone.driver 移到废纸篓。此操作需要管理员批准。"
+          }
+        }
+      }
+    },
+    "3. Restart your Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3. Starte deinen Mac neu."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3. Restart your Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3. Reinicia el Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3. Redémarrez votre Mac."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3. अपना Mac रीस्टार्ट करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3. Riavvia il Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3. Macを再起動します。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3. Reinicie o Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3. 重新启动 Mac。"
           }
         }
       }
@@ -765,6 +942,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "串流期间，已配对的设备可以请求临时显示器、查看当前 App 支持的命令、移动其窗口、收听系统音频、将文本拷贝到这台 Mac，以及发送麦克风音频。"
+          }
+        }
+      }
+    },
+    "Accepts this copy of FastPort Host" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Akzeptiert diese Kopie von FastPort Host"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accepts this copy of FastPort Host"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acepta esta copia de FastPort Host"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accepte cette copie de FastPort Host"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort Host की इस कॉपी को स्वीकार करता है"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accetta questa copia di FastPort Host"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このFastPort Hostを受け入れる"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aceita esta cópia do FastPort Host"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接受此 FastPort Host 副本"
           }
         }
       }
@@ -3420,6 +3656,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "证书信息"
+          }
+        }
+      }
+    },
+    "Check again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut prüfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check again"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volver a comprobar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifier à nouveau"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फिर से जाँचें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controlla di nuovo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もう一度確認"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificar novamente"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新检查"
           }
         }
       }
@@ -6673,6 +6968,65 @@
         }
       }
     },
+    "Driver installed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Treiber installiert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Driver installed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controlador instalado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilote installé"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ड्राइवर इंस्टॉल है"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Driver installato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ドライバがインストール済み"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Driver instalado"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已安装驱动程序"
+          }
+        }
+      }
+    },
     "FastPort is in use. Click or press any key to restore this screen." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6791,6 +7145,596 @@
         }
       }
     },
+    "How to remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So entfernst du ihn"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How to remove"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cómo eliminarlo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comment le supprimer"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कैसे हटाएँ"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Come rimuoverlo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除方法"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Como remover"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如何移除"
+          }
+        }
+      }
+    },
+    "If another copy of FastPort Host is open, quit it and test again. Otherwise install the driver that came with this version." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falls eine weitere Kopie von FastPort Host geöffnet ist, beende sie und teste erneut. Installiere andernfalls den Treiber, der zu dieser Version gehört."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If another copy of FastPort Host is open, quit it and test again. Otherwise install the driver that came with this version."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si hay otra copia de FastPort Host abierta, ciérrala y vuelve a probar. Si no, instala el controlador que venía con esta versión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si une autre copie de FastPort Host est ouverte, quittez-la et testez à nouveau. Sinon, installez le pilote fourni avec cette version."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अगर FastPort Host की कोई और कॉपी खुली है, तो उसे बंद करके फिर जाँचें। नहीं तो इस वर्शन के साथ आया ड्राइवर इंस्टॉल करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se è aperta un’altra copia di FastPort Host, esci da quella copia e riprova. Altrimenti installa il driver fornito con questa versione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別のFastPort Hostが開いている場合は、終了してからもう一度テストしてください。それ以外の場合は、このバージョンに付属のドライバをインストールしてください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se outra cópia do FastPort Host estiver aberta, encerre-a e teste novamente. Caso contrário, instale o driver que acompanha esta versão."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果打开了另一个 FastPort Host 副本，请退出后再次测试。否则，请安装此版本附带的驱动程序。"
+          }
+        }
+      }
+    },
+    "Installed and loaded." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installiert und geladen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed and loaded."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalado y cargado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installé et chargé."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इंस्टॉल और लोड हो गया।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installato e caricato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インストールと読み込みが完了しています。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalado e carregado."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已安装并载入。"
+          }
+        }
+      }
+    },
+    "Installed, but it doesn’t accept this copy of FastPort Host." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installiert, akzeptiert aber diese Kopie von FastPort Host nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed, but it doesn’t accept this copy of FastPort Host."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalado, pero no acepta esta copia de FastPort Host."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installé, mais il n’accepte pas cette copie de FastPort Host."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इंस्टॉल है, लेकिन FastPort Host की इस कॉपी को स्वीकार नहीं करता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installato, ma non accetta questa copia di FastPort Host."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インストール済みですが、このFastPort Hostを受け入れません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalado, mas não aceita esta cópia do FastPort Host."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已安装，但不接受此 FastPort Host 副本。"
+          }
+        }
+      }
+    },
+    "Installed, but macOS didn’t load it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installiert, aber macOS hat ihn nicht geladen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed, but macOS didn’t load it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalado, pero macOS no lo ha cargado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installé, mais macOS ne l’a pas chargé."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इंस्टॉल है, लेकिन macOS ने इसे लोड नहीं किया।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installato, ma macOS non lo ha caricato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インストール済みですが、macOSが読み込みませんでした。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalado, mas o macOS não o carregou."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已安装，但 macOS 未载入。"
+          }
+        }
+      }
+    },
+    "Installed, but this app comes with a different version." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installiert, aber diese App enthält eine andere Version."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed, but this app comes with a different version."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalado, pero esta app incluye otra versión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installé, mais cette app contient une autre version."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इंस्टॉल है, लेकिन इस ऐप में अलग वर्शन है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installato, ma questa app include una versione diversa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インストール済みですが、このアプリには別のバージョンが含まれています。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalado, mas este app inclui outra versão."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已安装，但此 App 附带的是其他版本。"
+          }
+        }
+      }
+    },
+    "Installed. Restart your Mac to finish." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installiert. Starte deinen Mac neu, um den Vorgang abzuschließen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed. Restart your Mac to finish."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalado. Reinicia el Mac para terminar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installé. Redémarrez votre Mac pour terminer."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इंस्टॉल हो गया। पूरा करने के लिए अपना Mac रीस्टार्ट करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installato. Riavvia il Mac per completare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インストール済みです。Macを再起動すると完了します。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalado. Reinicie o Mac para concluir."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已安装。重新启动 Mac 即可完成。"
+          }
+        }
+      }
+    },
+    "Installing never turns the microphone on. Sharing starts only from the phone and is off again after every disconnect." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Installation schaltet das Mikrofon nie ein. Die Freigabe wird nur am Telefon gestartet und ist nach jeder Trennung wieder aus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installing never turns the microphone on. Sharing starts only from the phone and is off again after every disconnect."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La instalación nunca activa el micrófono. Solo se comparte desde el teléfono y se desactiva tras cada desconexión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’installation n’active jamais le micro. Le partage démarre uniquement depuis le téléphone et se désactive après chaque déconnexion."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इंस्टॉल करने से माइक्रोफ़ोन कभी चालू नहीं होता। शेयरिंग केवल फ़ोन से शुरू होती है और हर बार डिस्कनेक्ट होने पर बंद हो जाती है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’installazione non attiva mai il microfono. La condivisione si avvia solo dal telefono e si disattiva a ogni disconnessione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インストールしてもマイクはオンになりません。共有は電話からのみ開始でき、接続が切れるたびにオフになります。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A instalação nunca ativa o microfone. O compartilhamento começa apenas no telefone e é desativado após cada desconexão."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安装不会打开麦克风。共享只能从手机开始，并在每次断开连接后关闭。"
+          }
+        }
+      }
+    },
+    "Install…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installieren …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalar…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installer…"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इंस्टॉल करें…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installa…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インストール…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalar…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安装…"
+          }
+        }
+      }
+    },
+    "Install… opens Apple’s Installer, which asks for an administrator. FastPort never sees the password." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Installieren …“ öffnet das Installationsprogramm von Apple, das nach einem Administrator fragt. FastPort sieht das Passwort nie."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install… opens Apple’s Installer, which asks for an administrator. FastPort never sees the password."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Instalar…» abre el Instalador de Apple, que pide un administrador. FastPort nunca ve la contraseña."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« Installer… » ouvre le programme d’installation d’Apple, qui demande un administrateur. FastPort ne voit jamais le mot de passe."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“इंस्टॉल करें…” से Apple का Installer खुलता है, जो ऐडमिनिस्ट्रेटर माँगता है। FastPort पासवर्ड कभी नहीं देखता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Installa…” apre l’Installer di Apple, che richiede un amministratore. FastPort non vede mai la password."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「インストール…」を選ぶとAppleのインストーラが開き、管理者の認証を求めます。FastPortがパスワードを見ることはありません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Instalar…” abre o Instalador da Apple, que pede um administrador. O FastPort nunca vê a senha."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“安装…”会打开 Apple 的“安装器”，并要求管理员授权。FastPort 不会看到密码。"
+          }
+        }
+      }
+    },
     "Let a paired viewer darken these screens" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6846,6 +7790,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "允许已配对的查看器将这些屏幕变黑"
+          }
+        }
+      }
+    },
+    "Loaded by macOS" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von macOS geladen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loaded by macOS"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargado por macOS"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chargé par macOS"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS ने लोड किया"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caricato da macOS"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOSが読み込み済み"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carregado pelo macOS"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 已载入"
           }
         }
       }
@@ -6964,6 +7967,419 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac 屏幕已变黑。断开连接、更改显示器或一小时后，遮盖会自动移除。"
+          }
+        }
+      }
+    },
+    "No" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nein"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "नहीं"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いいえ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "否"
+          }
+        }
+      }
+    },
+    "Not installed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht installiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not installed."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No instalado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non installé."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इंस्टॉल नहीं है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non installato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インストールされていません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não instalado."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未安装。"
+          }
+        }
+      }
+    },
+    "Not tested" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht getestet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not tested"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin probar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non testé"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "जाँचा नहीं गया"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non provato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未テスト"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não testado"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未测试"
+          }
+        }
+      }
+    },
+    "Phone microphone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefonmikrofon"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phone microphone"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micrófono del teléfono"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micro du téléphone"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ोन का माइक्रोफ़ोन"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microfono del telefono"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "電話のマイク"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microfone do telefone"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手机麦克风"
+          }
+        }
+      }
+    },
+    "Phone microphone…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefonmikrofon …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phone microphone…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micrófono del teléfono…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micro du téléphone…"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ोन का माइक्रोफ़ोन…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microfono del telefono…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "電話のマイク…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microfone do telefone…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手机麦克风…"
+          }
+        }
+      }
+    },
+    "Ready. Choose FastPort Microphone in the app that should hear you." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereit. Wähle „FastPort Microphone“ in der App, die dich hören soll."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready. Choose FastPort Microphone in the app that should hear you."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listo. Elige FastPort Microphone en la app que deba oírte."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prêt. Choisissez FastPort Microphone dans l’app qui doit vous entendre."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "तैयार है। जिस ऐप को आपकी आवाज़ सुननी है, उसमें FastPort Microphone चुनें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pronto. Scegli FastPort Microphone nell’app che deve sentirti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "準備完了です。音声を届けたいアプリでFastPort Microphoneを選択してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pronto. Escolha FastPort Microphone no app que deve ouvir você."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已就绪。请在需要听到你声音的 App 中选择 FastPort Microphone。"
+          }
+        }
+      }
+    },
+    "Restarting is left to you, because it closes every app." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den Neustart führst du selbst aus, da dabei alle Apps geschlossen werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restarting is left to you, because it closes every app."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El reinicio queda en tus manos, porque cierra todas las apps."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "C’est à vous de redémarrer, car cela ferme toutes les apps."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "रीस्टार्ट करना आप पर छोड़ा गया है, क्योंकि इससे सभी ऐप्स बंद हो जाते हैं।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il riavvio spetta a te, perché chiude tutte le app."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再起動するとすべてのアプリが閉じるため、ご自身で行ってください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A reinicialização fica por sua conta, pois fecha todos os apps."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新启动会关闭所有 App，因此请自行操作。"
           }
         }
       }
@@ -7145,6 +8561,65 @@
         }
       }
     },
+    "Show in Finder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Finder anzeigen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Finder"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar en el Finder"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher dans le Finder"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finder में दिखाएँ"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra nel Finder"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finderに表示"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar no Finder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“访达”中显示"
+          }
+        }
+      }
+    },
     "Someone just restored the screens at the Mac. Wait 30 seconds before asking again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7204,6 +8679,124 @@
         }
       }
     },
+    "Test driver" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Treiber testen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test driver"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probar controlador"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tester le pilote"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ड्राइवर जाँचें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prova driver"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ドライバをテスト"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Testar driver"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "测试驱动程序"
+          }
+        }
+      }
+    },
+    "Test driver opens and closes one silent session. It doesn’t change the Mac’s selected input." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Treiber testen“ öffnet und schließt eine stumme Sitzung. Der ausgewählte Eingang des Mac ändert sich nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test driver opens and closes one silent session. It doesn’t change the Mac’s selected input."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Probar controlador» abre y cierra una sesión en silencio. No cambia la entrada seleccionada del Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« Tester le pilote » ouvre et ferme une session silencieuse. L’entrée sélectionnée sur le Mac ne change pas."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“ड्राइवर जाँचें” एक मौन सेशन खोलता और बंद करता है। इससे Mac का चुना हुआ इनपुट नहीं बदलता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Prova driver” apre e chiude una sessione silenziosa. L’ingresso selezionato sul Mac non cambia."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「ドライバをテスト」は無音のセッションを1回開いて閉じます。Macで選択中の入力は変わりません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Testar driver” abre e fecha uma sessão silenciosa. A entrada selecionada no Mac não muda."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“测试驱动程序”会打开并关闭一次静音会话，不会更改 Mac 所选的输入。"
+          }
+        }
+      }
+    },
     "The covers reached their one-hour limit and came off." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7259,6 +8852,124 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "遮盖已达到一小时上限并移除。"
+          }
+        }
+      }
+    },
+    "The driver package in this app isn’t signed by FastPort, so it wasn’t opened." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Treiberpaket in dieser App ist nicht von FastPort signiert und wurde deshalb nicht geöffnet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The driver package in this app isn’t signed by FastPort, so it wasn’t opened."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El paquete del controlador incluido en esta app no está firmado por FastPort, así que no se ha abierto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le paquet du pilote inclus dans cette app n’est pas signé par FastPort. Il n’a donc pas été ouvert."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस ऐप का ड्राइवर पैकेज FastPort द्वारा साइन नहीं है, इसलिए उसे नहीं खोला गया।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il pacchetto del driver in questa app non è firmato da FastPort, quindi non è stato aperto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアプリに含まれるドライバパッケージはFastPortの署名がないため、開きませんでした。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O pacote do driver neste app não foi assinado pelo FastPort, por isso não foi aberto."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 App 中的驱动程序安装包没有 FastPort 签名，因此未打开。"
+          }
+        }
+      }
+    },
+    "The FastPort Microphone driver isn’t installed on your Mac. Choose Phone microphone… in the Mac’s FastPort menu." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Treiber „FastPort Microphone“ ist auf deinem Mac nicht installiert. Wähle im FastPort-Menü des Mac „Telefonmikrofon …“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The FastPort Microphone driver isn’t installed on your Mac. Choose Phone microphone… in the Mac’s FastPort menu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El controlador FastPort Microphone no está instalado en el Mac. Elige «Micrófono del teléfono…» en el menú de FastPort del Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le pilote FastPort Microphone n’est pas installé sur votre Mac. Choisissez « Micro du téléphone… » dans le menu FastPort du Mac."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आपके Mac पर FastPort Microphone ड्राइवर इंस्टॉल नहीं है। Mac के FastPort मेनू में “फ़ोन का माइक्रोफ़ोन…” चुनें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il driver FastPort Microphone non è installato sul Mac. Scegli “Microfono del telefono…” nel menu FastPort del Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MacにFastPort Microphoneドライバがインストールされていません。MacのFastPortメニューで「電話のマイク…」を選択してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O driver FastPort Microphone não está instalado no Mac. Escolha “Microfone do telefone…” no menu do FastPort no Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 Mac 尚未安装 FastPort Microphone 驱动程序。请在 Mac 的 FastPort 菜单中选择“手机麦克风…”。"
           }
         }
       }
@@ -7495,6 +9206,242 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac 的屏幕进入睡眠或被唤醒，遮盖已移除。"
+          }
+        }
+      }
+    },
+    "The microphone driver doesn’t accept this copy of FastPort Host. Choose Phone microphone… in the Mac’s FastPort menu." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Mikrofontreiber akzeptiert diese Kopie von FastPort Host nicht. Wähle im FastPort-Menü des Mac „Telefonmikrofon …“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The microphone driver doesn’t accept this copy of FastPort Host. Choose Phone microphone… in the Mac’s FastPort menu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El controlador del micrófono no acepta esta copia de FastPort Host. Elige «Micrófono del teléfono…» en el menú de FastPort del Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le pilote du micro n’accepte pas cette copie de FastPort Host. Choisissez « Micro du téléphone… » dans le menu FastPort du Mac."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "माइक्रोफ़ोन ड्राइवर FastPort Host की इस कॉपी को स्वीकार नहीं करता। Mac के FastPort मेनू में “फ़ोन का माइक्रोफ़ोन…” चुनें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il driver del microfono non accetta questa copia di FastPort Host. Scegli “Microfono del telefono…” nel menu FastPort del Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイクドライバがこのFastPort Hostを受け入れません。MacのFastPortメニューで「電話のマイク…」を選択してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O driver do microfone não aceita esta cópia do FastPort Host. Escolha “Microfone do telefone…” no menu do FastPort no Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "麦克风驱动程序不接受此 FastPort Host 副本。请在 Mac 的 FastPort 菜单中选择“手机麦克风…”。"
+          }
+        }
+      }
+    },
+    "The microphone driver is installed. Restart your Mac to finish." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Mikrofontreiber ist installiert. Starte deinen Mac neu, um den Vorgang abzuschließen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The microphone driver is installed. Restart your Mac to finish."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El controlador del micrófono está instalado. Reinicia el Mac para terminar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le pilote du micro est installé. Redémarrez votre Mac pour terminer."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "माइक्रोफ़ोन ड्राइवर इंस्टॉल हो गया है। पूरा करने के लिए अपना Mac रीस्टार्ट करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il driver del microfono è installato. Riavvia il Mac per completare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイクドライバはインストール済みです。Macを再起動すると完了します。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O driver do microfone está instalado. Reinicie o Mac para concluir."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "麦克风驱动程序已安装。重新启动 Mac 即可完成。"
+          }
+        }
+      }
+    },
+    "Then turn on “Use this microphone on Mac” on the phone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiviere dann auf dem Telefon „Dieses Mikrofon am Mac verwenden“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Then turn on “Use this microphone on Mac” on the phone."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Después, activa «Usar este micrófono en el Mac» en el teléfono."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activez ensuite « Utiliser ce micro sur le Mac » sur le téléphone."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इसके बाद फ़ोन पर “Mac पर यह माइक्रोफ़ोन इस्तेमाल करें” चालू करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poi attiva “Usa questo microfono sul Mac” sul telefono."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次に、電話で「このマイクをMacで使用」をオンにします。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depois, ative “Usar este microfone no Mac” no telefone."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "然后在手机上打开“在 Mac 上使用此麦克风”。"
+          }
+        }
+      }
+    },
+    "This build doesn’t include the driver. To add it yourself, follow Microphone/README.md in the FastPort source, then restart your Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Build enthält den Treiber nicht. Um ihn selbst hinzuzufügen, folge Microphone/README.md im FastPort-Quellcode und starte dann deinen Mac neu."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This build doesn’t include the driver. To add it yourself, follow Microphone/README.md in the FastPort source, then restart your Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta versión no incluye el controlador. Para añadirlo, sigue Microphone/README.md en el código fuente de FastPort y reinicia el Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette version n’inclut pas le pilote. Pour l’ajouter vous-même, suivez Microphone/README.md dans le code source de FastPort, puis redémarrez votre Mac."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस बिल्ड में ड्राइवर शामिल नहीं है। इसे खुद जोड़ने के लिए FastPort सोर्स में Microphone/README.md का पालन करें, फिर अपना Mac रीस्टार्ट करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa build non include il driver. Per aggiungerlo, segui Microphone/README.md nel codice sorgente di FastPort, poi riavvia il Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このビルドにはドライバが含まれていません。自分で追加するには、FastPortソースのMicrophone/README.mdに従い、Macを再起動してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta build não inclui o driver. Para adicioná-lo, siga Microphone/README.md no código-fonte do FastPort e reinicie o Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此版本不包含驱动程序。若要自行添加，请按照 FastPort 源代码中的 Microphone/README.md 操作，然后重新启动 Mac。"
           }
         }
       }
@@ -33825,6 +35772,65 @@
         }
       }
     },
+    "Yes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ja"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sí"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oui"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "हाँ"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sì"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "はい"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sim"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "是"
+          }
+        }
+      }
+    },
     "You're on a metered connection — this may use significant data." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33939,6 +35945,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重试前请先检查 Mac，附件可能已经送达。"
+          }
+        }
+      }
+    },
+    "Your Mac didn’t load the microphone driver. Choose Phone microphone… in the Mac’s FastPort menu." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Mac hat den Mikrofontreiber nicht geladen. Wähle im FastPort-Menü des Mac „Telefonmikrofon …“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac didn’t load the microphone driver. Choose Phone microphone… in the Mac’s FastPort menu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El Mac no ha cargado el controlador del micrófono. Elige «Micrófono del teléfono…» en el menú de FastPort del Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre Mac n’a pas chargé le pilote du micro. Choisissez « Micro du téléphone… » dans le menu FastPort du Mac."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आपके Mac ने माइक्रोफ़ोन ड्राइवर लोड नहीं किया। Mac के FastPort मेनू में “फ़ोन का माइक्रोफ़ोन…” चुनें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il Mac non ha caricato il driver del microfono. Scegli “Microfono del telefono…” nel menu FastPort del Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macがマイクドライバを読み込みませんでした。MacのFastPortメニューで「電話のマイク…」を選択してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Mac não carregou o driver do microfone. Escolha “Microfone do telefone…” no menu do FastPort no Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 Mac 未载入麦克风驱动程序。请在 Mac 的 FastPort 菜单中选择“手机麦克风…”。"
           }
         }
       }

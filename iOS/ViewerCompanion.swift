@@ -45,6 +45,7 @@ final class ViewerCompanion: ObservableObject {
     private var link: CompanionLink?
     let clipboard = CompanionClipboard()
     let screenCover = ScreenCoverModel()
+    let microphoneSetup = MicrophoneSetupModel()
 
     func sendText(_ text: String, completion: @escaping (Bool) -> Void) {
         clipboard.send(text, over: ready ? link : nil, completion: completion)
@@ -84,6 +85,7 @@ final class ViewerCompanion: ObservableObject {
 
     init() {
         screenCover.bind(to: self)
+        microphoneSetup.bind(to: self)
         audio.onInterruption = { [weak self] _ in
             self?.stopMedia()
             self?.show(String(localized: "Audio was interrupted. Tap to start it again."))

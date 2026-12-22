@@ -56,7 +56,10 @@ struct HostCompanionControls: View {
             if companion.status.displayID != nil {
                 Label("Adaptive display in use", systemImage: "display.2").font(.caption)
             }
-            if companion.enabled { ScreenCoverControls(cover: HostFeatures.screenCover) }
+            if companion.enabled {
+                ScreenCoverControls(cover: HostFeatures.screenCover)
+                MicrophoneSetupButton(setup: HostFeatures.microphoneSetup, sharing: companion.status.microphone)
+            }
             if !streaming {
                 Button {
                     pairing = true

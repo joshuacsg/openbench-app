@@ -427,6 +427,13 @@ final class HostCompanion: ObservableObject {
         status.defaultInput = false
     }
 
+    /// The driver can appear, or refuse this host, while a viewer is attached.
+    func setMicrophoneAvailable(_ available: Bool) {
+        guard connected, status.supportsMicrophone != available, available || !status.microphone else { return }
+        status.supportsMicrophone = available
+        publish(force: true)
+    }
+
     private func report(_ issue: CompanionIssue) {
         link?.send(.issue(issue))
         publish(force: true)

@@ -16,6 +16,7 @@ From the repository root with Xcode and its macOS SDK installed, run each script
 
 ```sh
 Microphone/test.sh
+Microphone/test-package.sh
 Microphone/build.sh
 ```
 
@@ -30,6 +31,12 @@ codesign --verify --strict --verbose=2 "$driver"
 ```
 
 The **host app** must be Apple Development or Developer ID signed as `com.joshiee.fastport.host` by team `6T4Q524WV2`. Ad hoc hosts are rejected. If changing identities, update the requirement in `Driver.c` and rebuild. A missing client PID or failed signature check denies the session.
+
+## Package
+
+`Microphone/package.sh FRESH_OUTPUT_FOLDER` builds the driver and writes `FastPortMicrophone-<version>.pkg` there. It installs nothing. The package holds only the driver, owned by root:wheel, for `/Library/Audio/Plug-Ins/HAL`. It has no scripts and asks for a restart at the end. Set `DRIVER_IDENTITY` and `INSTALLER_IDENTITY` to sign it. `Scripts/build-host-dmg.sh --with-microphone` signs, notarizes and embeds it in the app. The host opens a package only when team `6T4Q524WV2` signed it, so an unsigned one is for inspection. `Microphone/test-package.sh` checks the contents without the installer.
+
+**Phone microphone…** in the host menu shows what is installed, tests the driver on request and links to these steps.
 
 ## Manual installation and removal
 
