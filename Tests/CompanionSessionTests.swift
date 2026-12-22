@@ -1,6 +1,7 @@
 // Run with Scripts/test-companion-session.sh. Appended to temporary copies of
 // HostCompanion and ViewerCompanion. Device state lives entirely in the
 // in-memory fakes below. No mock transport or direct receive().
+import AppKit
 import Foundation
 import Network
 
@@ -409,45 +410,53 @@ private final class CompanionSessionTests {
         try check(mac == [text, "in flight", "next"], "copies lost or duplicated")
     }
 
-    /// A fake pasteboard on the host. The bridge type compiles here but never
-    /// runs, because it would use the real one.
+    /// The real bridge and undo on a private, uniquely named pasteboard.
     func undoCopy() async throws {
         let suite = "companion-session-\(UUID().uuidString)"
         let defaults = Foundation.UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
-        var board = (count: 1, text: "private Mac text")
-        func write(_ text: String) -> Int { board = (board.count + 1, text); return board.count }
-        let undo = ClipboardUndo(board: ClipboardBoard(
-            changeCount: { board.count }, canRead: { true }, itemTypes: { [["public.utf8-plain-text"]] },
-            text: { board.text }, replace: write), defaults: defaults)
+        let board = NSPasteboard.withUniqueName()
+        defer { defaults.removePersistentDomain(forName: suite); board.releaseGlobally() }
+        func copy(_ text: String) { board.clearContents(); board.setString(text, forType: .string) }
+        var text: String? { board.string(forType: .string) }
+        let undo = ClipboardUndo(board: ClipboardBoard(board), defaults: defaults)
         host.register(undo)
         undo.setEnabled(true)
+        let bridge = MacClipboardBridge(companion: host, board: board)
+        try check(bridge.undo === undo, "bridge without undo")
         let phone = ViewerClipboardUndo()
         phone.use(viewer)
-        defer { viewer.onFeature(ClipboardUndoWire.feature, nil) }
-        host.clipboard.receive = { text in
-            let previous = undo.candidate()
-            undo.replaced(previous, count: write(text))
-            return true
+        var received: [String] = []
+        viewer.clipboard.receive = { received.append($0); return true }
+        defer {
+            viewer.onFeature(ClipboardUndoWire.feature, nil)
+            host.clipboard.receive = nil
+            viewer.clipboard.receive = nil
         }
-        defer { host.clipboard.receive = nil }
         viewer.pause()
         try await wait("pause before undo") { !host.connected }
         try await attach()
 
+        copy("private Mac text")
+        bridge.setSharing(true)
         viewer.sendText("from the phone") { _ in }
         try await wait("undo offer") { phone.offer != nil }
-        try check(board.text == "from the phone", "copy")
+        try check(text == "from the phone", "copy")
         phone.undo()
         try await wait("undo result") { viewer.notice == ClipboardUndoWire.Outcome.restored.message }
-        try check(board.text == "private Mac text" && phone.offer == nil && undo.offeredUntil == nil, "restore")
+        try check(text == "private Mac text" && phone.offer == nil && undo.offeredUntil == nil, "restore")
+        // Sharing polls every 500 ms. Neither the phone's text nor the restored
+        // text may come back, while a real copy still does.
+        try await Task.sleep(for: .milliseconds(1_300))
+        try check(received.isEmpty, "sharing sent the restored text")
+        copy("shared on purpose")
+        try await wait("shared copy") { received == ["shared on purpose"] }
 
         viewer.sendText("again") { _ in }
         try await wait("second offer") { phone.offer != nil }
-        _ = write("newer")
+        copy("newer")
         phone.undo()
         try await wait("newer copy") { viewer.notice == ClipboardUndoWire.Outcome.newerCopy.message }
-        try check(board.text == "newer", "overwrote a newer copy")
+        try check(text == "newer", "overwrote a newer copy")
 
         viewer.sendText("last") { _ in }
         try await wait("third offer") { phone.offer != nil }
