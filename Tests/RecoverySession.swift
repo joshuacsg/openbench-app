@@ -8,12 +8,81 @@ private enum RecoveryTests {
         try await StreamSession().exerciseReceiveReplacement()
         try await StreamSession().exerciseDecoderReplacement()
         try await StreamSession().exerciseHoldAcrossReconnect()
+        try await StreamSession().exerciseMonitorHold()
         try await StreamSession().exerciseAttachmentLifecycle()
         print("StreamSession recovery checks passed")
     }
 }
 
+/// The controller only names this UIKit type.
+enum InputCaptureView {
+    struct TrackpadLink {
+        var localRect: CGRect, remoteRect: CGRect, remoteCanvasSize: CGSize
+    }
+}
+
 private extension StreamSession {
+    /// The iPad's session and the real monitor coordinator lose the network
+    /// together, and only the monitor had shown the freeze.
+    func exerciseMonitorHold() async throws {
+        persistsStreamSettings = false
+        let controller = ExternalDisplayController.shared, monitor = controller.monitorSession
+        func wait(_ what: String, _ condition: () -> Bool) async throws {
+            for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(50)) }
+            precondition(condition(), what)
+        }
+        func ready(_ session: StreamSession) { session.handleState(.ready, on: session.pixelConnection!) }
+        func freeze() async throws {
+            monitor.showTestPicture()
+            try await wait("The monitor's picture did not open input") { monitor.acceptsNewInput }
+            monitor.expectInput()
+            try await wait("The monitor's dead picture did not stop input") { monitor.inputHold == .waiting }
+        }
+        connect(host: "127.0.0.1", port: 9000)
+        controller.iPadMode = .secondScreen
+        controller.attachPrimary(self, hostName: "Mac", endpoint: lastEndpoint!, penPort: 9001)
+        controller.monitorSceneDidConnect(foreground: true)
+        ready(self)
+        try await wait("The monitor did not dial") { monitor.state == .connecting }
+        ready(monitor)
+        showTestPicture()
+        try await wait("The iPad's picture did not open input") { acceptsNewInput }
+
+        // The cursor crossed over. The monitor takes the input and has the say.
+        controller.setCursorOnMonitor(true)
+        let target = controller.inputSession(primary: self)
+        precondition(target === monitor)
+        try await freeze()
+        showTestPicture()
+        try await wait("The iPad's own picture is fine") { checkFreshness(at: ProcessInfo.processInfo.systemUptime); return freshness.acceptsInput }
+        precondition(acceptsNewInput && !target.admitInput() && !target.sendViewerInput(.textInput(text: "draft")),
+                     "The iPad's session answered for the monitor's")
+
+        fail(pixelConnection!, "Stream stopped responding")
+        try await wait("The monitor did not stand down") { monitor.state == .disconnected }
+        precondition(monitor.inputHold == .waiting, "The outage ended the monitor's hold")
+        retryNow()
+        ready(self)
+        try await wait("The monitor did not dial again") { monitor.state == .connecting }
+        ready(monitor)
+        monitor.showTestPicture()
+        try await wait("The monitor did not offer Resume") { monitor.inputHold == .ready }
+        precondition(!monitor.acceptsNewInput, "Input came back on the monitor without Resume")
+
+        // The person closes the viewer. The next Mac starts without a hold.
+        controller.detachPrimary(self)
+        precondition(monitor.inputHold == nil && !monitor.keepsHold && monitor.state == .disconnected)
+        controller.monitorSceneDidDisconnect()
+        disconnect()
+        print("Passed a monitor's hold that outlives an outage and ends when the person closes")
+    }
+
+    func showTestPicture() {
+        let captureUs = UInt64(ProcessInfo.processInfo.systemUptime * 1_000_000)
+        pipeline.withLockUnchecked { $0.decoder.onDecodedFrame! }(Self.testBuffer(), captureUs)
+        picturePresented(captureUs: captureUs, at: ProcessInfo.processInfo.systemUptime)
+    }
+
     func exerciseAttachmentLifecycle() async throws {
         // These connections stay unstarted. Deliver the callbacks directly,
         // including a result from the previous batch after the next begins.
@@ -174,11 +243,7 @@ private extension StreamSession {
     /// A freeze the person saw outlives the connection it happened on.
     func exerciseHoldAcrossReconnect() async throws {
         persistsStreamSettings = false
-        func present() {
-            let captureUs = UInt64(ProcessInfo.processInfo.systemUptime * 1_000_000)
-            pipeline.withLockUnchecked { $0.decoder.onDecodedFrame! }(Self.testBuffer(), captureUs)
-            picturePresented(captureUs: captureUs, at: ProcessInfo.processInfo.systemUptime)
-        }
+        func present() { showTestPicture() }
         func wait(_ what: String, _ condition: () -> Bool) async throws {
             for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(50)) }
             precondition(condition(), what)

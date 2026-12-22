@@ -83,8 +83,9 @@ public final class StreamSession: ObservableObject {
     func admitInput(hint: Bool = true) -> Bool {
         expectInput()
         if acceptsNewInput, freshness.acceptsInput { return true }
-        // A hold and a lost picture already say so on screen.
-        if hint, videoReady, inputHold == nil { staleRefusals &+= 1 }
+        // A hold and a lost picture already say so on screen, and any other
+        // reason has its own words.
+        if hint, videoReady, inputHold == nil, !freshness.acceptsInput { staleRefusals &+= 1 }
         return false
     }
 
