@@ -339,7 +339,9 @@ private struct InputSurfaceChecks {
             tap(rig.picture)
             check(downs == ["down 1"] && !rig.assist.secondary.armed, "\(mode): the tap after a slip is secondary")
             slide(rig.picture, by: 60)
-            check(downs == ["down 1"], "\(mode): a slide right after it does not start a drag")
+            // Only the trackpad has tap-and-a-half. A direct slide always drags.
+            check(downs == (trackpad ? ["down 1"] : ["down 1", "down 0"]),
+                  "\(mode): the next slide is \(trackpad ? "not a drag" : "an ordinary drag")")
             await wait(400)
             reset()
             rig.assist.toggleSecondary()
