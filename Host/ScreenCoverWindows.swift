@@ -41,7 +41,7 @@ final class CoverWindow: NSPanel {
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
         animationBehavior = .none
-        message.textColor = NSColor(white: 0.45, alpha: 1)
+        message.textColor = NSColor(white: 0.5, alpha: 1)
         message.font = .systemFont(ofSize: 17)
         message.alignment = .center
         message.translatesAutoresizingMaskIntoConstraints = false

@@ -238,7 +238,7 @@ private final class CompanionSessionTests {
 
     static func main() async {
         // Independent of the main actor, so a stalled callback cannot hang CI.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 65) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + 80) {
             FileHandle.standardError.write(Data("Companion session watchdog expired\n".utf8))
             exit(2)
         }
@@ -468,8 +468,30 @@ private final class CompanionSessionTests {
         viewer.stop()
         try await wait("covers after disconnect", timeout: .milliseconds(500)) { screens.covers.isEmpty }
         try await wait("viewer disconnect") { host.idle }
+        try await silentPeer()
         try await attach()
         try check(screens.covers.isEmpty, "covers returned by themselves")
+    }
+
+    /// A phone that vanishes without closing its connection. No forced close:
+    /// the host has to notice the missing heartbeats itself.
+    func silentPeer() async throws {
+        guard let key = MemoryKey.load(account: MemoryKey.viewerAccount(address: Loopback.address)) else {
+            throw Failure(description: "no pairing")
+        }
+        let peer = NWConnection(host: .init(Loopback.address), port: Loopback.port, using: Loopback.parameters(key: key))
+        defer { peer.cancel() }
+        peer.start(queue: .main)
+        try await wait("silent peer") { peer.state == .ready }
+        let request = try JSONEncoder().encode(ScreenCoverRequest(dark: true))
+        for message in [CompanionMessage.attach(fingerprint: fingerprint), .feature(name: ScreenCoverMessage.name, payload: request)] {
+            peer.send(content: message.frame(), completion: .idempotent)
+        }
+        try await wait("covers for the silent peer") { screens.covers == [1] }
+        let last = ContinuousClock.now
+        try await wait("missing heartbeats", timeout: .seconds(12)) { screens.covers.isEmpty }
+        try check(last.duration(to: .now) > .seconds(7), "restored for another reason")
+        try await wait("silent peer removed") { host.idle }
     }
 
     var driver: URL { certificate.deletingLastPathComponent().appendingPathComponent("FastPortMicrophone.driver") }

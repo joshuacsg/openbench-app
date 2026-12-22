@@ -7204,61 +7204,61 @@
         }
       }
     },
-    "If another copy of FastPort Host is open, quit it and test again. Otherwise install the driver that came with this version." : {
+    "If another copy of FastPort Host is open, quit it and test again. Otherwise the driver needs replacing." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Falls eine weitere Kopie von FastPort Host geöffnet ist, beende sie und teste erneut. Installiere andernfalls den Treiber, der zu dieser Version gehört."
+            "value" : "Falls eine weitere Kopie von FastPort Host geöffnet ist, beende sie und teste erneut. Andernfalls muss der Treiber ersetzt werden."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "If another copy of FastPort Host is open, quit it and test again. Otherwise install the driver that came with this version."
+            "value" : "If another copy of FastPort Host is open, quit it and test again. Otherwise the driver needs replacing."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Si hay otra copia de FastPort Host abierta, ciérrala y vuelve a probar. Si no, instala el controlador que venía con esta versión."
+            "value" : "Si hay otra copia de FastPort Host abierta, ciérrala y vuelve a probar. Si no, hay que sustituir el controlador."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Si une autre copie de FastPort Host est ouverte, quittez-la et testez à nouveau. Sinon, installez le pilote fourni avec cette version."
+            "value" : "Si une autre copie de FastPort Host est ouverte, quittez-la et testez à nouveau. Sinon, le pilote doit être remplacé."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "अगर FastPort Host की कोई और कॉपी खुली है, तो उसे बंद करके फिर जाँचें। नहीं तो इस वर्शन के साथ आया ड्राइवर इंस्टॉल करें।"
+            "value" : "अगर FastPort Host की कोई और कॉपी खुली है, तो उसे बंद करके फिर जाँचें। नहीं तो ड्राइवर बदलना होगा।"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se è aperta un’altra copia di FastPort Host, esci da quella copia e riprova. Altrimenti installa il driver fornito con questa versione."
+            "value" : "Se è aperta un’altra copia di FastPort Host, esci da quella copia e riprova. Altrimenti il driver va sostituito."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "別のFastPort Hostが開いている場合は、終了してからもう一度テストしてください。それ以外の場合は、このバージョンに付属のドライバをインストールしてください。"
+            "value" : "別のFastPort Hostが開いている場合は、終了してからもう一度テストしてください。それ以外の場合は、ドライバの入れ替えが必要です。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se outra cópia do FastPort Host estiver aberta, encerre-a e teste novamente. Caso contrário, instale o driver que acompanha esta versão."
+            "value" : "Se outra cópia do FastPort Host estiver aberta, encerre-a e teste novamente. Caso contrário, o driver precisa ser substituído."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "如果打开了另一个 FastPort Host 副本，请退出后再次测试。否则，请安装此版本附带的驱动程序。"
+            "value" : "如果打开了另一个 FastPort Host 副本，请退出后再次测试。否则，需要更换驱动程序。"
           }
         }
       }

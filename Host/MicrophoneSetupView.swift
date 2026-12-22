@@ -15,7 +15,7 @@ struct MicrophoneSetupView: View {
                 check("Loaded by macOS", done: setup.facts.loaded)
                 check("Accepts this copy of FastPort Host", done: setup.facts.testStatus.map { $0 == noErr })
             }
-            next.font(.callout).fixedSize(horizontal: false, vertical: true)
+            Group { next }.font(.callout).fixedSize(horizontal: false, vertical: true)
             if setup.refusedPackage {
                 Text("The driver package in this app isn’t signed by FastPort, so it wasn’t opened.")
                     .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
@@ -69,27 +69,29 @@ struct MicrophoneSetupView: View {
 
     @ViewBuilder private var next: some View {
         switch setup.state {
-        case .missing, .notLoaded:
-            if setup.package == nil {
-                Text("This build doesn’t include the driver. To add it yourself, follow Microphone/README.md in the FastPort source, then restart your Mac.")
-            } else { installer }
-        case .update: installer
+        case .missing, .notLoaded, .update: installer
         case .restart: Text("Restarting is left to you, because it closes every app.")
         case .untested: Text("Test driver opens and closes one silent session. It doesn’t change the Mac’s selected input.")
-        case .rejected: Text("If another copy of FastPort Host is open, quit it and test again. Otherwise install the driver that came with this version.")
+        case .rejected:
+            Text("If another copy of FastPort Host is open, quit it and test again. Otherwise the driver needs replacing.")
+            installer
         case .ready: Text("Then turn on “Use this microphone on Mac” on the phone.")
         }
     }
 
-    private var installer: Text {
-        Text("Install… opens Apple’s Installer, which asks for an administrator. FastPort never sees the password.")
+    @ViewBuilder private var installer: some View {
+        if setup.package == nil {
+            Text("This build doesn’t include the driver. To add it yourself, follow Microphone/README.md in the FastPort source, then restart your Mac.")
+        } else {
+            Text("Install… opens Apple’s Installer, which asks for an administrator. FastPort never sees the password.")
+        }
     }
 
     private func check(_ title: LocalizedStringKey, done: Bool?) -> some View {
         Label {
             Text(title)
         } icon: {
-            Image(systemName: done == nil ? "questionmark.circle" : done! ? "checkmark.circle.fill" : "circle")
+            Image(systemName: done == nil ? "questionmark.circle" : done! ? "checkmark.circle.fill" : "xmark.circle")
                 .foregroundStyle(done == true ? Color.green : .secondary)
         }
         .font(.callout)
