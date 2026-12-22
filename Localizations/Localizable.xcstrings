@@ -1005,6 +1005,65 @@
         }
       }
     },
+    "Adaptive display" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adaptives Display"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adaptive display"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pantalla adaptativa"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écran adaptatif"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अडैप्टिव डिस्प्ले"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schermo adattivo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アダプティブディスプレイ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tela adaptável"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自适应显示器"
+          }
+        }
+      }
+    },
     "Adaptive display in use" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1296,6 +1355,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在广播服务"
+          }
+        }
+      }
+    },
+    "All controls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Steuerelemente"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All controls"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos los controles"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toutes les commandes"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सभी कंट्रोल"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutti i controlli"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべてのコントロール"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos os controles"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有控制项"
           }
         }
       }
@@ -1650,6 +1768,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请在“设置”中允许使用麦克风和语音识别以进行听写。"
+          }
+        }
+      }
+    },
+    "Allow them in Settings, then change slides or open Mission Control from your wrist." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erlaube sie in den Einstellungen und wechsle dann Folien oder öffne Mission Control vom Handgelenk aus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow them in Settings, then change slides or open Mission Control from your wrist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permítelo en Ajustes y cambia de diapositiva o abre Mission Control desde la muñeca."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autorisez-le dans Réglages, puis changez de diapositive ou ouvrez Mission Control depuis votre poignet."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सेटिंग्ज़ में इसकी अनुमति दें, फिर अपनी कलाई से स्लाइड बदलें या Mission Control खोलें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consentilo in Impostazioni, poi cambia diapositiva o apri Mission Control dal polso."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定で許可すると、手首からスライドを切り替えたりMission Controlを開いたりできます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permita em Ajustes e troque slides ou abra o Mission Control pelo pulso."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“设置”中允许后，即可通过手腕切换幻灯片或打开 Mission Control。"
           }
         }
       }
@@ -2240,6 +2417,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apple Watch"
+          }
+        }
+      }
+    },
+    "Apple Watch controls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steuerung per Apple Watch"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watch controls"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control desde el Apple Watch"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contrôle via l’Apple Watch"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watch से कंट्रोल"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controllo da Apple Watch"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watchでの操作"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controle pelo Apple Watch"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过 Apple Watch 控制"
           }
         }
       }
@@ -3007,6 +3243,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "构建"
+          }
+        }
+      }
+    },
+    "Build %@ · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Build %@ · %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Build %@ · %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compilación %@ · %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Build %@ · %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बिल्ड %@ · %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Build %@ · %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビルド%@ · %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Build %@ · %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "构建版本 %@ · %@"
           }
         }
       }
@@ -5019,6 +5314,65 @@
         }
       }
     },
+    "Connect a monitor to your iPad, then use the monitor menu in the toolbar to rotate or arrange displays." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinde einen Monitor mit dem iPad und drehe oder ordne Displays über das Monitormenü in der Symbolleiste."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect a monitor to your iPad, then use the monitor menu in the toolbar to rotate or arrange displays."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conecta un monitor al iPad y usa el menú del monitor en la barra de herramientas para girar o colocar las pantallas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connectez un moniteur à l’iPad, puis utilisez le menu du moniteur dans la barre d’outils pour faire pivoter ou disposer les écrans."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अपने iPad से मॉनिटर कनेक्ट करें, फिर डिस्प्ले घुमाने या व्यवस्थित करने के लिए टूलबार में मॉनिटर मेनू इस्तेमाल करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collega un monitor all’iPad, poi usa il menu del monitor nella barra strumenti per ruotare o disporre gli schermi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPadにモニタを接続し、ツールバーのモニタメニューでディスプレイの回転や配置を行います。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conecte um monitor ao iPad e use o menu do monitor na barra de ferramentas para girar ou organizar as telas."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将显示器连接到 iPad，然后使用工具栏中的显示器菜单旋转或排列显示器。"
+          }
+        }
+      }
+    },
     "Connect by IP" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5782,6 +6136,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "连接超时"
+          }
+        }
+      }
+    },
+    "Connection, sharing, display and Close buttons always stay visible." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Tasten für Verbindung, Freigabe, Display und Schließen bleiben immer sichtbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection, sharing, display and Close buttons always stay visible."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los botones de conexión, uso compartido, pantalla y Cerrar siempre están visibles."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les boutons de connexion, de partage, d’écran et Fermer restent toujours visibles."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कनेक्शन, शेयरिंग, डिस्प्ले और बंद करें बटन हमेशा दिखते हैं।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I pulsanti di connessione, condivisione, schermo e Chiudi restano sempre visibili."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続、共有、ディスプレイ、「閉じる」のボタンは常に表示されます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os botões de conexão, compartilhamento, tela e Fechar ficam sempre visíveis."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接、共享、显示器和“关闭”按钮始终可见。"
           }
         }
       }
@@ -6732,6 +7145,65 @@
         }
       }
     },
+    "Customize toolbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Symbolleiste anpassen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Customize toolbar"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalizar barra de herramientas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personnaliser la barre d’outils"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "टूलबार अनुकूलित करें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalizza barra strumenti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ツールバーをカスタマイズ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalizar barra de ferramentas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义工具栏"
+          }
+        }
+      }
+    },
     "Disconnected from %@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6850,6 +7322,183 @@
         }
       }
     },
+    "Essential" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur das Wichtigste"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essential"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esencial"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essentiel"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ज़रूरी"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essenziale"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "基本"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essencial"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "精简"
+          }
+        }
+      }
+    },
+    "Essential shows Keyboard, Send, More and Close on every Mac. A customized toolbar is saved for this Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Nur das Wichtigste“ zeigt bei jedem Mac Tastatur, Senden, Mehr und Schließen. Eine angepasste Symbolleiste wird für diesen Mac gespeichert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essential shows Keyboard, Send, More and Close on every Mac. A customized toolbar is saved for this Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esencial muestra Teclado, Enviar, Más y Cerrar en todos los Mac. La barra personalizada se guarda para este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essentiel affiche Clavier, Envoyer, Plus et Fermer pour chaque Mac. Une barre d’outils personnalisée est enregistrée pour ce Mac."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“ज़रूरी” हर Mac पर कीबोर्ड, भेजें, और तथा बंद करें दिखाता है। अनुकूलित टूलबार इस Mac के लिए सेव होता है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essenziale mostra Tastiera, Invia, Altro e Chiudi su ogni Mac. Una barra personalizzata viene salvata per questo Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「基本」では、すべてのMacでキーボード、送信、その他、閉じるを表示します。カスタマイズしたツールバーは、このMac用に保存されます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essencial mostra Teclado, Enviar, Mais e Fechar em todos os Macs. Uma barra personalizada é salva para este Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“精简”会在每台 Mac 上显示键盘、发送、更多和关闭。自定义工具栏仅为此 Mac 存储。"
+          }
+        }
+      }
+    },
+    "External monitor" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Externer Monitor"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "External monitor"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monitor externo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moniteur externe"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बाहरी मॉनिटर"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monitor esterno"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外部モニタ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monitor externo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外接显示器"
+          }
+        }
+      }
+    },
     "FastPort was in the background." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6909,6 +7558,419 @@
         }
       }
     },
+    "Fewer controls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weniger Steuerelemente"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fewer controls"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menos controles"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moins de commandes"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कम कंट्रोल"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meno controlli"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コントロールを減らす"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menos controles"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "减少控制项"
+          }
+        }
+      }
+    },
+    "Got it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verstanden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Got it"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entendido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "J’ai compris"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "समझ गया"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ho capito"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entendi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "知道了"
+          }
+        }
+      }
+    },
+    "Hidden" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgeblendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquées"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "छिपे हुए"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nascosti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非表示"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultos"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已隐藏"
+          }
+        }
+      }
+    },
+    "Hide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausblenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "छिपाएँ"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nascondi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非表示にする"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏"
+          }
+        }
+      }
+    },
+    "In Settings, require Face ID, Touch ID or your passcode before your saved Macs appear." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlange in den Einstellungen Face ID, Touch ID oder deinen Code, bevor deine gespeicherten Macs erscheinen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Settings, require Face ID, Touch ID or your passcode before your saved Macs appear."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Ajustes, exige Face ID, Touch ID o tu código antes de mostrar tus Mac guardados."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans Réglages, exigez Face ID, Touch ID ou votre code avant d’afficher vos Mac enregistrés."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सेटिंग्ज़ में सेव किए गए Mac दिखने से पहले Face ID, Touch ID या पासकोड ज़रूरी करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Impostazioni, richiedi Face ID, Touch ID o il codice prima di mostrare i Mac salvati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定で、保存済みのMacを表示する前にFace ID、Touch ID、またはパスコードを必須にできます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em Ajustes, exija Face ID, Touch ID ou seu código antes de mostrar os Macs salvos."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“设置”中，可要求先通过面容 ID、触控 ID 或密码验证，再显示已存储的 Mac。"
+          }
+        }
+      }
+    },
+    "In Settings, try clicking, dragging and scrolling without connecting." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übe in den Einstellungen Klicken, Ziehen und Scrollen ohne Verbindung."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Settings, try clicking, dragging and scrolling without connecting."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Ajustes, prueba a hacer clic, arrastrar y desplazarte sin conectarte."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans Réglages, essayez de cliquer, glisser et faire défiler sans connexion."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सेटिंग्ज़ में बिना कनेक्ट किए क्लिक, ड्रैग और स्क्रोल करके देखें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Impostazioni, prova a fare clic, trascinare e scorrere senza collegarti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定で、接続せずにクリック、ドラッグ、スクロールを試せます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em Ajustes, experimente clicar, arrastar e rolar sem se conectar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“设置”中，无需连接即可试用点按、拖移和滚动。"
+          }
+        }
+      }
+    },
+    "Mac keys" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac-Tasten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac keys"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teclas del Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touches du Mac"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac की कुंजियाँ"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasti Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macのキー"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teclas do Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 按键"
+          }
+        }
+      }
+    },
     "Microphone is off. Turn it on separately." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6964,6 +8026,124 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "麦克风已关闭。请单独打开。"
+          }
+        }
+      }
+    },
+    "More" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehr"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "और"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Altro"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "その他"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mais"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更多"
+          }
+        }
+      }
+    },
+    "Needs pairing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopplung erforderlich"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs pairing"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requiere enlace"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jumelage requis"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पेयरिंग ज़रूरी"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Richiede l’abbinamento"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペアリングが必要"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requer emparelhamento"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要配对"
           }
         }
       }
@@ -7204,6 +8384,124 @@
         }
       }
     },
+    "On the start screen, scan a code from your Mac to add audio, Mac menus and a temporary display." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanne auf dem Startbildschirm einen Code vom Mac, um Audio, Mac-Menüs und ein temporäres Display hinzuzufügen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the start screen, scan a code from your Mac to add audio, Mac menus and a temporary display."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En la pantalla de inicio, escanea un código del Mac para añadir audio, menús del Mac y una pantalla temporal."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur l’écran de départ, scannez un code du Mac pour ajouter le son, les menus du Mac et un écran temporaire."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "शुरुआती स्क्रीन पर Mac का कोड स्कैन करके ऑडियो, Mac मेनू और एक अस्थायी डिस्प्ले जोड़ें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nella schermata iniziale, scansiona un codice dal Mac per aggiungere audio, menu del Mac e uno schermo temporaneo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開始画面でMacのコードをスキャンすると、オーディオ、Macのメニュー、一時的なディスプレイを使えます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na tela inicial, escaneie um código do Mac para adicionar áudio, menus do Mac e uma tela temporária."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在起始屏幕扫描 Mac 上的代码，即可添加音频、Mac 菜单和临时显示器。"
+          }
+        }
+      }
+    },
+    "Open the paperclip menu while connected. You review everything before it’s sent." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne bei bestehender Verbindung das Büroklammer-Menü. Du prüfst alles vor dem Senden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the paperclip menu while connected. You review everything before it’s sent."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre el menú del clip mientras estés conectado. Revisas todo antes de enviarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrez le menu trombone pendant la connexion. Vous vérifiez tout avant l’envoi."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कनेक्ट रहते हुए पेपरक्लिप मेनू खोलें। भेजने से पहले आप सब कुछ जाँचते हैं।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apri il menu con la graffetta durante la connessione. Controlli tutto prima dell’invio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続中にクリップのメニューを開きます。送信前にすべて確認できます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abra o menu do clipe durante a conexão. Você revisa tudo antes de enviar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接后打开回形针菜单。发送前，你可以检查所有内容。"
+          }
+        }
+      }
+    },
     "Output: %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7440,6 +8738,65 @@
         }
       }
     },
+    "Position %lld of %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Position %lld von %lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Position %lld of %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posición %lld de %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Position %lld sur %lld"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्थान %lld, कुल %lld"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posizione %lld di %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "位置%lld／%lld"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posição %lld de %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "位置 %lld，共 %lld"
+          }
+        }
+      }
+    },
     "Preparing your display…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7613,6 +8970,124 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已重新连接。画面已就绪。"
+          }
+        }
+      }
+    },
+    "Release notes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versionshinweise"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Release notes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notas de la versión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes de version"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "रिलीज़ नोट्स"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note di rilascio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リリースノート"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notas da versão"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发行说明"
+          }
+        }
+      }
+    },
+    "Reset toolbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Symbolleiste zurücksetzen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset toolbar"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restablecer barra de herramientas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réinitialiser la barre d’outils"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "टूलबार रीसेट करें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reimposta barra strumenti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ツールバーをリセット"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redefinir barra de ferramentas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重置工具栏"
           }
         }
       }
@@ -7971,6 +9446,242 @@
         }
       }
     },
+    "Screenshots" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmfotos"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshots"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capturas de pantalla"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captures d’écran"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्क्रीनशॉट"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshot"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリーンショット"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capturas de tela"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "截屏"
+          }
+        }
+      }
+    },
+    "Send photos, files and dictation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos, Dateien und Diktate senden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send photos, files and dictation"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar fotos, archivos y dictados"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer photos, fichiers et dictées"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ोटो, फ़ाइलें और बोलकर लिखा टेक्स्ट भेजें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invia foto, file e dettature"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真、ファイル、音声入力を送信"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar fotos, arquivos e ditados"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送照片、文件和听写内容"
+          }
+        }
+      }
+    },
+    "Shortcuts for each app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kurzbefehle für jede App"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shortcuts for each app"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atajos para cada app"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raccourcis pour chaque app"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "हर ऐप के लिए शॉर्टकट"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abbreviazioni per ogni app"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリごとのショートカット"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atalhos para cada app"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每个 App 的快捷键"
+          }
+        }
+      }
+    },
+    "Show" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einblenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "दिखाएँ"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示"
+          }
+        }
+      }
+    },
     "Show on %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8026,6 +9737,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在 %@ 上显示"
+          }
+        }
+      }
+    },
+    "Shown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingeblendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shown"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visibles"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affichées"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "दिख रहे"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visibili"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示中"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visíveis"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已显示"
           }
         }
       }
@@ -8321,6 +10091,360 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仍在尝试重新连接 %@。"
+          }
+        }
+      }
+    },
+    "Tap Mac in the toolbar for letters, arrows and modifiers such as Command. Drag the handle to resize them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe in der Symbolleiste auf „Mac“ für Buchstaben, Pfeile und Sondertasten wie Command. Ziehe am Griff, um die Größe zu ändern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap Mac in the toolbar for letters, arrows and modifiers such as Command. Drag the handle to resize them."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca Mac en la barra de herramientas para ver letras, flechas y modificadores como Comando. Arrastra el tirador para cambiar el tamaño."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez Mac dans la barre d’outils pour les lettres, les flèches et les touches comme Commande. Faites glisser la poignée pour les redimensionner."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अक्षरों, ऐरो और Command जैसी मॉडिफ़ायर कुंजियों के लिए टूलबार में Mac पर टैप करें। आकार बदलने के लिए हैंडल ड्रैग करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca Mac nella barra strumenti per lettere, frecce e modificatori come Comando. Trascina la maniglia per ridimensionarli."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ツールバーの「Mac」をタップすると、文字、矢印、Commandなどの修飾キーが表示されます。ハンドルをドラッグしてサイズを変更できます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque em Mac na barra de ferramentas para ver letras, setas e modificadores como Command. Arraste a alça para redimensionar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点工具栏中的“Mac”，即可使用字母、箭头和 Command 等修饰键。拖移手柄可调整大小。"
+          }
+        }
+      }
+    },
+    "Tap the Command symbol in the toolbar to search, pin and edit shortcuts. A paired Mac adds the menus of its active app." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe in der Symbolleiste auf das Command-Symbol, um Kurzbefehle zu suchen, anzupinnen und zu bearbeiten. Ein gekoppelter Mac ergänzt die Menüs seiner aktiven App."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap the Command symbol in the toolbar to search, pin and edit shortcuts. A paired Mac adds the menus of its active app."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca el símbolo Comando en la barra de herramientas para buscar, fijar y editar atajos. Un Mac enlazado añade los menús de su app activa."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez le symbole Commande dans la barre d’outils pour rechercher, épingler et modifier des raccourcis. Un Mac jumelé ajoute les menus de son app active."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "शॉर्टकट खोजने, पिन करने और बदलने के लिए टूलबार में Command चिह्न पर टैप करें। पेयर किया गया Mac अपने सक्रिय ऐप के मेनू जोड़ता है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca il simbolo Comando nella barra strumenti per cercare, fissare e modificare le abbreviazioni. Un Mac abbinato aggiunge i menu dell’app attiva."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ツールバーのCommand記号をタップして、ショートカットを検索、固定、編集できます。ペアリングしたMacでは、使用中のアプリのメニューも使えます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque no símbolo Command na barra de ferramentas para buscar, fixar e editar atalhos. Um Mac emparelhado adiciona os menus do app ativo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点工具栏中的 Command 符号，可搜索、固定和编辑快捷键。已配对的 Mac 还会提供当前 App 的菜单。"
+          }
+        }
+      }
+    },
+    "Tap the connection status to add a temporary display sized for this screen. The Mac must support virtual displays." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf den Verbindungsstatus, um ein temporäres Display in passender Größe hinzuzufügen. Der Mac muss virtuelle Displays unterstützen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap the connection status to add a temporary display sized for this screen. The Mac must support virtual displays."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca el estado de la conexión para añadir una pantalla temporal adaptada a esta. El Mac debe admitir pantallas virtuales."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez l’état de la connexion pour ajouter un écran temporaire adapté à celui-ci. Le Mac doit prendre en charge les écrans virtuels."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस स्क्रीन के आकार का अस्थायी डिस्प्ले जोड़ने के लिए कनेक्शन स्थिति पर टैप करें। Mac में वर्चुअल डिस्प्ले का सपोर्ट होना चाहिए।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca lo stato della connessione per aggiungere uno schermo temporaneo adatto a questo. Il Mac deve supportare gli schermi virtuali."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続状況をタップすると、この画面に合ったサイズの一時的なディスプレイを追加できます。Macが仮想ディスプレイに対応している必要があります。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque no status da conexão para adicionar uma tela temporária do tamanho desta. O Mac precisa ser compatível com telas virtuais."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点连接状态，添加适合此屏幕大小的临时显示器。Mac 必须支持虚拟显示器。"
+          }
+        }
+      }
+    },
+    "Tap the connection status to play your Mac’s sound here. Quiet on Mac needs macOS 14.2 or later." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf den Verbindungsstatus, um den Ton deines Mac hier abzuspielen. „Mac stummschalten“ erfordert macOS 14.2 oder neuer."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap the connection status to play your Mac’s sound here. Quiet on Mac needs macOS 14.2 or later."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca el estado de la conexión para oír aquí el sonido del Mac. Silenciar en el Mac requiere macOS 14.2 o posterior."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez l’état de la connexion pour écouter ici le son du Mac. Couper le son sur le Mac nécessite macOS 14.2 ou version ultérieure."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अपने Mac की आवाज़ यहाँ सुनने के लिए कनेक्शन स्थिति पर टैप करें। “Mac पर आवाज़ बंद करें” के लिए macOS 14.2 या नया संस्करण चाहिए।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca lo stato della connessione per ascoltare qui l’audio del Mac. Disattiva audio sul Mac richiede macOS 14.2 o versioni successive."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続状況をタップすると、Macの音をここで再生できます。「Mac側を消音」にはmacOS 14.2以降が必要です。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque no status da conexão para ouvir o som do Mac aqui. Silenciar no Mac requer o macOS 14.2 ou posterior."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点连接状态，即可在此播放 Mac 的声音。“在 Mac 上静音”需要 macOS 14.2 或更高版本。"
+          }
+        }
+      }
+    },
+    "Tap the map in the toolbar to zoom in, then drag on the overview to move around." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe in der Symbolleiste auf die Karte, um zu vergrößern, und ziehe dann in der Übersicht, um den Ausschnitt zu bewegen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap the map in the toolbar to zoom in, then drag on the overview to move around."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca el mapa en la barra de herramientas para ampliar y arrastra en la vista general para moverte."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez la carte dans la barre d’outils pour zoomer, puis faites glisser dans la vue d’ensemble pour vous déplacer."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ज़ूम इन करने के लिए टूलबार में मैप पर टैप करें, फिर इधर-उधर जाने के लिए ओवरव्यू पर ड्रैग करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca la mappa nella barra strumenti per ingrandire, poi trascina nella panoramica per spostarti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ツールバーのマップをタップして拡大し、全体表示の上をドラッグして移動します。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque no mapa na barra de ferramentas para ampliar e arraste na visão geral para se mover."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点工具栏中的地图进行放大，然后在概览中拖移以移动画面。"
+          }
+        }
+      }
+    },
+    "Tap to click. Tap with two fingers to right-click. To zoom, open More, then Overview." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe zum Klicken. Tippe mit zwei Fingern für einen Rechtsklick. Öffne zum Zoomen „Mehr“ und dann „Übersicht“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap to click. Tap with two fingers to right-click. To zoom, open More, then Overview."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca para hacer clic. Toca con dos dedos para hacer clic derecho. Para ampliar, abre Más y luego Vista general."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez pour cliquer. Touchez avec deux doigts pour un clic droit. Pour zoomer, ouvrez Plus, puis Vue d’ensemble."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "क्लिक के लिए टैप करें। राइट-क्लिक के लिए दो उँगलियों से टैप करें। ज़ूम के लिए “और” खोलें, फिर “ओवरव्यू”।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca per fare clic. Tocca con due dita per il clic destro. Per ingrandire, apri Altro, poi Panoramica."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タップでクリック、2本指のタップで右クリックします。拡大するには「その他」から「全体表示」を開きます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque para clicar. Toque com dois dedos para clicar com o botão direito. Para ampliar, abra Mais e depois Visão geral."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点即可点按。双指轻点为右键点按。要缩放，请打开“更多”，然后选择“概览”。"
           }
         }
       }
@@ -8679,6 +10803,65 @@
         }
       }
     },
+    "This also restores the toolbar." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dabei wird auch die Symbolleiste wiederhergestellt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This also restores the toolbar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "También se restaurará la barra de herramientas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La barre d’outils sera également rétablie."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इससे टूलबार भी पहले जैसा हो जाएगा।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verrà ripristinata anche la barra strumenti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ツールバーも元に戻ります。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isso também restaura a barra de ferramentas."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此操作也会恢复工具栏。"
+          }
+        }
+      }
+    },
     "This isn’t your paired Mac." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8852,6 +11035,124 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此查看器无法检查 Mac 的身份。请使用可信网络。"
+          }
+        }
+      }
+    },
+    "Toolbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Symbolleiste"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toolbar"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barra de herramientas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barre d’outils"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "टूलबार"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barra strumenti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ツールバー"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barra de ferramentas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工具栏"
+          }
+        }
+      }
+    },
+    "Touch or trackpad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touch oder Trackpad"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touch or trackpad"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Táctil o trackpad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tactile ou trackpad"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "टच या ट्रैकपैड"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocco o trackpad"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タッチまたはトラックパッド"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque ou trackpad"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "触控或触控板"
           }
         }
       }
@@ -31580,6 +33881,65 @@
         }
       }
     },
+    "Turn it on in the toolbar or in Controls to aim without covering the picture." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiviere es in der Symbolleiste oder unter „Steuerung“, um zu zielen, ohne das Bild zu verdecken."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn it on in the toolbar or in Controls to aim without covering the picture."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actívalo en la barra de herramientas o en Controles para apuntar sin tapar la imagen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activez-le dans la barre d’outils ou dans Commandes pour viser sans masquer l’image."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इसे टूलबार या कंट्रोल में चालू करें और तस्वीर को ढके बिना पॉइंटर चलाएँ।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivalo nella barra strumenti o in Controlli per puntare senza coprire l’immagine."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ツールバーまたは「コントロール」でオンにすると、画面を隠さずにポインタを動かせます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ative na barra de ferramentas ou em Controles para apontar sem cobrir a imagem."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在工具栏或“控制”中打开，即可在不遮挡画面的情况下移动指针。"
+          }
+        }
+      }
+    },
     "Turn off Streaming before showing a code. Pair Mac adds audio, Mac commands and a temporary display. Start Streaming again after pairing." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -34769,61 +37129,120 @@
         }
       }
     },
-    "While connected, open Controls to adjust the pointer, keyboard and clipboard. Tap the connection status for paired features." : {
+    "What’s new" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Öffne während der Verbindung „Steuerung“, um Zeiger, Tastatur und Zwischenablage anzupassen. Tippe auf den Verbindungsstatus, um die Funktionen für gekoppelte Geräte zu nutzen."
+            "value" : "Neuigkeiten"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "While connected, open Controls to adjust the pointer, keyboard and clipboard. Tap the connection status for paired features."
+            "value" : "What’s new"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Una vez conectado, abre «Controles» para ajustar el puntero, el teclado y el portapapeles. Toca el estado de la conexión para acceder a las funciones del dispositivo enlazado."
+            "value" : "Novedades"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Une fois la connexion établie, ouvrez « Commandes » pour régler le pointeur, le clavier et le presse-papiers. Touchez l’état de la connexion pour accéder aux fonctions liées au jumelage."
+            "value" : "Nouveautés"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "कनेक्ट होने पर पॉइंटर, कीबोर्ड और क्लिपबोर्ड की सेटिंग्ज़ बदलने के लिए “कंट्रोल” खोलें। पेयर करने पर मिलने वाली सुविधाओं के लिए कनेक्शन की स्थिति पर टैप करें।"
+            "value" : "नया क्या है"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Una volta stabilita la connessione, apri “Controlli” per regolare il puntatore, la tastiera e gli appunti. Tocca lo stato della connessione per accedere alle funzioni disponibili con l’abbinamento."
+            "value" : "Novità"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "接続中に「コントロール」を開くと、ポインタ、キーボード、クリップボードの設定を変更できます。ペアリングで使える機能にアクセスするには、接続状況をタップしてください。"
+            "value" : "新機能"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Após a conexão, abra “Controles” para ajustar o cursor, o teclado e a área de transferência. Toque no status da conexão para acessar os recursos disponíveis após o emparelhamento."
+            "value" : "Novidades"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "连接后，打开“控制”可调整指针、键盘和剪贴板设置。轻点连接状态可使用配对后才有的功能。"
+            "value" : "新功能"
+          }
+        }
+      }
+    },
+    "While connected, open Controls to adjust the pointer, keyboard and clipboard. With the short toolbar, tap More (…) first. Tap the connection status for paired features." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne während der Verbindung „Steuerung“, um Zeiger, Tastatur und Zwischenablage anzupassen. Tippe bei der kurzen Symbolleiste zuerst auf „Mehr“ (…). Tippe auf den Verbindungsstatus, um die Funktionen für gekoppelte Geräte zu nutzen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While connected, open Controls to adjust the pointer, keyboard and clipboard. With the short toolbar, tap More (…) first. Tap the connection status for paired features."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una vez conectado, abre «Controles» para ajustar el puntero, el teclado y el portapapeles. Con la barra de herramientas corta, toca antes Más (…). Toca el estado de la conexión para acceder a las funciones del dispositivo enlazado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une fois la connexion établie, ouvrez « Commandes » pour régler le pointeur, le clavier et le presse-papiers. Avec la barre d’outils courte, touchez d’abord Plus (…). Touchez l’état de la connexion pour accéder aux fonctions liées au jumelage."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कनेक्ट होने पर पॉइंटर, कीबोर्ड और क्लिपबोर्ड की सेटिंग्ज़ बदलने के लिए “कंट्रोल” खोलें। छोटे टूलबार में पहले “और” (…) पर टैप करें। पेयर करने पर मिलने वाली सुविधाओं के लिए कनेक्शन की स्थिति पर टैप करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una volta stabilita la connessione, apri “Controlli” per regolare il puntatore, la tastiera e gli appunti. Con la barra strumenti breve, tocca prima Altro (…). Tocca lo stato della connessione per accedere alle funzioni disponibili con l’abbinamento."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続中に「コントロール」を開くと、ポインタ、キーボード、クリップボードの設定を変更できます。短いツールバーでは、先に「その他」(…) をタップします。ペアリングで使える機能にアクセスするには、接続状況をタップしてください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Após a conexão, abra “Controles” para ajustar o cursor, o teclado e a área de transferência. Com a barra de ferramentas curta, toque primeiro em Mais (…). Toque no status da conexão para acessar os recursos disponíveis após o emparelhamento."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接后，打开“控制”可调整指针、键盘和剪贴板设置。使用精简工具栏时，请先轻点“更多”(…)。轻点连接状态可使用配对后才有的功能。"
           }
         }
       }
@@ -34883,6 +37302,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "指针位于文件夹上时，用双指轻点任意位置。"
+          }
+        }
+      }
+    },
+    "With the short toolbar, tap More (…) first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe bei der kurzen Symbolleiste zuerst auf „Mehr“ (…)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With the short toolbar, tap More (…) first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con la barra de herramientas corta, toca antes Más (…)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec la barre d’outils courte, touchez d’abord Plus (…)."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "छोटे टूलबार में पहले “और” (…) पर टैप करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con la barra strumenti breve, tocca prima Altro (…)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短いツールバーでは、先に「その他」(…) をタップします。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Com a barra de ferramentas curta, toque primeiro em Mais (…)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用精简工具栏时，请先轻点“更多”(…)。"
           }
         }
       }

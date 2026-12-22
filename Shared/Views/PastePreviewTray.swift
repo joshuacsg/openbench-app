@@ -273,6 +273,7 @@ struct SendToMacMenu: View {
     let prepareCamera: () -> Void
     @State private var selection: PhotosPickerItem?
     @State private var photos = false
+    @State private var source = MediaSource.library
     @State private var files = false
     @State private var camera = false
     @State private var warning: String?
@@ -283,7 +284,10 @@ struct SendToMacMenu: View {
             Button(action: compose) { Label("Type or dictate", systemImage: "mic") }
             Button(action: paste) { Label("Review clipboard", systemImage: "doc.on.clipboard") }
             Divider()
-            Button { photos = true } label: {
+            Button { source = .screenshots; photos = true } label: {
+                Label("Screenshots", systemImage: "camera.viewfinder")
+            }
+            Button { source = .library; photos = true } label: {
                 Label("Photos and videos", systemImage: "photo.on.rectangle")
             }
             Button { files = true } label: { Label("Files", systemImage: "folder") }
@@ -314,17 +318,21 @@ struct SendToMacMenu: View {
         .accessibilityLabel("Send to Mac")
         .disabled(loading)
         // Menu items are transient. Present from the persistent toolbar item.
-        .photosPicker(isPresented: $photos, selection: $selection, matching: .any(of: [.images, .videos]))
-        .task(id: selection) {
-            guard let selection else { return }
+        .photosPicker(isPresented: $photos, selection: $selection, matching: source.filter)
+        .onChange(of: selection) { _, picked in
+            guard let picked else { return }
             loading = true
-            defer { loading = false; self.selection = nil }
-            do {
-                guard let media = try await selection.loadTransferable(type: SelectedMedia.self) else {
-                    throw AttachmentFailure.unreadable
-                }
-                if !Task.isCancelled { stage(media.item) }
-            } catch { if !Task.isCancelled { warning = error.localizedDescription } }
+            // Not tied to this view: the toolbar can move this button while a
+            // picture is still loading.
+            Task {
+                defer { loading = false; selection = nil }
+                do {
+                    guard let media = try await picked.loadTransferable(type: SelectedMedia.self) else {
+                        throw AttachmentFailure.unreadable
+                    }
+                    stage(media.item)
+                } catch { warning = error.localizedDescription }
+            }
         }
         .fileImporter(isPresented: $files, allowedContentTypes: [.item]) { result in
             loading = true

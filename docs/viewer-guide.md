@@ -16,7 +16,7 @@ Use FastPort to operate a Mac from an iPhone or iPad. The examples below use an 
   <img src="viewer/accessibility.png" alt="Spanish host picker with accessibility text sizes and a simplified header" width="300">
 </p>
 
-The host picker makes the next actions available even with no discoverable Mac. With large accessibility text, the illustration gives way to the controls. The gear opens searchable settings, including the connection guide, app icon and local viewer protection.
+The host picker makes the next actions available even with no discoverable Mac. With large accessibility text, the illustration gives way to the controls. The gear opens searchable settings, including the connection guide, what’s new, app icon and local viewer protection.
 
 ## Pair the companion
 
@@ -46,6 +46,8 @@ The host picker makes the next actions available even with no discoverable Mac. 
 | Find a command | Tap the Command symbol. Search, choose a manual app preset or use the paired app context. Open a row’s options to customize, pin, move or edit it. A custom shortcut can send one to three key combinations. Check the focused target before running it. |
 | Learn safely | Open **Practice gestures** from the picker or stream settings. Practice click, drag and drop, right-click and scroll locally. |
 
+A new viewer starts with a short toolbar: connection status, keyboard, send, **More** (the ellipsis) and Close. **More** opens the full toolbar and **Fewer controls** returns to the short one. If you used FastPort before this version, you keep the full toolbar. Change it at any time under **Controls ▸ Toolbar**. **Customize toolbar** hides, shows and reorders the buttons for one Mac. Connection, sharing, display and Close buttons always stay visible.
+
 Turn the phone sideways to place the picture beside the keys and pad on a short, wide screen. **Hide controls** gives the picture more room. Tap the ellipsis on the picture to bring the toolbar back.
 
 Open **Controls** for tracking speed, drag lock, pointer following, separate pad, click sounds, clipboard and Watch settings. The viewer stores layout and pointer preferences by host name and video port. A saved nickname only changes the label.
@@ -54,7 +56,7 @@ Open **Controls** for tracking speed, drag lock, pointer following, separate pad
 
 The display button selects an individual monitor or the combined desktop when more than one is available. FastPort remembers the selection and can fall back to a display name after the Mac assigns a new ID. On iPad, the external display controls also support using the device as the input surface for another screen.
 
-In **Mac companion**, choose **Start adaptive display** on a supported Mac. Pick a long edge of 960, 1120, 1280 or 1440 points. A smaller desktop makes text larger. **Match the viewer’s shape** adjusts to the space available after opening controls or rotating. Turn it off for a 16∶10 desktop. External monitor arrangements and adaptive displays are separate modes.
+In **Mac companion**, choose **Start adaptive display** on a supported Mac. Pick a long edge of 960, 1120, 1280 or 1440 points. A smaller desktop makes text larger. **Match the viewer’s shape** adjusts to the space available after opening Mac keys or the trackpad, hiding controls or rotating. **More** and **Fewer controls** don’t resize it. The short toolbar can leave narrow bars above and below the picture instead. Turn it off for a 16∶10 desktop. External monitor arrangements and adaptive displays are separate modes.
 
 - Creating or resizing this monitor briefly restarts streaming. Audio stops and requires an explicit restart. The viewer reconnects and selects the temporary screen once the host reports it.
 - Use **Move focused window** for the selected or next display. This requires macOS Accessibility. Only supported windows can move. **Show keyboard for text fields** also requires a supported focus context. Secure fields are excluded.
@@ -66,7 +68,7 @@ Open the paperclip menu. **Type or dictate** keeps the draft on this device unti
 
 - **Copy to Mac** writes reviewed text to the paired Mac clipboard without typing it. Use this for longer drafts. Text input must fit one control datagram. Paired clipboard text is capped at 16 KiB.
 - For the reverse direction, enable **Receive copied text from Mac** in Controls. The Mac can send a single copy or share new text copies for this session. Shared copies go to the local device clipboard. Automatic sharing excludes common concealed, transient and file pasteboard types. Leave sharing off when handling sensitive text.
-- **Review clipboard**, **Photos and videos**, **Files** and, on supported devices, **Camera** stage content for review. A screenshot can be selected from Photos. Check the destination, size and active Mac app. Sending an attachment requests a paste into the focused app. Photos become PNG. Use Files to preserve original bytes.
+- **Review clipboard**, **Screenshots**, **Photos and videos**, **Files** and, on supported devices, **Camera** stage content for review. **Screenshots** opens the system picker with only your screenshots. FastPort doesn’t ask for photo library access. Check the destination, size and active Mac app. Sending an attachment requests a paste into the focused app. Photos become PNG. Use Files to preserve original bytes.
 - The tray accepts up to 50 MiB total. A metered connection prompts before transfer. Items go one at a time. Stop cancels outstanding work and leaves unsent items in the tray. **Check the Mac before retrying** because bytes already delivered cannot be recalled. Transport completion cannot confirm that the receiving app accepted the paste.
 
 ## Audio and microphone

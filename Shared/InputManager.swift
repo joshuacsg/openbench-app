@@ -312,7 +312,11 @@ public final class InputManager: ObservableObject {
             buttonsDown.remove(button)
         }
         controlRepeater.send(.mouseButton(button: button, pressed: pressed), using: sendControl)
+        if pressed { onPress?() }
     }
+
+    /// Called after a button press goes out. The first-use hint ends on it.
+    var onPress: (() -> Void)?
 
     public func scroll(dx: Double, dy: Double) {
         sendControl?(.mouseScroll(dx: dx, dy: dy))

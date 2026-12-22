@@ -21,6 +21,7 @@ struct ViewerProfile: Equatable {
 
     /// Without a viewer shape to follow there is nothing to match automatically.
     var resizesItself: Bool { autoResize && followViewport }
+    var toolbar = ToolbarLayout()
 
     static func key(for host: FluxHost) -> String {
         let name = host.name.isEmpty ? host.id : host.name
@@ -51,18 +52,25 @@ struct ViewerProfile: Equatable {
         profile.autoResize = values["autoResize"] as? Bool ?? false
         profile.startAdaptive = values["startAdaptive"] as? Bool ?? false
         profile.pointToDialogs = values["pointToDialogs"] as? Bool ?? true
+        profile.toolbar = ToolbarLayout(shown: values["toolbarShown"], hidden: values["toolbarHidden"])
         return profile
     }
 
     func save(_ key: String, defaults: UserDefaults = .standard) {
-        defaults.set(["trackpad": trackpad, "dedicatedPad": dedicatedPad, "dragLock": dragLock,
+        var values = ["trackpad": trackpad, "dedicatedPad": dedicatedPad, "dragLock": dragLock,
                       "followPointer": followPointer, "trackingSpeed": Double(trackingSpeed),
                       "keyClicks": keyClicks, "receiveClipboard": receiveClipboard,
                       "autoKeyboard": autoKeyboard, "padHeight": Double(padHeight),
                       "followViewport": followViewport, "displaySize": displaySize,
                       "keysHeight": Double(keysHeight),
                       "autoResize": autoResize, "startAdaptive": startAdaptive,
-                      "pointToDialogs": pointToDialogs] as [String: Any], forKey: key)
+                      "pointToDialogs": pointToDialogs] as [String: Any]
+        // An untouched toolbar follows later changes to the default order.
+        if toolbar != ToolbarLayout() {
+            values["toolbarShown"] = toolbar.saved.shown
+            values["toolbarHidden"] = toolbar.saved.hidden
+        }
+        defaults.set(values, forKey: key)
     }
 }
 
@@ -72,6 +80,7 @@ struct ViewerPreferences: View {
     @Binding var profile: ViewerProfile
     @Binding var watchPreviewEnabled: Bool
     @AppStorage("watch.controls") private var watchEnabled = false
+    @AppStorage(ToolbarMode.key) private var toolbarMode = ToolbarMode.all
     @Environment(\.dismiss) private var dismiss
     @State private var confirmReset = false
 
@@ -116,6 +125,20 @@ struct ViewerPreferences: View {
                     Text("Tap Look on your Watch for one snapshot of this display. Permission ends when you leave the app, change displays or disconnect.")
                 }
                 Section {
+                    Picker("Toolbar", selection: Binding(
+                        get: { toolbarMode == .essential ? .essential : .all },
+                        set: { toolbarMode = $0 }
+                    )) {
+                        Text("Essential").tag(ToolbarMode.essential)
+                        Text("All controls").tag(ToolbarMode.all)
+                    }
+                    if toolbarMode != .essential {
+                        NavigationLink("Customize toolbar") { ToolbarEditor(layout: $profile.toolbar) }
+                    }
+                } footer: {
+                    Text("Essential shows Keyboard, Send, More and Close on every Mac. A customized toolbar is saved for this Mac.")
+                }
+                Section {
                     Button("Reset controls", role: .destructive) { confirmReset = true }
                 } footer: {
                     Text("These preferences apply to \(hostName) on this device.")
@@ -131,6 +154,8 @@ struct ViewerPreferences: View {
                     profile = ViewerProfile()
                     watchPreviewEnabled = false
                 }
+            } message: {
+                Text("This also restores the toolbar.")
             }
         }
     }

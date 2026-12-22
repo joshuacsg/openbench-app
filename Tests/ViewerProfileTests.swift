@@ -34,8 +34,19 @@ enum ViewerProfileTests {
         let clamped = ViewerProfile.load(otherKey, defaults: defaults)
         precondition(clamped.trackingSpeed == 1 && clamped.padHeight == 90 && clamped.keysHeight == 420)
         precondition(clamped.displaySize == 1280 && !clamped.receiveClipboard)
+
+        // Each Mac keeps its own toolbar. An older profile has none and keeps
+        // its other values, and an untouched one stores nothing.
+        precondition(defaults.dictionary(forKey: key)?["toolbarShown"] == nil)
+        value.toolbar.setHidden(.launchpad, true)
+        value.toolbar.move(from: [0], to: 4)
+        value.save(key, defaults: defaults)
+        let custom = ViewerProfile.load(key, defaults: defaults)
+        precondition(custom == value && custom.toolbar != ToolbarLayout() && custom.trackingSpeed == 1.75)
+        precondition(ViewerProfile.load(otherKey, defaults: defaults).toolbar == ToolbarLayout())
         ViewerProfile().save(key, defaults: defaults)
         precondition(!ViewerProfile.load(key, defaults: defaults).receiveClipboard)
+        precondition(ViewerProfile.load(key, defaults: defaults) == ViewerProfile())
         checkDisplayOptions(key, defaults)
         print("Per-Mac settings, opt-ins, nickname changes, clamping and reset passed")
     }

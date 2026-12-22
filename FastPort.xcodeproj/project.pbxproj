@@ -106,6 +106,14 @@
 		719DAC1C2D01B559CC6587C8 /* HostIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56CCAE7475572EB29F97ED33 /* HostIdentity.swift */; };
 		4346671821D0DF30A464BA95 /* HostIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56CCAE7475572EB29F97ED33 /* HostIdentity.swift */; };
 		2427EB7002B8EF40BAFC24D0 /* HostIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56CCAE7475572EB29F97ED33 /* HostIdentity.swift */; };
+		8DAC767E87126A1FCE34B07F /* HostPower.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EFE63044E41C81883A0BE3C /* HostPower.swift */; };
+		E022653BEBC81ADA8738FFC5 /* MacPowerReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ACA9F3B22B19A72260ADB5C /* MacPowerReading.swift */; };
+		95CFBFF356F27A9C62A28D55 /* MacPowerReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ACA9F3B22B19A72260ADB5C /* MacPowerReading.swift */; };
+		B6C4677FBC38ECA9D0770B8F /* MediaSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B409757175E048DA595A17C /* MediaSource.swift */; };
+		9BA08B5B76A74F1F3BCE12C6 /* ReleaseNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCC9D54C840F3810EA95ECBE /* ReleaseNotes.swift */; };
+		1A34CF54F13E3107B6FBBE82 /* ToolbarEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25745A3B051616BA8FB326E1 /* ToolbarEditor.swift */; };
+		83B9A0E3C2B69CD47B852FA1 /* ToolbarLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E216BCA8A6EEEA4225A12E6 /* ToolbarLayout.swift */; };
+		9765A98DA784D87ACAC34B1F /* ToolbarMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF11FC086047E9266B921537 /* ToolbarMode.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -237,6 +245,13 @@
 		79874F26FCEC49CFDD589F17 /* ListeningCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ListeningCard.swift"; sourceTree = SOURCE_ROOT; };
 		E4EABFEC987263F00C9F7CA8 /* ConnectionAnnouncer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/ConnectionAnnouncer.swift"; sourceTree = SOURCE_ROOT; };
 		56CCAE7475572EB29F97ED33 /* HostIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/HostIdentity.swift"; sourceTree = SOURCE_ROOT; };
+		9EFE63044E41C81883A0BE3C /* HostPower.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostPower.swift"; sourceTree = SOURCE_ROOT; };
+		1ACA9F3B22B19A72260ADB5C /* MacPowerReading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/MacPowerReading.swift"; sourceTree = SOURCE_ROOT; };
+		3B409757175E048DA595A17C /* MediaSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/MediaSource.swift"; sourceTree = SOURCE_ROOT; };
+		FCC9D54C840F3810EA95ECBE /* ReleaseNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ReleaseNotes.swift"; sourceTree = SOURCE_ROOT; };
+		25745A3B051616BA8FB326E1 /* ToolbarEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ToolbarEditor.swift"; sourceTree = SOURCE_ROOT; };
+		8E216BCA8A6EEEA4225A12E6 /* ToolbarLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ToolbarLayout.swift"; sourceTree = SOURCE_ROOT; };
+		CF11FC086047E9266B921537 /* ToolbarMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ToolbarMode.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -317,6 +332,11 @@
 				4B65527CDB46AB1201DAEA85 /* WorkspaceStart.swift */,
 				4969E05838547DCA82AC1779 /* DisplayGuide.swift */,
 				79874F26FCEC49CFDD589F17 /* ListeningCard.swift */,
+				3B409757175E048DA595A17C /* MediaSource.swift */,
+				FCC9D54C840F3810EA95ECBE /* ReleaseNotes.swift */,
+				25745A3B051616BA8FB326E1 /* ToolbarEditor.swift */,
+				8E216BCA8A6EEEA4225A12E6 /* ToolbarLayout.swift */,
+				CF11FC086047E9266B921537 /* ToolbarMode.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -339,6 +359,7 @@
 				E25E9141F5F081C13C193263 /* DisplayHint.swift */,
 				E4EABFEC987263F00C9F7CA8 /* ConnectionAnnouncer.swift */,
 				56CCAE7475572EB29F97ED33 /* HostIdentity.swift */,
+				1ACA9F3B22B19A72260ADB5C /* MacPowerReading.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -363,6 +384,7 @@
 				272CE6A158C36727F7E76480 /* HostFeatures.swift */,
 				A6744C89A05A417B1D2E2FFD /* AudioStopFeature.swift */,
 				36826C0B450DE964F59B6DA5 /* FocusDisplayFeature.swift */,
+				9EFE63044E41C81883A0BE3C /* HostPower.swift */,
 			);
 			path = Host;
 			sourceTree = "<group>";
@@ -634,6 +656,12 @@
 				973EDEA19C3A4DA161F54DFF /* ListeningCard.swift in Sources */,
 				2864A7E8EEED0767D22D2F96 /* ConnectionAnnouncer.swift in Sources */,
 				719DAC1C2D01B559CC6587C8 /* HostIdentity.swift in Sources */,
+				E022653BEBC81ADA8738FFC5 /* MacPowerReading.swift in Sources */,
+				B6C4677FBC38ECA9D0770B8F /* MediaSource.swift in Sources */,
+				9BA08B5B76A74F1F3BCE12C6 /* ReleaseNotes.swift in Sources */,
+				1A34CF54F13E3107B6FBBE82 /* ToolbarEditor.swift in Sources */,
+				83B9A0E3C2B69CD47B852FA1 /* ToolbarLayout.swift in Sources */,
+				9765A98DA784D87ACAC34B1F /* ToolbarMode.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -687,6 +715,8 @@
 				B2402A0F425E9FA37DF2FF5D /* AudioStopFeature.swift in Sources */,
 				0B547EDCAF3EEFEC45EFC00D /* FocusDisplayFeature.swift in Sources */,
 				4346671821D0DF30A464BA95 /* HostIdentity.swift in Sources */,
+				8DAC767E87126A1FCE34B07F /* HostPower.swift in Sources */,
+				95CFBFF356F27A9C62A28D55 /* MacPowerReading.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

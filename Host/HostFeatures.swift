@@ -8,5 +8,6 @@ enum HostFeatures {
         companion.onAudioStop = { audioStop.report(MacAudioStop($0)) }
         let commands = MacCommands()
         companion.register(FocusDisplayFeature { commands.focusedDisplay() })
+        companion.register(HostPower())
     }
 }

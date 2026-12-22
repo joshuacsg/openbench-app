@@ -23,6 +23,14 @@ struct InputDeckGeometry {
         video = CGSize(width: sideBySide ? width - controlsWidth - 8 : width,
                        height: sideBySide ? height : max(0, height - pad - keys - CGFloat(count) * Self.handle))
     }
+
+    /// Room for the picture and its controls. `keyboardTop` is measured from the
+    /// top of that room, and `reserve` is taken off the top first.
+    static func available(_ size: CGSize, keyboardTop: CGFloat?, reserve: CGFloat = 0) -> CGSize {
+        let height = size.height - reserve
+        guard let keyboardTop else { return CGSize(width: size.width, height: height) }
+        return CGSize(width: size.width, height: min(height, max(70, keyboardTop - reserve - 4)))
+    }
 }
 
 #if canImport(UIKit)
@@ -67,15 +75,16 @@ struct ViewerWorkspace<Picture: View>: View {
     let cursor: StreamCursorState
     @Binding var scale: CGFloat
     @Binding var offset: CGPoint
+    /// Room above the picture that must not shape a temporary Mac display.
+    let toolbarReserve: CGFloat
+    @Binding var displayArea: CGSize
     @ViewBuilder let picture: () -> Picture
     @StateObject private var keyboard = DockedKeyboardTracker()
 
     var body: some View {
         GeometryReader { geometry in
             let available = availableSize(in: geometry)
-            let deck = InputDeckGeometry(size: available,
-                padHeight: profile.dedicatedPad ? profile.padHeight : nil,
-                keysHeight: showKeys ? profile.keysHeight : nil)
+            let deck = self.deck(in: available)
             let layout = deck.sideBySide ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 0))
             layout {
                 picture()
@@ -98,15 +107,21 @@ struct ViewerWorkspace<Picture: View>: View {
                 }
             }
             .frame(width: available.width, height: available.height, alignment: .top)
+            .onChange(of: self.deck(in: availableSize(in: geometry, reserve: toolbarReserve)).video, initial: true) { _, size in
+                displayArea = size
+            }
         }
     }
 
-    private func availableSize(in geometry: GeometryProxy) -> CGSize {
-        var size = geometry.size
-        if systemKeyboard, let top = keyboard.dockedTop {
-            size.height = min(size.height, max(70, top - geometry.frame(in: .global).minY - 4))
-        }
-        return size
+    private func deck(in size: CGSize) -> InputDeckGeometry {
+        InputDeckGeometry(size: size,
+            padHeight: profile.dedicatedPad ? profile.padHeight : nil,
+            keysHeight: showKeys ? profile.keysHeight : nil)
+    }
+
+    private func availableSize(in geometry: GeometryProxy, reserve: CGFloat = 0) -> CGSize {
+        let top = systemKeyboard ? keyboard.dockedTop.map { $0 - geometry.frame(in: .global).minY } : nil
+        return InputDeckGeometry.available(geometry.size, keyboardTop: top, reserve: reserve)
     }
 
     private func trackpad(video: CGSize) -> some View {
