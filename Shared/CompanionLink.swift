@@ -249,8 +249,13 @@ final class CompanionLink {
         lastContact = .now
         timer = Task { [weak self] in
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                let due = ContinuousClock.now + .seconds(2)
+                do { try await Task.sleep(until: due, clock: .continuous) } catch { return }
                 guard let self, !self.closed else { return }
+                // A round this late means this process was held up itself, and
+                // what the peer sent meanwhile is still unread. That is not silence.
+                let late = due.duration(to: .now)
+                if late > .seconds(1) { self.lastContact = min(.now, self.lastContact + late) }
                 if self.lastContact.duration(to: .now) > .seconds(8) { self.close(); return }
                 if self.ready { self.send(.heartbeat) }
             }

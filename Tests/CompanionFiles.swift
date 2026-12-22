@@ -81,6 +81,7 @@ private extension CompanionSessionTests {
     func files() async throws {
         try await olderFileViewer()
         try await saveWithAudio()
+        try await heldUp()
         try await saveInterrupted()
         try await fetchInterrupted()
         try await sharedJobEnds()
@@ -90,6 +91,15 @@ private extension CompanionSessionTests {
 
     func reconnect() async throws {
         try await wait("reconnected", timeout: .seconds(20)) { viewer.ready && host.connected }
+    }
+
+    /// A busy Mac can hold this process up for longer than the link waits for
+    /// its peer. That closed the link during a save, though nobody had left.
+    func heldUp() async throws {
+        let peer = host.peer
+        usleep(9_000_000)
+        try await Task.sleep(for: .seconds(3))
+        try check(peer != nil && host.peer === peer && viewer.ready, "a stall of our own closed the link")
     }
 
     func saveWithAudio() async throws {
