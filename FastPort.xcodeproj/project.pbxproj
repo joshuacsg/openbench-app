@@ -95,6 +95,8 @@
 		1FB400159DD0CEF742FDF811 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */; };
 		1A7012C699AAFE148B0BD9E8 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */; };
 		2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 272CE6A158C36727F7E76480 /* HostFeatures.swift */; };
+		C2C8C206B2031E8693FE8EC9 /* PictureFreshness.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A1DC3B812DD674C6ABC69AF /* PictureFreshness.swift */; };
+		A6AF8617FD8BE2EF51737454 /* PictureFreshness.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A1DC3B812DD674C6ABC69AF /* PictureFreshness.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -218,6 +220,7 @@
 		FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "iOS/AppShortcuts.xcstrings"; sourceTree = "<group>"; };
 		097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "MacHost/InfoPlist.xcstrings"; sourceTree = "<group>"; };
 		272CE6A158C36727F7E76480 /* HostFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostFeatures.swift"; sourceTree = SOURCE_ROOT; };
+		2A1DC3B812DD674C6ABC69AF /* PictureFreshness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/PictureFreshness.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -314,6 +317,7 @@
 				BB0000FA57704700000000F1 /* ClipboardBlobSender.swift */,
 				F288A358E2BC0C047EC292A5 /* VideoDecoder.swift */,
 				4402BD0AD87BC4431C4B1F7E /* Views */,
+				2A1DC3B812DD674C6ABC69AF /* PictureFreshness.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -601,6 +605,7 @@
 				CAFECE000000000000000014 /* CompanionBridge.swift in Sources */,
 				CAFECE000000000000000015 /* ViewerIntent.swift in Sources */,
 				CAFECE000000000000000018 /* RemoteProtocol.swift in Sources */,
+				C2C8C206B2031E8693FE8EC9 /* PictureFreshness.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -628,6 +633,7 @@
 				BB0000FA57704700000000F3 /* ClipboardBlobSender.swift in Sources */,
 				A02AFDF6FF6E98692673E4C9 /* TrustPromptView.swift in Sources */,
 				8425F7EBAD9F10247F8CEB6D /* VideoDecoder.swift in Sources */,
+				A6AF8617FD8BE2EF51737454 /* PictureFreshness.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

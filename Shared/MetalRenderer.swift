@@ -26,6 +26,7 @@ public final class MetalRenderer {
 
     /// One latest-frame slot, rather than one queued closure per frame.
     private var pendingBuffer: CVPixelBuffer?
+    private var pendingCaptureUs: UInt64 = 0
     private let lock = NSLock()
 
     private var presentationScheduled = false
@@ -33,6 +34,11 @@ public final class MetalRenderer {
     private let renderQueue = DispatchQueue(label: "fastport.video.render", qos: .userInteractive)
     private let inFlight = DispatchSemaphore(value: 2)
     private let geometryLock = NSLock()
+
+    /// The capture time of a frame that was on the glass, and when. Called on
+    /// a Metal thread. Set before the first `enqueue`. A dropped drawable
+    /// reports nothing.
+    public var onPresented: (@Sendable (_ captureUs: UInt64, _ time: TimeInterval) -> Void)?
 
     public init?() {
         guard let device = MTLCreateSystemDefaultDevice(),
@@ -69,13 +75,14 @@ public final class MetalRenderer {
 
     /// Enqueue a decoded frame for immediate off-main presentation.
     /// Thread-safe; called from the decode callback.
-    public func enqueue(_ pixelBuffer: CVPixelBuffer) {
+    public func enqueue(_ pixelBuffer: CVPixelBuffer, captureUs: UInt64 = 0) {
         lock.lock()
         guard !stopped else {
             lock.unlock()
             return
         }
         pendingBuffer = pixelBuffer
+        pendingCaptureUs = captureUs
         lock.unlock()
         presentIfNeeded()
     }
@@ -125,12 +132,13 @@ public final class MetalRenderer {
                 return
             }
             pendingBuffer = nil
+            let captureUs = pendingCaptureUs
             lock.unlock()
-            autoreleasepool { render(pb) }
+            autoreleasepool { render(pb, captureUs: captureUs) }
         }
     }
 
-    private func render(_ pb: CVPixelBuffer) {
+    private func render(_ pb: CVPixelBuffer, captureUs: UInt64) {
         var submitted = false
         defer { if !submitted { inFlight.signal() } }
 
@@ -200,6 +208,18 @@ public final class MetalRenderer {
                 CVMetalTextureCacheFlush(cache, 0)
             }
             slots.signal()
+        }
+        if let onPresented {
+            #if targetEnvironment(simulator)
+            // The simulator has no presentation times.
+            commandBuffer.addCompletedHandler { buffer in
+                if buffer.status == .completed { onPresented(captureUs, ProcessInfo.processInfo.systemUptime) }
+            }
+            #else
+            drawable.addPresentedHandler { drawable in
+                if drawable.presentedTime > 0 { onPresented(captureUs, drawable.presentedTime) }
+            }
+            #endif
         }
         commandBuffer.present(drawable)
         submitted = true

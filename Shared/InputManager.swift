@@ -255,6 +255,7 @@ public final class InputManager: ObservableObject {
         didSet {
             cancelPendingControls()
             buttonsDown.removeAll()
+            keysDown.removeAll()
             routeID = sendControl == nil ? nil : UUID()
         }
     }
@@ -287,7 +288,15 @@ public final class InputManager: ObservableObject {
     }
 
     /// Buttons we believe are currently held on the host.
-    private var buttonsDown = Set<UInt8>()
+    private(set) var buttonsDown = Set<UInt8>()
+    /// Keys likewise, with the modifiers they were pressed with.
+    private(set) var keysDown: [String: UInt16] = [:]
+
+    /// Let go of every held button and key once.
+    public func releaseHeld() {
+        for button in buttonsDown { mouseButton(button, pressed: false) }
+        for (key, modifiers) in keysDown { keyUp(key, modifiers: modifiers) }
+    }
 
     public func mouseButton(_ button: UInt8, pressed: Bool) {
         guard let sendControl else { return }
@@ -347,11 +356,13 @@ public final class InputManager: ObservableObject {
 
     public func keyDown(_ key: String, modifiers: UInt16 = 0) {
         guard let sendControl else { return }
+        keysDown[key] = modifiers
         controlRepeater.send(.keyEvent(key: key, modifiers: modifiers, pressed: true), using: sendControl)
     }
 
     public func keyUp(_ key: String, modifiers: UInt16 = 0) {
         guard let sendControl else { return }
+        keysDown.removeValue(forKey: key)
         controlRepeater.send(.keyEvent(key: key, modifiers: modifiers, pressed: false), using: sendControl)
     }
 

@@ -16,7 +16,7 @@ cleanup() {
 }
 trap cleanup EXIT
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" -parse-as-library \
-    Tests/StreamIdentity.swift Shared/{CompanionLink,StreamSession,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
+    Tests/StreamIdentity.swift Shared/{CompanionLink,PictureFreshness,StreamSession,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
     -o "$work/identity"
 # The benchmark echo command has no display or input hooks. Bind only to loopback.
 "$flux" serve --bind 127.0.0.1:0 --cert-out "$work/echo.pem" >"$work/echo.log" 2>&1 &
