@@ -21,6 +21,10 @@ final class HostManager: ObservableObject {
     @Published var currentFps: Int = 0
     @Published var bitrateMbps: Double = 0
     @Published var statusMessage: String = "Idle"
+    /// Every viewer the engine reports, paired or not.
+    @Published private(set) var viewers = EngineViewers()
+    /// Receives each complete engine line, without color codes, in order.
+    var onEngineLine: ((String) -> Void)?
 
     /// Ports the flux-host subprocess actually bound, parsed from its
     /// "pixel listen" / "pen listen" log lines (authoritative even if
@@ -250,12 +254,18 @@ final class HostManager: ObservableObject {
         outputPipe = pipe
 
         // Read output asynchronously and parse stats.
-        pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+        viewers = EngineViewers()
+        engineLines = EngineLines()
+        pipe.fileHandleForReading.readabilityHandler = { [weak self, weak pipe] handle in
             let data = handle.availableData
-            guard !data.isEmpty,
-                  let text = String(data: data, encoding: .utf8) else { return }
-            Task { @MainActor [weak self] in
-                self?.parseOutput(text)
+            // At end of file the handler would otherwise fire continuously.
+            if data.isEmpty { handle.readabilityHandler = nil }
+            // The main queue keeps reads in order. Separate tasks need not.
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, let pipe, self.outputPipe === pipe else { return }
+                    self.receiveOutput(data)
+                }
             }
         }
 
@@ -270,6 +280,7 @@ final class HostManager: ObservableObject {
                 if let current = self.process, current !== proc { return }
                 self.process = nil
                 self.outputPipe = nil
+                self.viewers = EngineViewers()
                 self.currentFps = 0
                 self.bitrateMbps = 0
                 self.livePixelPort = nil
@@ -326,14 +337,11 @@ final class HostManager: ObservableObject {
             return
         }
         exitingProcesses.insert(ObjectIdentifier(proc))
-        proc.terminate()
-        // Give it a moment, then force kill if needed.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 2) {
-            if proc.isRunning { proc.interrupt() }
-        }
+        EngineProcess.end(proc)
         process = nil
         outputPipe?.fileHandleForReading.readabilityHandler = nil
         outputPipe = nil
+        viewers = EngineViewers()
     }
 
     // MARK: - Output parsing
@@ -352,59 +360,56 @@ final class HostManager: ObservableObject {
         }
     }
 
-    private func parseOutput(_ rawText: String) {
-        // Strip ANSI color codes the tracing subscriber emits so the regex
-        // parsing (and the on-disk log) stay clean.
-        let text = rawText.replacingOccurrences(
-            of: "\u{1B}\\[[0-9;]*m", with: "", options: .regularExpression)
-        print("[flux-host] \(text)")
+    private var engineLines = EngineLines()
+
+    /// Empty data is the end of the engine's output.
+    private func receiveOutput(_ data: Data) {
+        let lines = data.isEmpty ? engineLines.finish().map { [$0] } ?? [] : engineLines.append(data)
+        guard !lines.isEmpty else { return }
+        let text = lines.joined(separator: "\n") + "\n"
+        print("[flux-host] \(text)", terminator: "")
         Self.appendToLog(text)
-        for line in text.components(separatedBy: .newlines) {
-            if line.contains("stream stats") {
-                if let fpsMatch = line.range(of: #"fps=(\d+)"#, options: .regularExpression) {
-                    let fpsStr = line[fpsMatch].dropFirst(4)
-                    currentFps = Int(fpsStr) ?? 0
-                }
-                if let mbpsMatch = line.range(of: #"mbps=([0-9.]+)"#, options: .regularExpression) {
-                    let mbpsStr = line[mbpsMatch].dropFirst(5)
-                    bitrateMbps = Double(mbpsStr) ?? 0
-                }
-            } else if line.contains("pixel client connected") {
-                statusMessage = "Client connected"
-            } else if line.contains("pixel listen") {
-                statusMessage = "Listening"
-                livePixelPort = Self.parsePort(from: line)
-            } else if line.contains("pen") && line.contains("listen") {
-                livePenPort = Self.parsePort(from: line)
-            } else if line.contains("bonjour") || line.contains("advertising") {
-                statusMessage = "Advertising"
-            } else if line.contains("pixel send_datagram failed") {
+        lines.forEach(parseOutput)
+    }
+
+    private func parseOutput(_ line: String) {
+        onEngineLine?(line)
+        for event in EngineEvent.parse(line) {
+            let before = viewers.count
+            var next = viewers
+            next.apply(event)
+            // Most lines come from a viewer already counted. Don't redraw for them.
+            if next != viewers { viewers = next }
+            if viewers.count == .none, before != .none {
                 statusMessage = "Client disconnected"
                 currentFps = 0
                 bitrateMbps = 0
-            } else if line.contains("effective stream settings") {
+            } else if case .connected = event { statusMessage = "Client connected" }
+            switch event {
+            case .stats(let fps, let mbps):
+                // The report after the last viewer left still counts its
+                // frames, and no later one arrives to correct it.
+                guard viewers.count != .none else { break }
+                currentFps = fps
+                bitrateMbps = mbps
+            case .listening(let port):
+                statusMessage = "Listening"
+                livePixelPort = port
+            case .penListening(let port): livePenPort = port
+            case .advertising:
+                if viewers.count == .none { statusMessage = "Advertising" }
+            case .settings(let fps, let bitrate, let dimension):
                 // Two-way settings: mirror the host's active settings into
                 // the menu-bar UI without triggering another restart (a
                 // viewer-initiated change already applied on the host).
                 applyingRemoteSettings = true
-                if let m = line.range(of: #"fps=(\d+)"#, options: .regularExpression),
-                   let v = UInt32(line[m].dropFirst(4)) { fps = v }
-                if let m = line.range(of: #"bitrate_kbps=(\d+)"#, options: .regularExpression),
-                   let v = UInt32(line[m].dropFirst(13)) { bitrateKbps = v }
-                if let m = line.range(of: #"max_dimension_px=(\d+)"#, options: .regularExpression),
-                   let v = UInt32(line[m].dropFirst(17)) { maxDimension = v }
+                if let fps { self.fps = fps }
+                if let bitrate { bitrateKbps = bitrate }
+                if let dimension { maxDimension = dimension }
                 applyingRemoteSettings = false
+            case .connected, .viewer, .ended: break
             }
         }
-    }
-
-    /// Extract the port from a flux-host listen line, e.g.
-    /// `  pixel listen   : 0.0.0.0:9000`.
-    private static func parsePort(from line: String) -> UInt16? {
-        guard let match = line.range(of: #":(\d+)\s*$"#, options: .regularExpression) else {
-            return nil
-        }
-        return UInt16(line[match].dropFirst().trimmingCharacters(in: .whitespaces))
     }
 
     /// The Mac's primary LAN IPv4 address (en0 preferred, otherwise the
