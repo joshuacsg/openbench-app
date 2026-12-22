@@ -183,7 +183,7 @@ final class ReviewedInputFeature<Target>: HostFeature {
                 emit?(.result(id: id, epoch: epoch, result: record.result))
             } else if let binding {
                 emit?(.noRecord(id: id, epoch: epoch, complete: covers(binding)))
-            } // A viewer that names no binding would take any answer for a no.
+            } // An older viewer names none, and reads any `noRecord` as "not received".
         case .send(let id, let token, let binding, let text, let returnKey):
             if running?.id == id { return }
             if let record = records.last(where: { $0.id == id }) {
