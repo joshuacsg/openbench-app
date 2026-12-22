@@ -781,7 +781,7 @@ struct StreamView: View {
             .overlay(alignment: .top) {
                 if session.videoReady || monitorDrivesInput {
                     DisplayNotices(guide: guide, companion: companion, displays: session.availableDisplays,
-                                   companionReachable: companion.state == .connecting || companion.ready || companion.resizing,
+                                   companionReachable: companion.reachable,
                                    follow: followHint, goBack: goBack)
                         .padding(.top, compactChrome ? 56 : topInset + 8)
                 }
@@ -1215,7 +1215,8 @@ struct StreamView: View {
     private func selectDisplay(_ displayID: UInt32?, remember: Bool = true) {
 #if canImport(UIKit)
         cancelInput()
-        choosingDisplay = displayID != selectedDisplayID
+        choosingDisplay = true
+        if remember { guide.cancelStart() }
 #endif
         selectedDisplayID = displayID
         var persistent = remember
@@ -1277,6 +1278,7 @@ struct StreamView: View {
                 },
                 onPointerMoved: { pt in cursor.position = pt },
                 onViewportChanged: { scale, offset in
+                    if scale > 1.01 { guide.cancelStart() }
                     viewportScale = scale
                     viewportOffset = offset
                 }

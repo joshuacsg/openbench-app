@@ -109,6 +109,8 @@ final class ViewerCompanion: ObservableObject {
     private var displayChanged: ContinuousClock.Instant?
     private var issueTimer: Task<Void, Never>?
     var ready: Bool { state == .ready }
+    /// False once a first attempt has failed, until the Mac does answer.
+    var reachable: Bool { ready || resizing || state == .connecting && retries == 0 }
 
     init() {
         audio.onInterruption = { [weak self] reason in
