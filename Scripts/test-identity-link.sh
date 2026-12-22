@@ -35,8 +35,8 @@ perl -0pe 's/^\@main \@MainActor\n.*//ms; s/^\@MainActor\nfinal class InputManag
     Tests/CompanionSessionTests.swift >> "$session"
 cat Tests/IdentityLinkTests.swift >> "$session"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
-    -module-cache-path "$work/cache" -parse-as-library -D COMPANION_SESSION_TEST "$session" iOS/CommandPalette.swift \
-    Shared/{CompanionLink,HostIdentity,StreamSession,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
+    -module-cache-path "$work/cache" -parse-as-library -D COMPANION_SESSION_TEST "$session" iOS/{CommandPalette,ViewerAudio}.swift \
+    Shared/{CompanionLink,HostIdentity,StreamSession,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,ViewerAuth,PictureFreshness,CertificateStore,Views/TrustPromptView}.swift \
     -o "$work/check"
 
 ports=()
