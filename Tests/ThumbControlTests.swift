@@ -194,7 +194,7 @@ private enum ThumbControlTests {
     static func testMinimapCorner() {
         let canvas = CGSize(width: 1920, height: 1248)
         func panel(_ pane: CGSize, _ taken: [CGRect], left: Bool = false, top: Bool = false) -> CGRect {
-            let layout = MinimapLayout(bounds: pane, canvas: canvas)
+            let layout = MinimapLayout.fitting(bounds: pane, canvas: canvas, avoiding: taken)
             let corner = layout.corner(left: left, top: top, avoiding: taken)
             let middle = layout.center(left: corner.left, top: corner.top)
             return CGRect(x: middle.x - layout.panel.width / 2, y: middle.y - layout.panel.height / 2,
@@ -204,7 +204,9 @@ private enum ThumbControlTests {
         let usual = panel(phone, [])
         precondition(usual.midX > 187 && usual.midY > 221, "Lower right when nothing is in the way")
         precondition(panel(phone, [], left: true, top: true).midX < 187)
-        for pane in [phone, CGSize(width: 374, height: 177), CGSize(width: 393, height: 681), CGSize(width: 744, height: 250),
+        precondition(MinimapLayout.fitting(bounds: phone, canvas: canvas, avoiding: []).compact == false)
+        let phones = stride(from: CGFloat(177), through: 700, by: 4).map { CGSize(width: 374, height: $0) }
+        for pane in phones + [phone, CGSize(width: 374, height: 177), CGSize(width: 393, height: 681), CGSize(width: 744, height: 250),
                      CGSize(width: 1024, height: 884)] {
             for edge in [ThumbEdge.left, .right] {
                 let strip = ThumbControlGeometry(pane: pane, edge: edge)!

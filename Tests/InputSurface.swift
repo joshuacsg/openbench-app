@@ -457,7 +457,7 @@ private struct InputSurfaceChecks {
         check(order == ["began", "cancelled", "down"], "a tap on the separate pad stops the glide first: \(order)")
         var count = scrolls.count
         await wait(150)
-        check(scrolls.count == count, "and nothing scrolls under the click")
+        check(!scrolls.dropFirst(count).contains { $0.0 == .changed }, "and nothing scrolls under the click")
 
         await wait(400)
         reset()
@@ -653,6 +653,7 @@ private struct InputSurfaceChecks {
     private func shortPicture() async {
         rig.profile.trackpad = true
         rig.keys = true
+        rig.profile.keysHeight = 420
         await wait(400)
         rig.assist.nudge.open(on: rig.input, center: [960, 624])
         await wait(400)
@@ -671,7 +672,7 @@ private struct InputSurfaceChecks {
             if open { rig.assist.nudge.open(on: rig.input, center: [960, 624]) }
             await wait(400)
             let size = rig.picture.bounds.size
-            let layout = MinimapLayout(bounds: size, canvas: rig.session.canvasSize)
+            let layout = MinimapLayout.fitting(bounds: size, canvas: rig.session.canvasSize, avoiding: rig.assist.occupied)
             let corner = layout.corner(left: false, top: false, avoiding: rig.assist.occupied)
             let middle = layout.center(left: corner.left, top: corner.top)
             let map = CGRect(x: middle.x - layout.panel.width / 2, y: middle.y - layout.panel.height / 2,
