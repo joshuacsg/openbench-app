@@ -41,7 +41,6 @@ struct HostCompanionControls: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if companion.enabled { HostAccessOptions() }
             if companion.status.listening || companion.status.microphone {
                 HStack {
                     if companion.status.listening {
@@ -57,6 +56,7 @@ struct HostCompanionControls: View {
             if companion.status.displayID != nil {
                 Label("Adaptive display in use", systemImage: "display.2").font(.caption)
             }
+            if companion.enabled { HostAccessOptions() }
             if !streaming {
                 Button {
                     pairing = true

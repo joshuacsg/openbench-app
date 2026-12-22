@@ -104,7 +104,7 @@ final class MacCommands {
         }
     }
 
-    struct Target {
+    private struct Target {
         let app: NSRunningApplication
         let bundleID: String
         let element: AXUIElement
@@ -117,7 +117,7 @@ final class MacCommands {
             && NSWorkspace.shared.frontmostApplication == app
     }
 
-    func target(_ ax: MacAX) throws -> Target {
+    private func target(_ ax: MacAX) throws -> Target {
         guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication,
               app.activationPolicy == .regular, app != NSRunningApplication.current,
               let url = app.bundleURL, !url.path.hasPrefix("/System/Library/"),
@@ -153,6 +153,14 @@ final class MacCommands {
         guard current.app == original.app, CFEqual(current.window, original.window) else {
             throw Failure.unavailable
         }
+    }
+}
+
+extension MacCommands {
+    /// The app and window that pass every check above, for other features.
+    func eligible() -> (app: NSRunningApplication, bundleID: String, window: AXUIElement)? {
+        guard let target = try? target(MacAX(milliseconds: 60)) else { return nil }
+        return (target.app, target.bundleID, target.window)
     }
 }
 

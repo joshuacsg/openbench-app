@@ -27,8 +27,7 @@ struct MacPlace: Equatable, Sendable {
 extension MacCommands {
     /// Same app, window, sheet and secure field rules as the fixed commands.
     func place() -> MacPlace? {
-        guard let target = try? target(MacAX(milliseconds: 60)) else { return nil }
-        return MacPlace(app: target.app, bundleID: target.bundleID, window: MacElement(ref: target.window))
+        eligible().map { MacPlace(app: $0.app, bundleID: $0.bundleID, window: MacElement(ref: $0.window)) }
     }
 }
 
