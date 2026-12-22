@@ -297,6 +297,8 @@ struct NearbyControlsPanel: View {
                 HStack(spacing: 8) { actions }
                 VStack(alignment: .leading, spacing: 8) { actions }
             }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
         }
         .padding(16)
         .frame(maxWidth: 460, alignment: .leading)
