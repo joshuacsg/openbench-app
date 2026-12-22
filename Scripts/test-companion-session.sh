@@ -29,11 +29,12 @@ if grep -En 'Companion(Link\.(port|parameters)|Key)|UserDefaults|^import (AppKit
     exit 1
 fi
 echo '#sourceLocation(file: "Tests/CompanionSessionTests.swift", line: 1)' >> "$session"
-cat Tests/CompanionSessionTests.swift >> "$session"
+cat Tests/CompanionSessionTests.swift Tests/CompanionFiles.swift >> "$session"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     -module-cache-path "$work/cache" -parse-as-library -D COMPANION_SESSION_TEST \
-    Shared/{CompanionLink,HostIdentity,SharingEndMessage}.swift \
-    iOS/{CommandPalette,ViewerAudio,WorkspaceStart,SharingEnd}.swift \
+    Shared/{CompanionLink,FileTransfer,HostIdentity,SharingEndMessage}.swift \
+    iOS/{CommandPalette,ViewerAudio,WorkspaceStart,SharingEnd,FileSaver,FileFetchView,SharedJobView,MacFiles}.swift \
     Host/{AudioStopFeature,FocusDisplayFeature,SharingDeadline,HostSharingDeadline,LocalOwner}.swift \
+    Host/{FileInbox,FileOutbox,FinderSelection,SharedJob,HostFileControls,HostJobControls}.swift \
     "$session" -o "$work/check"
 "$work/check" "$work/fixture.pem"

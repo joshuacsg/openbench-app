@@ -180,6 +180,7 @@ struct HostApp: App {
                 HostCompanionControls(companion: hostManager.companion, clipboard: hostManager.sharedText,
                                       streaming: hostManager.isRunning || !hostManager.exitingProcesses.isEmpty)
                 LostDeviceButton(lostDevice: hostManager.lostDevice)
+                HostFileControls(companion: hostManager.companion)
 
                 Divider()
 

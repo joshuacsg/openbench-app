@@ -249,7 +249,7 @@ private final class CompanionSessionTests {
 
     static func main() async {
         // Independent of the main actor, so a stalled callback cannot hang CI.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 110) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + 300) {
             FileHandle.standardError.write(Data("Companion session watchdog expired\n".utf8))
             exit(2)
         }
@@ -290,12 +290,14 @@ private final class CompanionSessionTests {
             self?.focusReads += 1
             return self?.macFocus
         })
+        try installFiles()
         viewer.verifiedHosts = verified
         viewer.onIdentity = { [unowned self] in verdicts.append($0); asked.append($1) }
         try await pair()
         try await features()
         try await identity()
         try await busyIdentity()
+        try await files()
         try await copyText()
         try await actions()
         try await adaptive()
@@ -313,6 +315,7 @@ private final class CompanionSessionTests {
         try await workspaceStart()
         try await olderViewer()
         try await terminate()
+        try filesRevoked()
         try await lostDevice()
     }
 

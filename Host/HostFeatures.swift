@@ -14,5 +14,6 @@ enum HostFeatures {
         companion.register(MenuSearch())
         companion.register(TextSelection())
         companion.register(NearbyControls())
+        HostFileTransfers.shared.install(on: companion)
     }
 }

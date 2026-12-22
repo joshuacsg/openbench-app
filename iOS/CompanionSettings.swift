@@ -9,6 +9,8 @@ struct CompanionSettings: View {
     let monitorAttached: Bool
     let identity: HostIdentity
     var sharingEndsAt: Date? = nil
+    let files: MacFiles
+    let metered: Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingForget = false
@@ -36,6 +38,7 @@ struct CompanionSettings: View {
                     Text("Verification confirms that you reached the Mac you paired. It doesn’t make streaming over the public internet safe, and the Mac doesn’t check this device.")
                 }
                 if companion.ready {
+                    SharedJobLink(model: files.job, fetcher: files.fetcher, mac: name, metered: metered, close: { dismiss() })
                     workspace
                     app
                     sound

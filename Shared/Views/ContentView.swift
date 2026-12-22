@@ -769,6 +769,7 @@ struct StreamView: View {
     @StateObject private var menuSearch = ViewerMenuSearch()
     @StateObject private var selectionAdjuster = SelectionAdjuster()
     @StateObject private var nearbyControls = NearbyControlsPicker()
+    @StateObject private var macFiles = MacFiles()
     @State private var showKeys = false
     @State private var compactChrome = false
     @AppStorage(ToolbarMode.key) private var toolbarMode = ToolbarMode.all
@@ -850,7 +851,7 @@ struct StreamView: View {
     }
 
     private var presentingControls: Bool {
-        practicing || showControls || showCompanion || showCommands || showPasteModal ||
+        practicing || showControls || showCompanion || showCommands || showPasteModal || macFiles.fetching ||
             showDisplaySidebar || showDisplayArrangement
     }
 
@@ -948,7 +949,12 @@ struct StreamView: View {
             .sheet(isPresented: $showCompanion) {
                 CompanionSettings(companion: companion, profile: $profile, name: host.displayName,
                                   displays: session.availableDisplays, request: adaptiveRequest,
-                                  monitorAttached: monitorAttached, identity: session.identity, sharingEndsAt: sharingEnd.endsAt)
+                                  monitorAttached: monitorAttached, identity: session.identity, sharingEndsAt: sharingEnd.endsAt,
+                                  files: macFiles, metered: session.isExpensivePath)
+            }
+            .sheet(isPresented: $macFiles.fetching, onDismiss: macFiles.fetcher.close) {
+                FileFetchView(fetcher: macFiles.fetcher, mac: host.displayName, metered: session.isExpensivePath,
+                              again: macFiles.fetcher.askForSelection)
             }
             .sharingEnd(sharingEnd, companion: companion, disconnect: session.disconnect)
             .onChange(of: viewerPhase) { _, phase in
@@ -1282,6 +1288,7 @@ struct StreamView: View {
 
             // Incoming ClipboardSync from host → write to local clipboard.
 #if canImport(UIKit)
+            macFiles.connect(companion, key: ViewerProfile.key(for: host))
             let preferences = $profile
             menuSearch.connect(companion)
             selectionAdjuster.connect(companion)
@@ -1313,6 +1320,7 @@ struct StreamView: View {
             session.onViewerInput = nil
             companion.clipboard.receive = nil
             companion.stop()
+            macFiles.disconnect(companion)
             CompanionBridge.shared.removeSession(watchSessionID)
             external.detachPrimary(session)
             session.isDecodePaused = false
@@ -1364,17 +1372,26 @@ struct StreamView: View {
             Text("You're on a metered connection — this may use significant data.")
         }
         .overlay(alignment: .bottom) {
+            VStack(spacing: 8) {
+            FileSavePanel(saver: macFiles.saver, items: $pendingPasteItems, mac: host.displayName,
+                          connected: canTransfer, metered: session.isExpensivePath)
+                .padding(.horizontal, 12)
+                .padding(.bottom, pendingPasteItems.isEmpty ? 14 : 0)
             if !pendingPasteItems.isEmpty {
                 PastePreviewTray(
                     items: $pendingPasteItems,
                     destination: host.displayName, connected: canTransfer,
                     onSend: { sendPendingPasteItems() },
                     onCancel: cancelAttachmentSend,
-                    onRemove: { item in pendingPasteItems.removeAll { $0.id == item.id } }
+                    onRemove: { item in
+                        pendingPasteItems.removeAll { $0.id == item.id }
+                        macFiles.saver.remove(item: item.id)
+                    }
                 )
                 .padding(.horizontal, 12)
                 .padding(.bottom, 14)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             }
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: pendingPasteItems.count)
@@ -2082,7 +2099,8 @@ struct StreamView: View {
             SendToMacMenu(compose: {
                 draftText = ""
                 showPasteModal = true
-            }, paste: handlePasteToHost, stage: stageAttachment, prepareCamera: companion.stopMedia)
+            }, paste: handlePasteToHost, stage: stageAttachment, prepareCamera: companion.stopMedia,
+                          fetch: macFiles.request)
 
         case .shortcuts:
             ViewerCommandBar(hostKey: ViewerProfile.key(for: host),
