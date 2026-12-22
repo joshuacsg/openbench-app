@@ -1,0 +1,1685 @@
+From 34f04b3ffb2950ea06574dcecf70c0e27b9cb184 Mon Sep 17 00:00:00 2001
+From: joshuacsg <oxygenjosh@gmail.com>
+Date: Wed, 23 Dec 2026 01:03:14 +0800
+Subject: [PATCH 1/2] feat(host): gate remote input from the launching app over
+ stdin
+
+stream --control-stdin takes one JSON command per line and blocks input when
+the pipe closes. The gate is checked at the point of injection, and blocking
+releases every held button, key and pen contact once.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013DNqsoRjwvvEC4wo5Aq1qh
+---
+ Cargo.lock                        |   1 +
+ crates/flux-host/Cargo.toml       |   9 +
+ crates/flux-host/src/control.rs   | 219 +++++++++++++
+ crates/flux-host/src/main.rs      |  65 +++-
+ crates/flux-host/tests/control.rs | 498 ++++++++++++++++++++++++++++++
+ crates/flux-input/Cargo.toml      |   4 +
+ crates/flux-input/src/gate.rs     | 439 ++++++++++++++++++++++++++
+ crates/flux-input/src/lib.rs      |   4 +
+ crates/flux-stream/Cargo.toml     |   4 +
+ crates/flux-stream/src/lib.rs     | 154 ++++++++-
+ 10 files changed, 1380 insertions(+), 17 deletions(-)
+ create mode 100644 crates/flux-host/src/control.rs
+ create mode 100644 crates/flux-host/tests/control.rs
+ create mode 100644 crates/flux-input/src/gate.rs
+
+diff --git a/Cargo.lock b/Cargo.lock
+index 9f8febc..853477a 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -742,6 +742,7 @@ dependencies = [
+  "quinn",
+  "rustls",
+  "rustls-pemfile",
++ "serde",
+  "serde_json",
+  "tokio",
+  "tracing",
+diff --git a/crates/flux-host/Cargo.toml b/crates/flux-host/Cargo.toml
+index 54902ff..966b46a 100644
+--- a/crates/flux-host/Cargo.toml
++++ b/crates/flux-host/Cargo.toml
+@@ -10,6 +10,14 @@ description = "flux: reference host binary for testing the engine end-to-end"
+ name = "flux-host"
+ path = "src/main.rs"
+ 
++[[test]]
++name = "control"
++required-features = ["harness"]
++
++[features]
++# `stream` with a synthetic picture and logged input. Never ship this build.
++harness = ["flux-stream/harness", "flux-input/harness"]
++
+ [dependencies]
+ flux-protocol  = { workspace = true }
+ flux-capture   = { workspace = true }
+@@ -28,3 +36,4 @@ rustls             = { workspace = true }
+ rustls-pemfile     = "2"
+ quinn              = { workspace = true }
+ serde_json = "1.0.149"
++serde              = { workspace = true }
+diff --git a/crates/flux-host/src/control.rs b/crates/flux-host/src/control.rs
+new file mode 100644
+index 0000000..df2df73
+--- /dev/null
++++ b/crates/flux-host/src/control.rs
+@@ -0,0 +1,219 @@
++//! Commands from the app that launched this engine.
++//!
++//! One JSON object per line on stdin: `{"seq":1,"input":"blocked"}`. Each
++//! applied line is answered on stdout with `control ack seq=1 input=blocked`.
++//! Everything unexpected fails closed: a malformed line, an unknown value
++//! and end of file (the app quit or crashed) all block remote input.
++
++use std::io::{BufRead, Write};
++use std::sync::mpsc;
++use std::time::Duration;
++
++use anyhow::{bail, Result};
++use serde::Deserialize;
++
++const MAX_LINE: usize = 4096;
++const FIRST_LINE_WITHIN: Duration = Duration::from_secs(2);
++
++#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
++#[serde(rename_all = "lowercase")]
++pub enum Input {
++    Blocked,
++    Allowed,
++}
++
++#[derive(Deserialize)]
++#[serde(deny_unknown_fields)]
++struct Line {
++    seq: u64,
++    input: Input,
++}
++
++/// What a control line acts on. A trait so the reader is testable without a
++/// running stream.
++pub trait Target {
++    /// Returns false when the change couldn't be confirmed.
++    fn set_input(&mut self, input: Input) -> bool;
++}
++
++struct Engine;
++
++impl Target for Engine {
++    fn set_input(&mut self, input: Input) -> bool {
++        match input {
++            Input::Blocked => flux_stream::block_input(),
++            Input::Allowed => {
++                flux_input::gate::input_gate().allow();
++                true
++            }
++        }
++    }
++}
++
++/// Block input, then wait for the first line. Call before binding a port, so
++/// no viewer can connect ahead of the setting.
++pub fn start() -> Result<()> {
++    flux_stream::block_input();
++    let (first, configured) = mpsc::channel();
++    std::thread::Builder::new()
++        .name("flux-control".into())
++        .spawn(move || {
++            serve(
++                std::io::stdin().lock(),
++                std::io::stdout(),
++                &mut Engine,
++                first,
++            )
++        })?;
++    match configured.recv_timeout(FIRST_LINE_WITHIN) {
++        Ok(true) => Ok(()),
++        Ok(false) => bail!("the first control line was not accepted"),
++        Err(_) => bail!("no control line arrived on stdin"),
++    }
++}
++
++fn serve(
++    mut input: impl BufRead,
++    mut output: impl Write,
++    target: &mut impl Target,
++    first: mpsc::Sender<bool>,
++) {
++    while let Some(line) = next_line(&mut input) {
++        let accepted = apply(&line, &mut output, target);
++        let _ = first.send(accepted);
++    }
++    target.set_input(Input::Blocked);
++    let _ = first.send(false);
++    tracing::warn!("control pipe closed; remote input is blocked");
++}
++
++fn apply(line: &[u8], output: &mut impl Write, target: &mut impl Target) -> bool {
++    let Ok(command) = serde_json::from_slice::<Line>(line) else {
++        target.set_input(Input::Blocked);
++        // Never echo the line: it isn't ours to put in a log.
++        let _ = writeln!(output, "control rejected input=blocked");
++        return false;
++    };
++    if !target.set_input(command.input) {
++        tracing::warn!(seq = command.seq, "remote input was not confirmed blocked");
++        return false;
++    }
++    let state = match command.input {
++        Input::Blocked => "blocked",
++        Input::Allowed => "allowed",
++    };
++    let _ = writeln!(output, "control ack seq={} input={state}", command.seq);
++    let _ = output.flush();
++    true
++}
++
++/// The next complete line, or `None` at end of file. A final line without a
++/// newline was cut off, so it isn't a command. An overlong line keeps one
++/// byte too many, which can't parse.
++fn next_line(input: &mut impl BufRead) -> Option<Vec<u8>> {
++    let mut line = Vec::new();
++    loop {
++        let chunk = input.fill_buf().ok().filter(|chunk| !chunk.is_empty())?;
++        let end = chunk.iter().position(|byte| *byte == b'\n');
++        let part = &chunk[..end.unwrap_or(chunk.len())];
++        let room = (MAX_LINE + 1).saturating_sub(line.len());
++        line.extend_from_slice(&part[..part.len().min(room)]);
++        let used = part.len() + usize::from(end.is_some());
++        input.consume(used);
++        if end.is_some() {
++            if line.len() > MAX_LINE {
++                line.clear();
++            }
++            return Some(line);
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::io::Cursor;
++
++    #[derive(Default)]
++    struct Recorder {
++        inputs: Vec<Input>,
++        stuck: bool,
++    }
++
++    impl Target for Recorder {
++        fn set_input(&mut self, input: Input) -> bool {
++            self.inputs.push(input);
++            !self.stuck
++        }
++    }
++
++    fn run(text: &str) -> (Vec<Input>, String, Vec<bool>) {
++        let (mut target, mut output) = (Recorder::default(), Vec::new());
++        let (first, results) = mpsc::channel();
++        serve(Cursor::new(text), &mut output, &mut target, first);
++        let output = String::from_utf8(output).unwrap();
++        (target.inputs, output, results.iter().collect())
++    }
++
++    use Input::{Allowed, Blocked};
++
++    #[test]
++    fn acknowledges_each_line_and_blocks_at_end_of_file() {
++        let (inputs, output, first) =
++            run("{\"seq\":1,\"input\":\"allowed\"}\n{\"seq\":2,\"input\":\"blocked\"}\n{\"seq\":3,\"input\":\"allowed\"}\n");
++        assert_eq!(inputs, [Allowed, Blocked, Allowed, Blocked]);
++        assert_eq!(
++            output,
++            "control ack seq=1 input=allowed\ncontrol ack seq=2 input=blocked\ncontrol ack seq=3 input=allowed\n"
++        );
++        assert!(first[0]);
++    }
++
++    #[test]
++    fn anything_unexpected_blocks() {
++        let long = format!(
++            "{{\"seq\":2,\"input\":\"allowed\"{}}}",
++            " ".repeat(MAX_LINE)
++        );
++        for bad in [
++            "",
++            "nonsense",
++            "{}",
++            "{\"seq\":2}",
++            "{\"input\":\"allowed\"}",
++            "{\"seq\":2,\"input\":\"open\"}",
++            "{\"seq\":2,\"input\":true}",
++            "{\"seq\":2,\"input\":\"allowed\",\"extra\":1}",
++            "{\"seq\":-2,\"input\":\"allowed\"}",
++            &long,
++        ] {
++            let (inputs, output, _) = run(&format!("{{\"seq\":1,\"input\":\"allowed\"}}\n{bad}\n"));
++            assert_eq!(inputs, [Allowed, Blocked, Blocked], "{bad}");
++            assert!(output.ends_with("control rejected input=blocked\n"));
++            assert!(!output.contains("seq=2"));
++        }
++    }
++
++    #[test]
++    fn a_line_cut_off_by_a_crash_is_not_a_command() {
++        let (inputs, output, first) = run("{\"seq\":1,\"input\":\"allowed\"}");
++        assert_eq!(inputs, [Blocked]);
++        assert!(output.is_empty());
++        assert_eq!(first, [false]);
++    }
++
++    #[test]
++    fn an_unconfirmed_block_is_not_acknowledged() {
++        let mut target = Recorder {
++            stuck: true,
++            ..Default::default()
++        };
++        let mut output = Vec::new();
++        assert!(!apply(
++            b"{\"seq\":9,\"input\":\"blocked\"}",
++            &mut output,
++            &mut target
++        ));
++        assert!(output.is_empty());
++    }
++}
+diff --git a/crates/flux-host/src/main.rs b/crates/flux-host/src/main.rs
+index 71bed67..afc1738 100644
+--- a/crates/flux-host/src/main.rs
++++ b/crates/flux-host/src/main.rs
+@@ -23,6 +23,8 @@ use flux_transport::loopback::{EndpointOpts, LoopbackClient, LoopbackServer, Tru
+ use hdrhistogram::Histogram;
+ use rustls::pki_types::CertificateDer;
+ 
++mod control;
++
+ #[derive(Parser, Debug)]
+ #[command(name = "flux-host", version, about = "flux reference host binary")]
+ struct Cli {
+@@ -276,6 +278,12 @@ enum Command {
+         /// 5K display at 2560×1440 — 4× less encode/decode/bandwidth.
+         #[arg(long)]
+         max_dimension: Option<u32>,
++        /// Take commands from the launching app on stdin, one JSON object
++        /// per line, and block remote input when that pipe closes. The
++        /// first line must arrive before any port is opened.
++        /// Supports: input-gate.
++        #[arg(long, default_value_t = false)]
++        control_stdin: bool,
+     },
+ 
+     /// 0-RTT session resumption benchmark.
+@@ -401,7 +409,8 @@ fn main() -> Result<()> {
+             std::process::exit(code);
+         });
+         while let Ok(dir) = rx.recv() {
+-            flux_input::space_switch::inject_on_this_thread(dir);
++            flux_input::gate::input_gate()
++                .run(|| flux_input::space_switch::inject_on_this_thread(dir));
+         }
+         return Ok(());
+     }
+@@ -549,7 +558,12 @@ async fn dispatch(cli: Cli) -> Result<()> {
+             max_payload,
+             display_id,
+             max_dimension,
++            control_stdin,
+         } => {
++            // Before the ports are bound, so no viewer beats the setting.
++            if control_stdin {
++                control::start()?;
++            }
+             // Streaming always uses production transport tuning (BBR +
+             // bounded send buffer on pixel, L4S on pen); --l4s remains
+             // meaningful only for the benchmark subcommands.
+@@ -1552,7 +1566,18 @@ async fn run_stream_recv(
+ /// Read a [`ClipboardBlob`] off a viewer-opened reliable stream, write
+ /// it to the host pasteboard, and (if requested) synthesize ⌘V so it
+ /// pastes into the focused app.
+-async fn handle_clipboard_stream(mut recv: quinn::RecvStream) {
++///
++/// While input is blocked the stream is reset, so the viewer reports that the
++/// paste failed. The gate is checked again at every later step because a
++/// large attachment can still be arriving when the owner blocks input.
++async fn handle_clipboard_stream(mut send: quinn::SendStream, mut recv: quinn::RecvStream) {
++    let gate = flux_input::gate::input_gate();
++    let refused = quinn::VarInt::from_u32(3);
++    if gate.is_blocked() {
++        let _ = recv.stop(refused);
++        let _ = send.reset(refused);
++        return;
++    }
+     use flux_protocol::clipboard::{ClipboardBlob, MAX_CLIPBOARD_BLOB};
+ 
+     // Cap the read: payload ceiling + bincode framing slack.
+@@ -1580,15 +1605,26 @@ async fn handle_clipboard_stream(mut recv: quinn::RecvStream) {
+     );
+ 
+     let paste_after = blob.paste_after;
+-    if let Err(e) = flux_stream::set_clipboard_blob(&blob) {
+-        tracing::warn!(error = %e, "set_clipboard_blob failed");
+-        return;
++    match gate.run(|| flux_stream::set_clipboard_blob(&blob)) {
++        Some(Ok(())) => {}
++        Some(Err(e)) => {
++            tracing::warn!(error = %e, "set_clipboard_blob failed");
++            return;
++        }
++        None => {
++            let _ = send.reset(refused);
++            return;
++        }
+     }
+     if paste_after {
+         // Let the pasteboard settle before ⌘V reaches the focused app.
+         tokio::time::sleep(Duration::from_millis(30)).await;
+-        if let Err(e) = flux_input::host::synthesize_paste() {
+-            tracing::warn!(error = %e, "synthesize_paste failed");
++        match gate.run(flux_input::gate::platform::synthesize_paste) {
++            Some(Ok(())) => {}
++            Some(Err(e)) => tracing::warn!(error = %e, "synthesize_paste failed"),
++            None => {
++                let _ = send.reset(refused);
++            }
+         }
+     }
+ }
+@@ -1698,6 +1734,10 @@ async fn run_stream(
+         pen.accept_each(|conn| {
+             tokio::spawn(async move {
+                 tracing::info!(remote = %conn.remote_address(), "pen/clipboard client connected");
++                let pen_id = flux_stream::viewers::next_viewer_id();
++                // One attachment at a time, beside the pen rather than ahead
++                // of it: samples must not pile up behind a long transfer.
++                let mut paste: Option<tokio::task::JoinHandle<()>> = None;
+                 loop {
+                     tokio::select! {
+                         dg = conn.read_datagram() => {
+@@ -1713,7 +1753,7 @@ async fn run_stream(
+                                     let (gx, gy) = flux_stream::map_pen_point(sample.x, sample.y);
+                                     sample.x = gx;
+                                     sample.y = gy;
+-                                    if let Err(e) = flux_input::host::inject_stylus_sample(&sample) {
++                                    if let Some(Err(e)) = flux_input::gate::inject_pen(pen_id, &sample) {
+                                         tracing::warn!(error = %e, "inject_stylus_sample failed");
+                                     }
+                                 }
+@@ -1724,14 +1764,19 @@ async fn run_stream(
+                         // Network.framework opens a bidirectional QUIC
+                         // stream for a non-datagram connection, so accept
+                         // the bi stream and read its recv half.
+-                        stream = conn.accept_bi() => {
++                        stream = conn.accept_bi(), if paste.is_none() => {
+                             match stream {
+-                                Ok((_send, recv)) => handle_clipboard_stream(recv).await,
++                                Ok((send, recv)) => {
++                                    paste = Some(tokio::spawn(handle_clipboard_stream(send, recv)));
++                                }
+                                 Err(_) => break,
+                             }
+                         }
++                        _ = async { if let Some(task) = paste.as_mut() { let _ = task.await; } },
++                            if paste.is_some() => paste = None,
+                     }
+                 }
++                flux_input::gate::release_pen(Some(pen_id));
+             });
+         })
+         .await
+diff --git a/crates/flux-host/tests/control.rs b/crates/flux-host/tests/control.rs
+new file mode 100644
+index 0000000..647d192
+--- /dev/null
++++ b/crates/flux-host/tests/control.rs
+@@ -0,0 +1,498 @@
++//! `flux-host stream --control-stdin` end to end over loopback.
++//!
++//! Runs only with `--features harness`, where the picture is synthetic and
++//! input, paste and pasteboard writes are printed instead of performed.
++
++use std::io::{BufRead, BufReader, Write};
++use std::net::SocketAddr;
++use std::process::{Child, ChildStdin, Command, Stdio};
++use std::sync::{Arc, Mutex};
++use std::time::{Duration, Instant};
++
++use flux_protocol::clipboard::{ClipboardBlob, ClipboardKind};
++use flux_protocol::stylus::{StylusPhase, StylusSample};
++use flux_protocol::*;
++use flux_transport::loopback::{open_client_endpoint, EndpointOpts, Trust};
++use quinn::Connection;
++
++struct Host {
++    child: Child,
++    stdin: Option<ChildStdin>,
++    lines: Arc<Mutex<Vec<String>>>,
++    pixel: SocketAddr,
++    pen: SocketAddr,
++    seq: u64,
++}
++
++impl Host {
++    fn start(first: &str) -> Self {
++        let cert = std::env::temp_dir().join(format!(
++            "flux-control-{}-{:?}.pem",
++            std::process::id(),
++            std::thread::current().id()
++        ));
++        let mut child = Command::new(env!("CARGO_BIN_EXE_flux-host"))
++            .args(["stream", "--control-stdin", "--fps", "30"])
++            .args(["--pixel-bind", "127.0.0.1:0", "--pen-bind", "127.0.0.1:0"])
++            .arg("--cert-out")
++            .arg(&cert)
++            .stdin(Stdio::piped())
++            .stdout(Stdio::piped())
++            .stderr(Stdio::inherit())
++            .env("RUST_LOG", "warn")
++            .spawn()
++            .unwrap();
++        let mut stdin = child.stdin.take().unwrap();
++        writeln!(stdin, "{first}").unwrap();
++        let lines = Arc::new(Mutex::new(Vec::new()));
++        let (output, sink) = (child.stdout.take().unwrap(), lines.clone());
++        std::thread::spawn(move || {
++            for line in BufReader::new(output).lines().map_while(Result::ok) {
++                sink.lock().unwrap().push(line);
++            }
++        });
++        let mut host = Self {
++            child,
++            stdin: Some(stdin),
++            lines,
++            pixel: "127.0.0.1:0".parse().unwrap(),
++            pen: "127.0.0.1:0".parse().unwrap(),
++            seq: 1,
++        };
++        host.pixel = host.address("pixel listen");
++        host.pen = host.address("pen   listen");
++        let _ = std::fs::remove_file(cert);
++        host
++    }
++
++    fn address(&self, label: &str) -> SocketAddr {
++        let line = self.wait_for(label, Duration::from_secs(5));
++        line.split(" : ").last().unwrap().trim().parse().unwrap()
++    }
++
++    fn wait_for(&self, text: &str, limit: Duration) -> String {
++        let started = Instant::now();
++        loop {
++            if let Some(line) = self.find(text).pop() {
++                return line;
++            }
++            assert!(started.elapsed() < limit, "no {text:?} in {:?}", self.lines);
++            std::thread::sleep(Duration::from_millis(5));
++        }
++    }
++
++    fn find(&self, text: &str) -> Vec<String> {
++        let lines = self.lines.lock().unwrap();
++        lines
++            .iter()
++            .filter(|line| line.contains(text))
++            .cloned()
++            .collect()
++    }
++
++    fn set_input(&mut self, state: &str) -> Duration {
++        self.seq += 1;
++        let line = format!("{{\"seq\":{},\"input\":\"{state}\"}}", self.seq);
++        let started = Instant::now();
++        writeln!(self.stdin.as_mut().unwrap(), "{line}").unwrap();
++        self.wait_for(
++            &format!("control ack seq={} input={state}", self.seq),
++            Duration::from_secs(1),
++        );
++        started.elapsed()
++    }
++
++    /// Everything that would have reached the system.
++    fn injected(&self) -> Vec<String> {
++        self.find("harness ")
++    }
++
++    fn clear(&self) {
++        self.lines.lock().unwrap().clear();
++    }
++}
++
++impl Drop for Host {
++    fn drop(&mut self) {
++        let _ = self.child.kill();
++        let _ = self.child.wait();
++    }
++}
++
++async fn dial(address: SocketAddr) -> Connection {
++    let endpoint = open_client_endpoint(
++        "127.0.0.1:0".parse().unwrap(),
++        Trust::Insecure,
++        EndpointOpts::default(),
++    )
++    .unwrap();
++    endpoint
++        .connect(address, "localhost")
++        .unwrap()
++        .await
++        .unwrap()
++}
++
++fn control(conn: &Connection, msg: &ControlMessage) {
++    let mut packet = vec![0x02];
++    packet.extend(serde_json::to_vec(msg).unwrap());
++    conn.send_datagram(packet.into()).unwrap();
++}
++
++/// Wait for the synthetic picture, so the control loop is running.
++async fn video(conn: &Connection, frames: usize) {
++    let mut seen = 0;
++    tokio::time::timeout(Duration::from_secs(8), async {
++        while seen < frames {
++            if conn.read_datagram().await.unwrap()[0] != 0x02 {
++                seen += 1;
++            }
++        }
++    })
++    .await
++    .expect("no video");
++}
++
++/// One of every variant. The match makes a new variant a compile error here,
++/// so it can't be added without deciding what blocked input does to it.
++fn every_message() -> Vec<ControlMessage> {
++    use ControlMessage::*;
++    let layout = DisplayLayout {
++        displays: vec![],
++        canvas_width: 1,
++        canvas_height: 1,
++    };
++    let all = vec![
++        Hello {
++            protocol_version: 1,
++            viewer_name: "t".into(),
++            supported_codecs: vec![],
++        },
++        Welcome {
++            protocol_version: 1,
++            host_name: String::new(),
++            layout: layout.clone(),
++            codec: Codec::H265,
++            video_port: 0,
++            available_displays: vec![],
++            fps: None,
++            bitrate_kbps: None,
++            max_dimension: None,
++            host_tailscale_ip: None,
++            trackpad_gestures: false,
++        },
++        MouseMove {
++            x: 5,
++            y: 5,
++            absolute: true,
++        },
++        MouseButton {
++            button: 0,
++            pressed: true,
++        },
++        MouseScroll { dx: 1.0, dy: 1.0 },
++        KeyEvent {
++            key: "a".into(),
++            modifiers: 0,
++            pressed: true,
++        },
++        TextInput { text: "hi".into() },
++        ClipboardSync {
++            content: ClipboardContent::Text("x".into()),
++        },
++        ExecutePasteShortcut,
++        SetActiveDisplay {
++            display_id: Some(1),
++        },
++        DisplayLayoutChanged { layout },
++        QualityFeedback {
++            rtt_ms: 1,
++            loss_pct: 0.0,
++            bandwidth_kbps: 1000,
++            raw_loss_pct: None,
++        },
++        FrameTiming {
++            frame_id: 1,
++            capture_us: 1,
++            encode_done_us: 1,
++            sent_us: 1,
++        },
++        RequestKeyframe,
++        SetStreamSettings {
++            fps: None,
++            bitrate_kbps: None,
++            max_dimension: None,
++        },
++        Ping { nonce: 1 },
++        Pong {
++            nonce: 1,
++            host_us: None,
++        },
++        RequestDisplayThumbnails,
++        DisplayThumbnailChunk {
++            display_id: 1,
++            generation: 1,
++            seq: 0,
++            total: 1,
++            data_b64: String::new(),
++        },
++        SetVideoPaused { paused: false },
++        TrackpadScroll {
++            dx: 1.0,
++            dy: 1.0,
++            phase: TouchPhase::Began,
++            vx: 0.0,
++            vy: 0.0,
++        },
++        TrackpadGesture {
++            kind: GestureKind::Magnify,
++            phase: TouchPhase::Began,
++            delta: 1.0,
++            velocity: 0.0,
++        },
++        ViewerTiming {
++            frames: 1,
++            clock_err_ms: None,
++            host_net_ms: None,
++            decode_ms: 0.0,
++            render_ms: 0.0,
++            glass_ms: 0.0,
++            total_ms: None,
++            total_p95_ms: None,
++            worst: None,
++        },
++    ];
++    for msg in &all {
++        match msg {
++            Hello { .. }
++            | Welcome { .. }
++            | MouseMove { .. }
++            | MouseButton { .. }
++            | MouseScroll { .. }
++            | KeyEvent { .. }
++            | TextInput { .. }
++            | ClipboardSync { .. }
++            | ExecutePasteShortcut
++            | SetActiveDisplay { .. }
++            | DisplayLayoutChanged { .. }
++            | QualityFeedback { .. }
++            | FrameTiming { .. }
++            | RequestKeyframe
++            | SetStreamSettings { .. }
++            | Ping { .. }
++            | Pong { .. }
++            | RequestDisplayThumbnails
++            | DisplayThumbnailChunk { .. }
++            | SetVideoPaused { .. }
++            | TrackpadScroll { .. }
++            | TrackpadGesture { .. }
++            | ViewerTiming { .. } => {}
++        }
++    }
++    all
++}
++
++fn sample(phase: StylusPhase, seq: u32) -> StylusSample {
++    StylusSample {
++        phase,
++        pressure: 0.5,
++        x: 10.0,
++        y: 10.0,
++        ..StylusSample::zeroed_move(1, seq)
++    }
++}
++
++async fn attach(conn: &Connection, bytes: usize) -> bool {
++    let (mut send, mut recv) = conn.open_bi().await.unwrap();
++    let blob = ClipboardBlob {
++        kind: ClipboardKind::File,
++        uti: "public.data".into(),
++        filename: "test.bin".into(),
++        paste_after: true,
++        data: vec![7; bytes],
++    };
++    if send.write_all(&blob.encode().unwrap()).await.is_err() {
++        return false;
++    }
++    let _ = send.finish();
++    matches!(recv.read_to_end(1).await, Ok(rest) if rest.is_empty())
++}
++
++const SETTLE: Duration = Duration::from_millis(400);
++
++#[tokio::test(flavor = "multi_thread")]
++async fn blocked_input_reaches_nothing_while_video_continues() {
++    let mut host = Host::start(r#"{"seq":1,"input":"allowed"}"#);
++    let (pixel, pen) = (dial(host.pixel).await, dial(host.pen).await);
++    video(&pixel, 5).await;
++
++    // Open first: proves the counters below would notice an escape.
++    for msg in every_message() {
++        control(&pixel, &msg);
++        tokio::time::sleep(Duration::from_millis(3)).await;
++    }
++    pen.send_datagram(sample(StylusPhase::Begin, 0).encode().into())
++        .unwrap();
++    assert!(attach(&pen, 1024).await);
++    tokio::time::sleep(SETTLE).await;
++    for kind in [
++        "hid MouseMove",
++        "hid KeyEvent",
++        "hid TextInput",
++        "pen Begin",
++    ] {
++        assert!(!host.find(&format!("harness {kind}")).is_empty(), "{kind}");
++    }
++    assert_eq!(host.find("harness pasteboard 1024 bytes").len(), 1);
++    assert_eq!(host.find("harness paste command-v").len(), 1);
++    host.clear();
++
++    // The button, the key and the pen above are still down.
++    let took = host.set_input("blocked");
++    assert!(took < Duration::from_millis(500), "{took:?}");
++    let mut released = host.injected();
++    released.sort();
++    assert_eq!(
++        released,
++        [
++            "harness hid KeyEvent { key: \"a\", modifiers: 0, pressed: false }",
++            "harness hid MouseButton { button: 0, pressed: false }",
++            "harness pen End",
++        ]
++    );
++    host.clear();
++
++    let messages = every_message();
++    for i in 0..1000 {
++        control(&pixel, &messages[i % messages.len()]);
++        if i % 5 == 0 {
++            let phase = match (i / 5) % 4 {
++                0 => StylusPhase::Begin,
++                3 => StylusPhase::End,
++                _ => StylusPhase::Move,
++            };
++            pen.send_datagram(sample(phase, i as u32).encode().into())
++                .unwrap();
++        }
++        if i % 50 == 0 {
++            tokio::time::sleep(Duration::from_millis(2)).await;
++        }
++    }
++    assert!(
++        !attach(&pen, 1024 * 1024).await,
++        "a refused paste must fail"
++    );
++    video(&pixel, 30).await;
++    tokio::time::sleep(SETTLE).await;
++    assert_eq!(host.injected(), Vec::<String>::new());
++
++    // Nothing sent while blocked comes back.
++    host.set_input("allowed");
++    tokio::time::sleep(SETTLE).await;
++    assert_eq!(host.injected(), Vec::<String>::new());
++    control(
++        &pixel,
++        &ControlMessage::MouseMove {
++            x: 1,
++            y: 1,
++            absolute: true,
++        },
++    );
++    host.wait_for("harness hid MouseMove", Duration::from_secs(1));
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn a_block_during_an_attachment_refuses_the_paste() {
++    let mut host = Host::start(r#"{"seq":1,"input":"allowed"}"#);
++    let pen = dial(host.pen).await;
++    let (mut send, mut recv) = pen.open_bi().await.unwrap();
++    let blob = ClipboardBlob {
++        kind: ClipboardKind::Image,
++        uti: "public.png".into(),
++        filename: String::new(),
++        paste_after: true,
++        data: vec![7; 200_000],
++    }
++    .encode()
++    .unwrap();
++    send.write_all(&blob[..100_000]).await.unwrap();
++    tokio::time::sleep(Duration::from_millis(100)).await;
++    host.set_input("blocked");
++    send.write_all(&blob[100_000..]).await.unwrap();
++    let _ = send.finish();
++    assert!(recv.read_to_end(1).await.is_err());
++    assert_eq!(host.injected(), Vec::<String>::new());
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn a_closed_pipe_blocks_input_and_keeps_the_picture() {
++    let mut host = Host::start(r#"{"seq":1,"input":"allowed"}"#);
++    let pixel = dial(host.pixel).await;
++    video(&pixel, 5).await;
++    let button = |pressed| ControlMessage::MouseButton { button: 0, pressed };
++    control(&pixel, &button(true));
++    host.wait_for("harness hid", Duration::from_secs(1));
++    host.clear();
++    let started = Instant::now();
++    drop(host.stdin.take());
++    host.wait_for("harness hid", Duration::from_millis(100));
++    println!("released {:?} after the pipe closed", started.elapsed());
++    for _ in 0..50 {
++        control(&pixel, &button(true));
++    }
++    video(&pixel, 20).await;
++    tokio::time::sleep(SETTLE).await;
++    assert_eq!(host.injected().len(), 1, "{:?}", host.injected());
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn a_disconnect_releases_a_held_button() {
++    let host = Host::start(r#"{"seq":1,"input":"allowed"}"#);
++    let pixel = dial(host.pixel).await;
++    video(&pixel, 5).await;
++    control(
++        &pixel,
++        &ControlMessage::MouseButton {
++            button: 0,
++            pressed: true,
++        },
++    );
++    host.wait_for("pressed: true", Duration::from_secs(1));
++    pixel.close(0u32.into(), b"");
++    host.wait_for("pressed: false", Duration::from_secs(3));
++    assert_eq!(host.injected().len(), 2);
++}
++
++#[test]
++fn no_first_line_means_no_ports() {
++    for first in [None, Some("nonsense"), Some(r#"{"seq":1,"input":"on"}"#)] {
++        let mut child = Command::new(env!("CARGO_BIN_EXE_flux-host"))
++            .args(["stream", "--control-stdin"])
++            .args(["--pixel-bind", "127.0.0.1:0", "--pen-bind", "127.0.0.1:0"])
++            .arg("--cert-out")
++            .arg(std::env::temp_dir().join("flux-control-never.pem"))
++            .stdin(Stdio::piped())
++            .stdout(Stdio::piped())
++            .stderr(Stdio::piped())
++            .spawn()
++            .unwrap();
++        let mut stdin = child.stdin.take().unwrap();
++        if let Some(first) = first {
++            writeln!(stdin, "{first}").unwrap();
++        }
++        let started = Instant::now();
++        // `stdin` stays open, so only the deadline or the line can end it.
++        let status = child.wait().unwrap();
++        assert!(!status.success());
++        assert!(started.elapsed() < Duration::from_secs(10));
++        let mut output = String::new();
++        use std::io::Read;
++        child
++            .stdout
++            .take()
++            .unwrap()
++            .read_to_string(&mut output)
++            .unwrap();
++        assert!(!output.contains("listen"), "{output}");
++    }
++}
+diff --git a/crates/flux-input/Cargo.toml b/crates/flux-input/Cargo.toml
+index 2f361a7..fde6a5d 100644
+--- a/crates/flux-input/Cargo.toml
++++ b/crates/flux-input/Cargo.toml
+@@ -6,6 +6,10 @@ license.workspace = true
+ repository.workspace = true
+ description = "flux: stylus protocol + predicted-touch reconciliation + host-side event injection"
+ 
++[features]
++# Replaces event injection with a log. For end-to-end tests only.
++harness = []
++
+ [dependencies]
+ flux-protocol  = { workspace = true }
+ flux-transport = { workspace = true }
+diff --git a/crates/flux-input/src/gate.rs b/crates/flux-input/src/gate.rs
+new file mode 100644
+index 0000000..324e2df
+--- /dev/null
++++ b/crates/flux-input/src/gate.rs
+@@ -0,0 +1,439 @@
++//! One switch between every remote input path and this machine.
++//!
++//! The gate is checked where an event would be injected, not where it
++//! arrives, so events that were already queued die as well. Blocking also
++//! lets go of whatever the remote side is holding, because the matching
++//! release will never be let through.
++
++use std::collections::BTreeSet;
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::sync::{Mutex, PoisonError, RwLock};
++
++use anyhow::Result;
++use flux_protocol::stylus::{StylusPhase, StylusSample};
++use flux_protocol::ControlMessage;
++
++pub struct InputGate {
++    blocked: AtomicBool,
++    injecting: RwLock<()>,
++}
++
++impl InputGate {
++    pub const fn new() -> Self {
++        Self {
++            blocked: AtomicBool::new(false),
++            injecting: RwLock::new(()),
++        }
++    }
++
++    pub fn is_blocked(&self) -> bool {
++        self.blocked.load(Ordering::SeqCst)
++    }
++
++    /// Run one injection, or return `None` without running it.
++    pub fn run<R>(&self, inject: impl FnOnce() -> R) -> Option<R> {
++        let _inside = self
++            .injecting
++            .read()
++            .unwrap_or_else(PoisonError::into_inner);
++        if self.is_blocked() {
++            return None;
++        }
++        Some(inject())
++    }
++
++    /// Once this returns, no earlier injection is still running and no new
++    /// one can start. Held input still has to be released.
++    pub fn block(&self) {
++        self.blocked.store(true, Ordering::SeqCst);
++        drop(
++            self.injecting
++                .write()
++                .unwrap_or_else(PoisonError::into_inner),
++        );
++    }
++
++    pub fn allow(&self) {
++        self.blocked.store(false, Ordering::SeqCst);
++    }
++}
++
++impl Default for InputGate {
++    fn default() -> Self {
++        Self::new()
++    }
++}
++
++/// The gate for this process. Open unless a controller closes it.
++pub fn input_gate() -> &'static InputGate {
++    static GATE: InputGate = InputGate::new();
++    &GATE
++}
++
++/// Where mouse, trackpad and keyboard messages end up.
++pub trait HidSink {
++    fn apply(&mut self, msg: &ControlMessage) -> Result<()>;
++}
++
++impl HidSink for crate::hid::HidInjector {
++    fn apply(&mut self, msg: &ControlMessage) -> Result<()> {
++        crate::hid::HidInjector::apply(self, msg)
++    }
++}
++
++/// Remembers the buttons and keys one viewer holds and releases them when it
++/// goes away. Without this a drag cut off by a disconnect keeps the mouse
++/// button down.
++pub struct HeldInput<S: HidSink> {
++    sink: S,
++    buttons: BTreeSet<u8>,
++    keys: BTreeSet<String>,
++}
++
++impl<S: HidSink> HeldInput<S> {
++    pub fn new(sink: S) -> Self {
++        Self {
++            sink,
++            buttons: BTreeSet::new(),
++            keys: BTreeSet::new(),
++        }
++    }
++
++    pub fn apply(&mut self, msg: &ControlMessage) -> Result<()> {
++        match msg {
++            ControlMessage::MouseButton { button, pressed } => {
++                if *pressed {
++                    self.buttons.insert(*button);
++                } else {
++                    self.buttons.remove(button);
++                }
++            }
++            ControlMessage::KeyEvent { key, pressed, .. } => {
++                if *pressed {
++                    self.keys.insert(key.clone());
++                } else {
++                    self.keys.remove(key);
++                }
++            }
++            _ => {}
++        }
++        self.sink.apply(msg)
++    }
++
++    pub fn release(&mut self) {
++        let buttons = std::mem::take(&mut self.buttons).into_iter();
++        let keys = std::mem::take(&mut self.keys).into_iter();
++        let releases = buttons
++            .map(|button| ControlMessage::MouseButton {
++                button,
++                pressed: false,
++            })
++            .chain(keys.map(|key| ControlMessage::KeyEvent {
++                key,
++                modifiers: 0,
++                pressed: false,
++            }));
++        for msg in releases {
++            if let Err(e) = self.sink.apply(&msg) {
++                tracing::warn!(error = %e, "couldn't release held input");
++            }
++        }
++    }
++}
++
++impl<S: HidSink> Drop for HeldInput<S> {
++    fn drop(&mut self) {
++        self.release();
++    }
++}
++
++#[derive(Default)]
++enum Contact {
++    #[default]
++    Up,
++    Down(u64, StylusSample),
++    /// Released by the gate while the pencil was still touching. Ignore the
++    /// rest of that stroke instead of dragging without a button.
++    Interrupted(u64),
++}
++
++/// The pen presses the one system-wide mouse button, so there is one contact
++/// for all connections. `owner` is the connection that made it.
++#[derive(Default)]
++pub struct PenContact(Mutex<Contact>);
++
++impl PenContact {
++    pub const fn new() -> Self {
++        Self(Mutex::new(Contact::Up))
++    }
++
++    pub fn apply(
++        &self,
++        owner: u64,
++        sample: &StylusSample,
++        inject: impl Fn(&StylusSample) -> Result<()>,
++    ) -> Result<()> {
++        if sample.predicted {
++            return Ok(());
++        }
++        let mut contact = self.0.lock().unwrap_or_else(PoisonError::into_inner);
++        let down = match &*contact {
++            Contact::Interrupted(id) if *id == owner => match sample.phase {
++                StylusPhase::Begin => false,
++                StylusPhase::Move if sample.pressure > 0.0 => return Ok(()),
++                StylusPhase::Move => false,
++                StylusPhase::End | StylusPhase::Cancel => {
++                    *contact = Contact::Up;
++                    return Ok(());
++                }
++            },
++            Contact::Down(id, _) => *id == owner,
++            _ => false,
++        };
++        inject(sample)?;
++        match sample.phase {
++            StylusPhase::Begin => *contact = Contact::Down(owner, *sample),
++            StylusPhase::Move if down => *contact = Contact::Down(owner, *sample),
++            StylusPhase::End if down => *contact = Contact::Up,
++            // Cancel only moves the pointer, which leaves the button down.
++            StylusPhase::Cancel if down => {
++                *contact = Contact::Up;
++                inject(&lifted(sample))?;
++            }
++            _ => {}
++        }
++        Ok(())
++    }
++
++    /// Lift the pen if it is down. `None` lifts it for any connection and
++    /// ignores the rest of that stroke.
++    pub fn release(&self, owner: Option<u64>, inject: impl Fn(&StylusSample) -> Result<()>) {
++        let mut contact = self.0.lock().unwrap_or_else(PoisonError::into_inner);
++        let Contact::Down(id, sample) = &*contact else {
++            return;
++        };
++        if owner.is_some_and(|owner| owner != *id) {
++            return;
++        }
++        let (id, up) = (*id, lifted(sample));
++        *contact = if owner.is_some() {
++            Contact::Up
++        } else {
++            Contact::Interrupted(id)
++        };
++        if let Err(e) = inject(&up) {
++            tracing::warn!(error = %e, "couldn't lift the pen");
++        }
++    }
++}
++
++fn lifted(sample: &StylusSample) -> StylusSample {
++    StylusSample {
++        phase: StylusPhase::End,
++        pressure: 0.0,
++        predicted: false,
++        ..*sample
++    }
++}
++
++static PEN: PenContact = PenContact::new();
++
++/// Inject one pen sample. Returns `None` when input is blocked.
++pub fn inject_pen(owner: u64, sample: &StylusSample) -> Option<Result<()>> {
++    input_gate().run(|| PEN.apply(owner, sample, platform::inject_stylus_sample))
++}
++
++pub fn release_pen(owner: Option<u64>) {
++    PEN.release(owner, platform::inject_stylus_sample);
++}
++
++/// The one place remote input reaches the system. The `harness` feature swaps
++/// it for a log, so an end-to-end test never touches the Mac it runs on.
++#[cfg(not(feature = "harness"))]
++pub mod platform {
++    pub use crate::hid::HidInjector as Hid;
++    pub use crate::host::{inject_stylus_sample, synthesize_paste};
++}
++
++#[cfg(feature = "harness")]
++pub mod platform {
++    use super::*;
++
++    /// One line per event on stdout: `harness <kind> <detail>`.
++    pub fn record(kind: &str, detail: std::fmt::Arguments<'_>) {
++        println!("harness {kind} {detail}");
++    }
++
++    pub struct Hid;
++
++    impl Hid {
++        pub fn new() -> Result<Self> {
++            Ok(Self)
++        }
++    }
++
++    impl HidSink for Hid {
++        fn apply(&mut self, msg: &ControlMessage) -> Result<()> {
++            record("hid", format_args!("{msg:?}"));
++            Ok(())
++        }
++    }
++
++    pub fn inject_stylus_sample(sample: &StylusSample) -> Result<()> {
++        record("pen", format_args!("{:?}", sample.phase));
++        Ok(())
++    }
++
++    pub fn synthesize_paste() -> Result<()> {
++        record("paste", format_args!("command-v"));
++        Ok(())
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::cell::RefCell;
++    use std::rc::Rc;
++
++    #[derive(Clone, Default)]
++    struct Recorder(Rc<RefCell<Vec<ControlMessage>>>);
++
++    impl HidSink for Recorder {
++        fn apply(&mut self, msg: &ControlMessage) -> Result<()> {
++            self.0.borrow_mut().push(msg.clone());
++            Ok(())
++        }
++    }
++
++    fn key(key: &str, pressed: bool) -> ControlMessage {
++        ControlMessage::KeyEvent {
++            key: key.into(),
++            modifiers: 0,
++            pressed,
++        }
++    }
++
++    fn button(button: u8, pressed: bool) -> ControlMessage {
++        ControlMessage::MouseButton { button, pressed }
++    }
++
++    fn pen(phase: StylusPhase, pressure: f32) -> StylusSample {
++        StylusSample {
++            phase,
++            x: 10.0,
++            y: 20.0,
++            pressure,
++            ..StylusSample::zeroed_move(1, 0)
++        }
++    }
++
++    #[test]
++    fn a_blocked_gate_runs_nothing_and_reopens() {
++        let gate = InputGate::new();
++        assert_eq!(gate.run(|| 1), Some(1));
++        gate.block();
++        assert!(gate.is_blocked());
++        assert_eq!(gate.run(|| 1), None);
++        gate.allow();
++        assert_eq!(gate.run(|| 2), Some(2));
++    }
++
++    #[test]
++    fn block_waits_for_the_injection_already_running() {
++        let gate = InputGate::new();
++        let finished = AtomicBool::new(false);
++        let (started, running) = std::sync::mpsc::channel();
++        std::thread::scope(|scope| {
++            scope.spawn(|| {
++                gate.run(|| {
++                    started.send(()).unwrap();
++                    std::thread::sleep(std::time::Duration::from_millis(60));
++                    finished.store(true, Ordering::SeqCst);
++                })
++            });
++            running.recv().unwrap();
++            gate.block();
++            assert!(finished.load(Ordering::SeqCst));
++        });
++    }
++
++    #[test]
++    fn held_buttons_and_keys_are_released_once() {
++        let log = Recorder::default();
++        let mut held = HeldInput::new(log.clone());
++        for msg in [
++            button(0, true),
++            button(1, true),
++            button(1, false),
++            key("a", true),
++            key("a", false),
++            key("Shift", true),
++            key("Shift", true),
++        ] {
++            held.apply(&msg).unwrap();
++        }
++        log.0.borrow_mut().clear();
++        held.release();
++        held.release();
++        drop(held);
++        let released = format!("{:?}", log.0.borrow());
++        assert_eq!(
++            released,
++            format!("{:?}", [button(0, false), key("Shift", false)])
++        );
++    }
++
++    #[test]
++    fn dropping_a_viewer_releases_what_it_held() {
++        let log = Recorder::default();
++        let mut held = HeldInput::new(log.clone());
++        held.apply(&button(0, true)).unwrap();
++        drop(held);
++        assert_eq!(log.0.borrow().len(), 2);
++    }
++
++    #[test]
++    fn a_pen_stroke_is_lifted_once_and_not_resumed() {
++        let contact = PenContact::new();
++        let log = RefCell::new(Vec::new());
++        let inject = |s: &StylusSample| {
++            log.borrow_mut().push((s.phase, s.pressure > 0.0));
++            Ok(())
++        };
++        use StylusPhase::*;
++        contact.apply(1, &pen(Begin, 0.5), inject).unwrap();
++        contact.apply(1, &pen(Move, 0.5), inject).unwrap();
++        log.borrow_mut().clear();
++        // A different connection closing doesn't lift this pen.
++        contact.release(Some(2), inject);
++        assert!(log.borrow().is_empty());
++        contact.release(None, inject);
++        contact.release(None, inject);
++        assert_eq!(*log.borrow(), [(End, false)]);
++        // Input returned while the pencil never left the glass.
++        contact.apply(1, &pen(Move, 0.5), inject).unwrap();
++        contact.apply(1, &pen(End, 0.0), inject).unwrap();
++        assert_eq!(log.borrow().len(), 1);
++        contact.apply(1, &pen(Begin, 0.5), inject).unwrap();
++        contact.apply(1, &pen(End, 0.0), inject).unwrap();
++        assert_eq!(log.borrow().len(), 3);
++        contact.release(None, inject);
++        assert_eq!(log.borrow().len(), 3);
++    }
++
++    #[test]
++    fn a_cancelled_stroke_lifts_the_button() {
++        let contact = PenContact::new();
++        let log = RefCell::new(Vec::new());
++        let inject = |s: &StylusSample| {
++            log.borrow_mut().push(s.phase);
++            Ok(())
++        };
++        use StylusPhase::*;
++        contact.apply(1, &pen(Begin, 0.5), inject).unwrap();
++        contact.apply(1, &pen(Cancel, 0.0), inject).unwrap();
++        contact.release(Some(1), inject);
++        assert_eq!(*log.borrow(), [Begin, Cancel, End]);
++    }
++}
+diff --git a/crates/flux-input/src/lib.rs b/crates/flux-input/src/lib.rs
+index bbe1f97..482f45d 100644
+--- a/crates/flux-input/src/lib.rs
++++ b/crates/flux-input/src/lib.rs
+@@ -14,7 +14,11 @@
+ //!
+ //! - **[`server`]** — QUIC server scaffolding that decodes pen datagrams
+ //!   and feeds them to [`host::inject_stylus_sample`].
++//!
++//! - **[`gate`]** — the switch that blocks every remote input path, and the
++//!   bookkeeping that releases held input.
+ 
++pub mod gate;
+ pub mod gesture;
+ pub mod hid;
+ pub mod host;
+diff --git a/crates/flux-stream/Cargo.toml b/crates/flux-stream/Cargo.toml
+index 2d84876..4d9013a 100644
+--- a/crates/flux-stream/Cargo.toml
++++ b/crates/flux-stream/Cargo.toml
+@@ -6,6 +6,10 @@ license.workspace = true
+ repository.workspace = true
+ description = "flux: shared host streaming pipeline (capture → encode → fragment → QUIC datagrams) + per-client control loop"
+ 
++[features]
++# Synthetic picture and displays, logged input and pasteboard. Tests only.
++harness = ["flux-input/harness"]
++
+ [dependencies]
+ flux-protocol = { workspace = true }
+ flux-capture  = { workspace = true }
+diff --git a/crates/flux-stream/src/lib.rs b/crates/flux-stream/src/lib.rs
+index e378638..008ae9d 100644
+--- a/crates/flux-stream/src/lib.rs
++++ b/crates/flux-stream/src/lib.rs
+@@ -26,6 +26,12 @@
+ //! drained opportunistically. At most [`MAX_ENCODES_IN_FLIGHT`] frames
+ //! are in flight so latency stays bounded.
+ 
++// The harness leaves the capture paths it replaces unused.
++#![cfg_attr(
++    feature = "harness",
++    allow(dead_code, unused_imports, unused_variables, unreachable_code)
++)]
++
+ use std::sync::atomic::AtomicU64;
+ use std::sync::Arc;
+ 
+@@ -67,9 +73,15 @@ pub const MAX_ENCODES_IN_FLIGHT: usize = 2;
+ 
+ #[cfg(target_os = "macos")]
+ pub mod clipboard;
+-#[cfg(target_os = "macos")]
++#[cfg(all(target_os = "macos", not(feature = "harness")))]
+ pub use clipboard::set_clipboard_blob;
+ 
++#[cfg(all(target_os = "macos", feature = "harness"))]
++pub fn set_clipboard_blob(blob: &flux_protocol::ClipboardBlob) -> anyhow::Result<()> {
++    flux_input::gate::platform::record("pasteboard", format_args!("{} bytes", blob.data.len()));
++    Ok(())
++}
++
+ /// Single-process motion-to-photon proxy harness (RFC-0019 Phase 4).
+ /// macOS does the real capture/encode/decode; other targets get a stub.
+ pub mod glass_to_glass;
+@@ -79,7 +91,7 @@ pub mod viewers;
+ pub use viewers::{ViewerSlot, ViewerSlots};
+ 
+ #[cfg(target_os = "macos")]
+-pub use mac::{map_pen_point, stream_pixel_to_client};
++pub use mac::{block_input, map_pen_point, stream_pixel_to_client};
+ 
+ #[cfg(not(target_os = "macos"))]
+ pub async fn stream_pixel_to_client(
+@@ -3475,6 +3487,21 @@ mod mac {
+             // start value. The AIMD target is already bounded by the ceiling.)
+             cfg.bitrate_kbps = live_bitrate.load(Ordering::Relaxed).max(AIMD_MIN_KBPS);
+ 
++            #[cfg(feature = "harness")]
++            let restart = run_synthetic_capture(
++                &mut cfg,
++                &video_state,
++                &batch_tx,
++                &dims_tx,
++                &switch_rx,
++                &ctl_rx,
++                &effective_payload,
++                &stop,
++                &skip_captures,
++                &mut current_display_id,
++                &mut frame_id,
++            )?;
++            #[cfg(not(feature = "harness"))]
+             let restart = if current_display_id.is_none() {
+                 run_unified_capture(
+                     &mut cfg,
+@@ -3516,6 +3543,87 @@ mod mac {
+         }
+     }
+ 
++    /// A moving pattern instead of the screen. It takes the real encoder and
++    /// send path, so a viewer can decode it.
++    #[cfg(feature = "harness")]
++    #[allow(clippy::too_many_arguments)]
++    fn run_synthetic_capture(
++        cfg: &mut StreamConfig,
++        video_state: &Arc<crate::viewers::ViewerVideoState>,
++        batch_tx: &tokio::sync::mpsc::Sender<EncodedBatch>,
++        dims_tx: &tokio::sync::mpsc::Sender<(u32, u32, Option<DisplayLayout>, Option<u32>)>,
++        switch_rx: &std::sync::mpsc::Receiver<PipelineCmd>,
++        ctl_rx: &std::sync::mpsc::Receiver<EncoderCtl>,
++        effective_payload: &Arc<AtomicUsize>,
++        stop: &Arc<AtomicBool>,
++        skip_captures: &Arc<AtomicBool>,
++        current_display_id: &mut Option<u32>,
++        frame_id: &mut u16,
++    ) -> Result<bool> {
++        const W: u32 = 640;
++        const H: u32 = 400;
++        let _ = dims_tx.blocking_send((W, H, None, *current_display_id));
++        let mut pipeline = EncodePipeline::new(
++            cfg,
++            W,
++            H,
++            effective_payload.clone(),
++            video_state.clone(),
++            batch_tx.clone(),
++            skip_captures.clone(),
++        )?;
++        let mut bgra = vec![0u8; (W * H * 4) as usize];
++        for tick in 0u32.. {
++            match poll_loop_control(switch_rx, stop, current_display_id, cfg) {
++                LoopControl::Restart => {
++                    pipeline.flush(frame_id)?;
++                    return Ok(true);
++                }
++                LoopControl::Exit => {
++                    let _ = pipeline.flush(frame_id);
++                    return Ok(false);
++                }
++                _ => {}
++            }
++            pipeline.apply_ctl(ctl_rx);
++            for (i, pixel) in bgra.chunks_exact_mut(4).enumerate() {
++                let bar = (i as u32 % W + W - tick * 4 % W) % W < 40;
++                pixel.copy_from_slice(if bar {
++                    &[40, 200, 240, 255]
++                } else {
++                    &[90, 60, 30, 255]
++                });
++            }
++            let view = RawFrameView {
++                width: W,
++                height: H,
++                stride: W as usize * 4,
++                bgra: &bgra,
++                timestamp_us: capture_clock_us(),
++            };
++            pipeline.process(frame_id, view, Instant::now())?;
++            std::thread::sleep(Duration::from_secs(1) / cfg.fps.clamp(10, 120));
++        }
++        Ok(false)
++    }
++
++    /// Displays to offer a viewer. The harness never looks at the real ones.
++    fn offered_displays() -> Vec<flux_capture::EnumeratedDisplay> {
++        #[cfg(feature = "harness")]
++        return vec![flux_capture::EnumeratedDisplay {
++            id: 1,
++            title: "Synthetic".into(),
++            x: 0,
++            y: 0,
++            width: 640,
++            height: 400,
++            scale_factor: 1.0,
++            is_primary: true,
++        }];
++        #[cfg(not(feature = "harness"))]
++        flux_capture::enumerate_displays()
++    }
++
+     /// Poll the switch channel. `Ok(Some(restart))` consumed a switch
+     /// request; `Ok(None)` nothing pending; `Err` consumer gone.
+     enum LoopControl {
+@@ -4086,6 +4194,22 @@ mod mac {
+         Apply(u64, ControlMessage),
+         /// Viewer left: drop its injector state.
+         Close(u64),
++        /// Release everything every viewer holds, then answer.
++        ReleaseAll(std::sync::mpsc::Sender<()>),
++    }
++
++    /// Stop remote input and let go of whatever it holds. True once no
++    /// injection is running and nothing is held; false if the injector
++    /// didn't answer, in which case nothing may claim input is blocked.
++    pub fn block_input() -> bool {
++        flux_input::gate::input_gate().block();
++        flux_input::gate::release_pen(None);
++        let (done, released) = std::sync::mpsc::channel();
++        injector_send(InjectCmd::ReleaseAll(done));
++        !matches!(
++            released.recv_timeout(Duration::from_millis(900)),
++            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
++        )
+     }
+ 
+     /// One HID injector thread for the whole host, shared by every
+@@ -4107,7 +4231,8 @@ mod mac {
+             },
+             None => cmd,
+         };
+-        if matches!(cmd, InjectCmd::Close(_)) {
++        // Without a thread nothing is held. Dropping the command answers it.
++        if matches!(cmd, InjectCmd::Close(_) | InjectCmd::ReleaseAll(_)) {
+             *guard = None;
+             return;
+         }
+@@ -4201,12 +4326,14 @@ mod mac {
+     fn injector_thread(rx: std::sync::mpsc::Receiver<InjectCmd>) {
+         use std::collections::HashMap;
+         // None = HidInjector::new failed for this viewer (logged once).
+-        type Injectors = HashMap<u64, Option<flux_input::hid::HidInjector>>;
++        // Dropping an entry releases what that viewer holds.
++        use flux_input::gate::{input_gate, platform::Hid, HeldInput};
++        type Injectors = HashMap<u64, Option<HeldInput<Hid>>>;
+         fn apply(injectors: &mut Injectors, id: u64, msg: &ControlMessage) {
+             let slot =
+                 injectors
+                     .entry(id)
+-                    .or_insert_with(|| match flux_input::hid::HidInjector::new() {
++                    .or_insert_with(|| match Hid::new().map(HeldInput::new) {
+                         Ok(i) => {
+                             tracing::info!(
+                                 viewer = id,
+@@ -4243,6 +4370,10 @@ mod mac {
+                 InjectCmd::Close(id) => {
+                     injectors.remove(&id);
+                 }
++                InjectCmd::ReleaseAll(done) => {
++                    injectors.clear();
++                    let _ = done.send(());
++                }
+                 InjectCmd::Apply(id, mut msg) => {
+                     while let Ok(next) = rx.try_recv() {
+                         match next {
+@@ -4254,7 +4385,8 @@ mod mac {
+                             }
+                         }
+                     }
+-                    apply(&mut injectors, id, &msg);
++                    // Checked here so events queued before a block die too.
++                    input_gate().run(|| apply(&mut injectors, id, &msg));
+                 }
+             }
+         }
+@@ -4362,6 +4494,9 @@ mod mac {
+         // datagram budget even at Tailscale's 1280 MTU.
+         const CHUNK_B64_LEN: usize = 960;
+ 
++        #[cfg(feature = "harness")]
++        return;
++        #[cfg(not(feature = "harness"))]
+         for d in flux_capture::enumerate_displays() {
+             let thumb = match flux_capture::capture_display_thumbnail(d.id, THUMB_MAX_DIM) {
+                 Ok(t) => t,
+@@ -4421,7 +4556,7 @@ mod mac {
+         bitrate_kbps: u32,
+         max_dimension: Option<u32>,
+     ) -> MouseMapping {
+-        let displays = flux_capture::enumerate_displays();
++        let displays = offered_displays();
+         let display_infos: Vec<flux_protocol::DisplayInfo> = displays
+             .iter()
+             .map(|d| flux_protocol::DisplayInfo {
+@@ -4783,6 +4918,11 @@ mod mac {
+                         }
+                         other => other,
+                     };
++                    // Only the messages handled above are harmless. Treat the
++                    // rest, and any variant added later, as remote input.
++                    if flux_input::gate::input_gate().is_blocked() {
++                        continue;
++                    }
+                     // Input on this viewer makes it the one the shared
+                     // pen port maps into (see pen_registry).
+                     if matches!(
+-- 
+2.50.1 (Apple Git-155)
+

@@ -199,7 +199,18 @@ final class ViewerCompanion: ObservableObject {
     /// Pairing is per address, so this also tells two paired Macs apart.
     var peerAddress: String? { address }
 
+    /// The Mac's owner turned off remote input. The Mac enforces it; this only
+    /// keeps the controls from pretending otherwise.
+    @Published private(set) var viewOnly = false
+
     init() {
+        onFeature("view-only") { [weak self] payload in
+            let notice = payload.flatMap { try? JSONDecoder().decode([String: Bool].self, from: $0) }
+            let blocked = notice?["blocked"] == true
+            guard let self, blocked != self.viewOnly else { return }
+            self.viewOnly = blocked
+            if blocked, self.sharingMicrophone { self.setMicrophone(false, useAsDefault: false) }
+        }
         audio.onInterruption = { [weak self] reason in
             guard let self else { return }
             let microphoneOnly = self.sharingMicrophone && !self.listening
@@ -312,9 +323,13 @@ final class ViewerCompanion: ObservableObject {
 
     func retryNow() { attach(address: address, fingerprint: fingerprint) }
 
+    /// Removes this Mac's key from its other saved addresses.
+    var forgetCopies: (_ account: String) -> Void = { _ in }
+
     func forget() {
         guard let address else { return }
         let account = CompanionKey.viewerAccount(address: address)
+        forgetCopies(account) // Needs the key that goes next.
         if CompanionKey.remove(account: account) {
             verifiedHosts.remove(account)
             stop()
@@ -406,7 +421,7 @@ final class ViewerCompanion: ObservableObject {
     @discardableResult
     func resizeNow(_ request: AdaptiveRequest?, starting: Bool = false) -> Bool {
         resizeWork?.cancel()
-        guard let request, let link, ready, !resizing, status.supportsDisplay,
+        guard let request, let link, ready, !viewOnly, !resizing, status.supportsDisplay,
               starting || status.displayID != nil, request != appliedRequest else { return false }
         replacedRequest = appliedRequest
         appliedRequest = request
@@ -418,7 +433,7 @@ final class ViewerCompanion: ObservableObject {
 
     func offersResize(to request: AdaptiveRequest?, monitorAttached: Bool) -> Bool {
         ResizeOffer.visible(display: status.displayID, request: request, applied: appliedRequest,
-                            resizing: resizing, monitorAttached: monitorAttached, ready: ready)
+                            resizing: resizing, monitorAttached: monitorAttached, ready: ready && !viewOnly)
     }
 
     func restoreDisplay() {

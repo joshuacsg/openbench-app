@@ -3,6 +3,7 @@
 @MainActor
 enum HostFeatures {
     static func install(on companion: HostCompanion, manager: HostManager) {
+        companion.register(HostViewOnly(engine: manager.engine, companion: companion))
         let audioStop = AudioStopFeature()
         companion.register(audioStop)
         companion.onAudioStop = { audioStop.report(MacAudioStop($0)) }
@@ -16,6 +17,8 @@ enum HostFeatures {
         let undo = ClipboardUndo(board: ClipboardBoard(.general))
         undo.clear(whenRevoked: companion.$enabled)
         companion.register(undo)
+        RemoteCheckWindow.shared.install(on: companion, manager: manager)
+        companion.register(HostDragCancel())
         let power = HostPowerActions(runner: PowerRunner(system: MacPowerSystem()))
         power.follow(pairing: companion.$enabled)
         power.runner.beforeSleep = { [weak companion, weak manager] in

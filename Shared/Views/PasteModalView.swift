@@ -373,12 +373,13 @@ struct PasteModalView: View {
     }
 
     private var statusMessage: String {
-        if refused, session.videoReady { return String(localized: "Not sent. The picture was out of date. Try again.") }
+        if refused, session.videoReady, !companion.viewOnly { return String(localized: "Not sent. The picture was out of date. Try again.") }
         if let outcome { return outcome }
         if let item = reviewed.pending.item, item.state == .unknown || item.text == voice.draft,
            let summary = item.state.summary {
             return summary
         }
+        if companion.viewOnly { return String(localized: "View only. The Mac’s owner turned off remote input.") }
         if !session.videoReady { return String(localized: "Waiting for the Mac to reconnect.") }
         if let warning = voice.warning { return warning }
         if companion.ready, !fits, CompanionClipboard.valid(voice.draft) {

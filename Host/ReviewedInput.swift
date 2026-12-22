@@ -158,6 +158,12 @@ final class ReviewedInputFeature<Target>: HostFeature {
         running?.task.cancel()
     }
 
+    /// The viewer still hears how far the draft got.
+    func controlBlocked() {
+        bound = nil
+        running?.task.cancel()
+    }
+
     func forget() {
         detached()
         running = nil

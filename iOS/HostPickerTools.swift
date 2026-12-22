@@ -257,7 +257,7 @@ struct ViewerSettings: View {
     @State private var practice = false
 
     private enum Row: CaseIterable {
-        case protection, icons, watch, gestures, guide, notes
+        case protection, icons, watch, gestures, guide, report, notes
 
         var keywords: String {
             switch self {
@@ -265,6 +265,7 @@ struct ViewerSettings: View {
             case .icons: String(localized: "App icon")
             case .watch: String(localized: "Allow Apple Watch controls")
             case .gestures: String(localized: "Practice gestures")
+            case .report: String(localized: "Support report")
             case .guide: [String(localized: "Connection guide"), String(localized: "Pair Mac"),
                           String(localized: "Keyboard and clipboard"), String(localized: "Pointer"),
                           String(localized: "Controls"), String(localized: "Connect by IP")].joined(separator: " ")
@@ -311,7 +312,7 @@ struct ViewerSettings: View {
                         Text("Use your Watch to change slides or open Mission Control when one session is active.")
                     }
                 }
-                if rows.contains(.gestures) || rows.contains(.guide) || rows.contains(.notes) {
+                if rows.contains(where: [.gestures, .guide, .report, .notes].contains) {
                     Section {
                         if rows.contains(.guide) {
                             NavigationLink {
@@ -330,6 +331,13 @@ struct ViewerSettings: View {
                         if rows.contains(.gestures) {
                             Button { practice = true } label: {
                                 Label("Practice gestures", systemImage: "hand.tap")
+                            }
+                        }
+                        if rows.contains(.report) {
+                            NavigationLink {
+                                SupportReportView(record: FailureStore().last)
+                            } label: {
+                                Label("Support report", systemImage: "doc.text")
                             }
                         }
                     }

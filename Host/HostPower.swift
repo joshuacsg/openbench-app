@@ -6,6 +6,7 @@ import IOKit.ps
 @MainActor
 final class HostPower: HostFeature {
     static let name = MacPower.feature
+    static let worksInViewOnly = true
 
     typealias Read = @MainActor () -> [[String: Any]]
     /// Starts watching for changes and returns how to stop.

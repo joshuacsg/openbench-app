@@ -18,7 +18,7 @@ servers=()
 trap cleanup EXIT
 cat Shared/StreamSession.swift Tests/StreamIdentity.swift > "$work/Session.swift"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" -parse-as-library \
-    "$work/Session.swift" Shared/{CompanionLink,HostIdentity,PictureFreshness,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
+    "$work/Session.swift" Shared/{CompanionLink,HostIdentity,ConnectionRoute,ViewerAuth,PictureFreshness,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
     -o "$work/identity"
 # The benchmark echo command has no display or input hooks. Bind only to loopback.
 # The second process stands in for another Mac: same engine, own certificate.

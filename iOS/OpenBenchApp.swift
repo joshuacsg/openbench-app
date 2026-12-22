@@ -29,6 +29,10 @@ final class FastPortAppDelegate: NSObject, UIApplicationDelegate {
         ExternalDisplaySceneMonitor.shared.start()
         // Before any screen can save a Mac.
         ToolbarMode.resolve()
+        // Every session, including the external monitor's, finds its key here.
+        ViewerAuth.pairedKey = { ViewerPairings.saved.proofKey(CompanionKey.viewerAccount(address: $0)) }
+        ViewerAuth.pairedKeys = { ViewerPairings.saved.proofKeys() }
+        ViewerAuth.foundMac = { ViewerPairings.saved.learn($1, at: CompanionKey.viewerAccount(address: $0)) }
         return true
     }
 

@@ -5,6 +5,7 @@ import Foundation
 @MainActor
 final class FocusDisplayFeature: HostFeature {
     static let name = "focus-display"
+    static let worksInViewOnly = true
     private struct Request: Decodable { let enabled: Bool }
     private struct Report: Encodable { let display: UInt32? }
 

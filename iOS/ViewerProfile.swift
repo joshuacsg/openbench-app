@@ -22,6 +22,7 @@ struct ViewerProfile: Equatable {
     /// Without a viewer shape to follow there is nothing to match automatically.
     var resizesItself: Bool { autoResize && followViewport }
     var toolbar = ToolbarLayout()
+    var oneHand = OneHandPreferences()
 
     static func key(for host: FluxHost) -> String {
         let name = host.name.isEmpty ? host.id : host.name
@@ -53,6 +54,7 @@ struct ViewerProfile: Equatable {
         profile.startAdaptive = values["startAdaptive"] as? Bool ?? false
         profile.pointToDialogs = values["pointToDialogs"] as? Bool ?? true
         profile.toolbar = ToolbarLayout(shown: values["toolbarShown"], hidden: values["toolbarHidden"])
+        profile.oneHand = OneHandPreferences(values["oneHand"] as? [String: Any] ?? [:])
         return profile
     }
 
@@ -64,7 +66,7 @@ struct ViewerProfile: Equatable {
                       "followViewport": followViewport, "displaySize": displaySize,
                       "keysHeight": Double(keysHeight),
                       "autoResize": autoResize, "startAdaptive": startAdaptive,
-                      "pointToDialogs": pointToDialogs] as [String: Any]
+                      "pointToDialogs": pointToDialogs, "oneHand": oneHand.saved] as [String: Any]
         // An untouched toolbar follows later changes to the default order.
         if toolbar != ToolbarLayout() {
             values["toolbarShown"] = toolbar.saved.shown
@@ -74,11 +76,36 @@ struct ViewerProfile: Equatable {
     }
 }
 
+enum ThumbEdge: String { case off, left, right }
+
+/// Everything here is off until it is chosen. Unknown or damaged values load
+/// as off, so an older or newer profile never adds a control by itself.
+struct OneHandPreferences: Equatable {
+    var thumbEdge = ThumbEdge.off
+    var nudge = false
+    var cancelDrags = false
+    var spotlightTap = false
+
+    init() {}
+
+    init(_ values: [String: Any]) {
+        thumbEdge = (values["thumbEdge"] as? String).flatMap(ThumbEdge.init) ?? .off
+        nudge = values["nudge"] as? Bool ?? false
+        cancelDrags = values["cancelDrags"] as? Bool ?? false
+        spotlightTap = values["spotlightTap"] as? Bool ?? false
+    }
+
+    var saved: [String: Any] {
+        ["thumbEdge": thumbEdge.rawValue, "nudge": nudge, "cancelDrags": cancelDrags, "spotlightTap": spotlightTap]
+    }
+}
+
 #if os(iOS)
 struct ViewerPreferences: View {
     let hostName: String
     @Binding var profile: ViewerProfile
     @Binding var watchPreviewEnabled: Bool
+    var assist: InputAssist?
     @AppStorage("watch.controls") private var watchEnabled = false
     @AppStorage(ToolbarMode.key) private var toolbarMode = ToolbarMode.all
     @Environment(\.dismiss) private var dismiss
@@ -97,6 +124,8 @@ struct ViewerPreferences: View {
                 } footer: {
                     Text("Hold still on the trackpad until the lock appears. Lift and slide as many times as needed, then tap to drop.")
                 }
+                OneHandSettings(preferences: $profile.oneHand,
+                                trackpadSurface: profile.trackpad || profile.dedicatedPad, assist: assist)
                 Section {
                     LabeledContent("Tracking speed") {
                         Text(profile.trackingSpeed, format: .percent.precision(.fractionLength(0)))

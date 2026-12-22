@@ -87,6 +87,15 @@ final class HostSharing: ObservableObject {
         check()
     }
 
+    /// No engine is left, and none has replaced it yet. The checks below can miss
+    /// this moment after a quick off and on, and then blame the new engine.
+    /// A settings restart passes through here too, but its session goes on.
+    func engineEnded() {
+        guard log.isOver, manager.engineStopped, !log.unchecked.isEmpty else { return }
+        log.check(final: false, confirm)
+        save()
+    }
+
     func clear() {
         checking?.cancel()
         log.clear()

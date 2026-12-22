@@ -9,13 +9,13 @@ struct MinimapLayout {
     let margin: CGFloat
     let compact: Bool
 
-    init(bounds: CGSize, canvas: CGSize) {
+    init(bounds: CGSize, canvas: CGSize, compact small: Bool = false) {
         self.bounds = bounds
         let w = max(0, bounds.width)
         let h = max(0, bounds.height)
         margin = min(10, w / 20, h / 20)
         let usableHeight = max(0, h - 2 * margin)
-        compact = usableHeight < 176
+        compact = small || usableHeight < 176
         let width = min(max(0, w - 2 * margin), compact ? 290 : min(286, max(196, w * 0.52)))
         let room = max(0, width - 20)
         let maxHeight = min(170, max(0, usableHeight * 0.70 - 88))
@@ -29,6 +29,29 @@ struct MinimapLayout {
         let x = margin + panel.width / 2
         let y = margin + panel.height / 2
         return CGPoint(x: left ? x : bounds.width - x, y: top ? y : bounds.height - y)
+    }
+
+    /// Without its picture the minimap also fits above an open nudge pad.
+    static func fitting(bounds: CGSize, canvas: CGSize, avoiding taken: [CGRect]) -> MinimapLayout {
+        let full = MinimapLayout(bounds: bounds, canvas: canvas)
+        let corner = full.corner(left: false, top: false, avoiding: taken)
+        return full.covered(corner, of: taken) == 0 ? full : MinimapLayout(bounds: bounds, canvas: canvas, compact: true)
+    }
+
+    /// The wanted corner, or the first one that covers less of other controls.
+    func corner(left: Bool, top: Bool, avoiding taken: [CGRect]) -> (left: Bool, top: Bool) {
+        let corners = [(left: left, top: top), (!left, top), (left, !top), (!left, !top)]
+        return corners.min { covered($0, of: taken) < covered($1, of: taken) } ?? (left, top)
+    }
+
+    private func covered(_ corner: (left: Bool, top: Bool), of taken: [CGRect]) -> CGFloat {
+        let middle = center(left: corner.left, top: corner.top)
+        let frame = CGRect(x: middle.x - panel.width / 2, y: middle.y - panel.height / 2,
+                           width: panel.width, height: panel.height)
+        return taken.reduce(0) { sum, rect in
+            let shared = frame.intersection(rect)
+            return shared.isNull ? sum : sum + shared.width * shared.height
+        }
     }
 
     func clamp(_ point: CGPoint) -> CGPoint {
@@ -52,6 +75,7 @@ struct MinimapView: View {
     let onPanNormalized: (CGFloat, CGFloat) -> Void
     let onZoomChanged: (CGFloat) -> Void
     @Binding var isVisible: Bool
+    @ObservedObject var assist: InputAssist
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var left = false
@@ -60,8 +84,9 @@ struct MinimapView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let layout = MinimapLayout(bounds: geo.size, canvas: canvasSize)
-            let home = layout.center(left: left, top: top)
+            let layout = MinimapLayout.fitting(bounds: geo.size, canvas: canvasSize, avoiding: assist.occupied)
+            let corner = layout.corner(left: left, top: top, avoiding: assist.occupied)
+            let home = layout.center(left: corner.left, top: corner.top)
             let position = layout.clamp(CGPoint(x: home.x + translation.width, y: home.y + translation.height))
             if layout.panel.width > 0, layout.panel.height > 0 {
                 VStack(spacing: 0) {

@@ -10,10 +10,14 @@ struct CompanionSettings: View {
     let identity: HostIdentity
     var sharingEndsAt: Date? = nil
     var power: ViewerPower? = nil
+    let check: RemoteCheckSource
 
+    @EnvironmentObject private var recorder: FailureRecorder
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingForget = false
     @State private var asDefault = false
+    @State private var report: FailureRecord?
+    @State private var showingReport = false
 
     var body: some View {
         NavigationStack {
@@ -36,6 +40,7 @@ struct CompanionSettings: View {
                 } footer: {
                     Text("Verification confirms that you reached the Mac you paired. It doesn’t make streaming over the public internet safe, and the Mac doesn’t check this device.")
                 }
+                if companion.state != .unpaired && companion.state != .missingCertificate { remoteCheck }
                 if companion.ready {
                     workspace
                     app
@@ -85,6 +90,30 @@ struct CompanionSettings: View {
                 Text("Check that pairing is enabled on the Mac and that TCP port 9003 is reachable. If the Mac revoked access, pair again.")
             }
             Button("Try again") { companion.retryNow() }
+            Button("Prepare report…") {
+                report = recorder.report(companion.state.failure)
+                showingReport = true
+            }
+            .navigationDestination(isPresented: $showingReport) {
+                SupportReportView(record: report)
+            }
+        }
+    }
+
+    private var remoteCheck: some View {
+        Section {
+            NavigationLink {
+                RemoteCheckView(source: check, companion: companion)
+            } label: {
+                Label("Remote check", systemImage: "checklist")
+            }
+            .disabled(monitorAttached || companion.viewOnly)
+        } footer: {
+            if monitorAttached {
+                Text("Disconnect your external monitor to run the check.")
+            } else {
+                Text("Before you leave, test the picture and the paired link on this route.")
+            }
         }
     }
 
@@ -118,7 +147,7 @@ struct CompanionSettings: View {
                     } label: {
                         Label("Start adaptive display", systemImage: "display.and.arrow.down")
                     }
-                    .disabled(request == nil || monitorAttached)
+                    .disabled(request == nil || monitorAttached || companion.viewOnly)
                 }
             } else {
                 Text("This Mac doesn’t support virtual displays.")
@@ -160,7 +189,7 @@ struct CompanionSettings: View {
                 } label: {
                     Label("Move focused window", systemImage: "macwindow.on.rectangle")
                 }
-                .disabled(!companion.status.accessibility || companion.status.bundleID.isEmpty)
+                .disabled(!companion.status.accessibility || companion.status.bundleID.isEmpty || companion.viewOnly)
             }
         } header: {
             Text("Mac apps")
@@ -200,6 +229,7 @@ struct CompanionSettings: View {
                                      set: { companion.setMicrophone($0, useAsDefault: asDefault) })) {
                     Label("Use this microphone on Mac", systemImage: "mic")
                 }
+                .disabled(companion.viewOnly)
                 Toggle("Use as Mac’s default input", isOn: $asDefault)
                     .disabled(companion.sharingMicrophone)
                 if companion.sharingMicrophone && !companion.status.microphone {

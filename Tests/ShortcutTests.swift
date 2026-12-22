@@ -16,6 +16,8 @@ private enum ShortcutTests {
         validation()
         try favorites()
         refresh()
+        recorder()
+        try recording()
         await execution()
         print("Shortcut checks passed")
     }
@@ -97,6 +99,83 @@ private enum ShortcutTests {
         precondition(ShortcutLibrary(data: records[ShortcutLibrary.storageKey("Mac A")]!) == machine)
         precondition(records[ShortcutLibrary.storageKey("Mac B")] == nil)
         precondition(ShortcutLibrary(data: Data([0xff])) == ShortcutLibrary())
+    }
+
+    static func recorder() {
+        let before = [ShortcutStep("x", 2), ShortcutStep("Tab", 9)]
+        var recorder = ShortcutRecorder(replacing: before)
+        precondition(recorder.press("Meta", modifiers: 0) == .modifier && recorder.pending == 8 && recorder.steps.isEmpty)
+        precondition(recorder.press("k", modifiers: 8) == .stored(.init("k")))
+        for _ in 0..<10 { precondition(recorder.press("k", modifiers: 8) == .ignored, "Key repeat counts once") }
+        recorder.release("k")
+        recorder.release("Meta")
+        precondition(recorder.pending == 0)
+        // Command can swallow the key-up. Lifting it still frees the key.
+        precondition(recorder.press("p", modifiers: 9) == .stored(.init("p", 9)))
+        recorder.release("Shift")
+        precondition(recorder.press("F5", modifiers: 4) == .stored(.init("F5", 4)) && recorder.full)
+        precondition(recorder.press("a", modifiers: 8) == .ignored, "Only \(ShortcutStep.limit) steps fit")
+        precondition(recorder.steps == [.init("k", 8), .init("p", 9), .init("F5", 4)] && recorder.result == recorder.steps)
+
+        for key in ShortcutStep.keys {
+            for modifiers in UInt16(1)...15 {
+                var one = ShortcutRecorder(replacing: before)
+                let name = key == "Space" ? " " : key
+                precondition(one.press(name, modifiers: modifiers) == .stored(.init(key, modifiers)))
+                precondition(one.steps.allSatisfy(\.valid) && one.steps.count == 1)
+            }
+            var plain = ShortcutRecorder(replacing: before)
+            precondition(plain.press(key, modifiers: 0) == .needsModifier && plain.result == before)
+        }
+        var rejected = ShortcutRecorder(replacing: before)
+        for name in ["é", "あ", "", "MissionControl", "ß"] {
+            precondition(rejected.press(name, modifiers: 8) == .unsupported, name)
+        }
+        precondition(rejected.press("K", modifiers: 9) == .stored(.init("k", 9)), "Caps Lock")
+    }
+
+    static func recording() throws {
+        // The viewer's own route. Recording must leave it silent.
+        let viewer = InputManager()
+        var sent = 0
+        viewer.sendControl = { _ in sent += 1 }
+        let recording = ShortcutRecording()
+        let before = [ShortcutStep("c")]
+        var saved: [ShortcutStep]?
+        recording.press("k", modifiers: 8)
+        precondition(recording.recorder == nil, "Nothing records before it is started")
+
+        // The on-screen Mac keys go through the same recorder.
+        recording.start(replacing: before) { saved = $0 }
+        recording.keys.keyDown("k", modifiers: 8)
+        recording.keys.keyUp("k", modifiers: 8)
+        recording.keys.textInput("a")
+        precondition(recording.last == .needsModifier && recording.recorder?.steps == [.init("k")])
+        recording.keys.textInput("A")
+        precondition(recording.recorder?.steps == [.init("k"), .init("a", 1)] && saved == nil)
+        recording.press("F5", modifiers: 4)
+        precondition(saved == [.init("k"), .init("a", 1), .init("F5", 4)] && recording.recorder == nil, "Ends when full")
+        recording.keys.keyDown("z", modifiers: 8)
+        precondition(recording.recorder == nil && recording.keys.sendControl == nil)
+
+        saved = nil
+        recording.start(replacing: before) { saved = $0 }
+        recording.press("k", modifiers: 8)
+        recording.cancel()
+        precondition(saved == nil && recording.recorder == nil, "Cancel leaves the draft alone")
+        recording.start(replacing: before) { saved = $0 }
+        recording.press("Shift", modifiers: 0)
+        recording.stop()
+        precondition(saved == before, "Nothing recorded restores the steps")
+        recording.start(replacing: before) { saved = $0 }
+        recording.press(" ", modifiers: 8)
+        recording.stop()
+        let item = ViewerShortcut.keys("Search", saved!)
+        precondition(item == .keys("Search", [.init("Space")]) && item.valid)
+        let decoded = try JSONDecoder().decode(ViewerShortcut.self, from: JSONEncoder().encode(item))
+        precondition(decoded == item)
+        precondition(sent == 0, "Nothing reached the Mac")
+        precondition(ShortcutPreset.essentials.contains { if case .keys(_, [.init("Space")]) = $0 { true } else { false } })
     }
 
     static func refresh() {

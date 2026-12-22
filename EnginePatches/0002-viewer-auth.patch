@@ -1,0 +1,1584 @@
+From ba1cdfd30e8fa5cb4232d8fdb85f28437632a240 Mon Sep 17 00:00:00 2001
+From: joshuacsg <oxygenjosh@gmail.com>
+Date: Wed, 23 Dec 2026 01:08:16 +0800
+Subject: [PATCH 2/2] feat(stream): require proof of pairing before serving a
+ viewer
+
+The launching app can pass a key on the control pipe. Every video, pen and
+attachment connection then has to prove it with an HMAC bound to that
+connection's TLS exporter value, before any capture, Welcome or input.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013DNqsoRjwvvEC4wo5Aq1qh
+---
+ Cargo.lock                            |   3 +
+ crates/flux-host/Cargo.toml           |   8 +
+ crates/flux-host/src/control.rs       | 156 +++++++++++--
+ crates/flux-host/src/main.rs          |  69 ++++--
+ crates/flux-host/tests/auth.rs        | 318 ++++++++++++++++++++++++++
+ crates/flux-host/tests/control.rs     | 188 ++-------------
+ crates/flux-host/tests/support/mod.rs | 184 +++++++++++++++
+ crates/flux-protocol/src/lib.rs       |  10 +
+ crates/flux-stream/Cargo.toml         |   2 +
+ crates/flux-stream/src/auth.rs        | 316 +++++++++++++++++++++++++
+ crates/flux-stream/src/lib.rs         |   7 +
+ 11 files changed, 1059 insertions(+), 202 deletions(-)
+ create mode 100644 crates/flux-host/tests/auth.rs
+ create mode 100644 crates/flux-host/tests/support/mod.rs
+ create mode 100644 crates/flux-stream/src/auth.rs
+
+diff --git a/Cargo.lock b/Cargo.lock
+index 853477a..4403af3 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -730,6 +730,7 @@ name = "flux-host"
+ version = "0.0.1"
+ dependencies = [
+  "anyhow",
++ "base64 0.22.1",
+  "bytes",
+  "clap",
+  "flux-capture",
+@@ -740,6 +741,7 @@ dependencies = [
+  "flux-transport",
+  "hdrhistogram",
+  "quinn",
++ "ring",
+  "rustls",
+  "rustls-pemfile",
+  "serde",
+@@ -807,6 +809,7 @@ dependencies = [
+  "hdrhistogram",
+  "jpeg-encoder",
+  "quinn",
++ "ring",
+  "serde_json",
+  "tokio",
+  "tracing",
+diff --git a/crates/flux-host/Cargo.toml b/crates/flux-host/Cargo.toml
+index 966b46a..951ea58 100644
+--- a/crates/flux-host/Cargo.toml
++++ b/crates/flux-host/Cargo.toml
+@@ -14,6 +14,10 @@ path = "src/main.rs"
+ name = "control"
+ required-features = ["harness"]
+ 
++[[test]]
++name = "auth"
++required-features = ["harness"]
++
+ [features]
+ # `stream` with a synthetic picture and logged input. Never ship this build.
+ harness = ["flux-stream/harness", "flux-input/harness"]
+@@ -37,3 +41,7 @@ rustls-pemfile     = "2"
+ quinn              = { workspace = true }
+ serde_json = "1.0.149"
+ serde              = { workspace = true }
++base64             = "0.22"
++
++[dev-dependencies]
++ring               = "0.17"
+diff --git a/crates/flux-host/src/control.rs b/crates/flux-host/src/control.rs
+index df2df73..46ed048 100644
+--- a/crates/flux-host/src/control.rs
++++ b/crates/flux-host/src/control.rs
+@@ -4,12 +4,18 @@
+ //! applied line is answered on stdout with `control ack seq=1 input=blocked`.
+ //! Everything unexpected fails closed: a malformed line, an unknown value
+ //! and end of file (the app quit or crashed) all block remote input.
++//!
++//! The first line may also carry `"auth":{"mode":"required","key":"…"}`, a
++//! base64 key every viewer then has to prove. `"auth":{"revoke":true}` drops
++//! them all. The key arrives here because arguments, the environment and
++//! files are readable by other processes, and it is never printed.
+ 
+ use std::io::{BufRead, Write};
+ use std::sync::mpsc;
+ use std::time::Duration;
+ 
+ use anyhow::{bail, Result};
++use base64::Engine as _;
+ use serde::Deserialize;
+ 
+ const MAX_LINE: usize = 4096;
+@@ -26,7 +32,42 @@ pub enum Input {
+ #[serde(deny_unknown_fields)]
+ struct Line {
+     seq: u64,
+-    input: Input,
++    input: Option<Input>,
++    auth: Option<AuthLine>,
++}
++
++#[derive(Deserialize)]
++#[serde(deny_unknown_fields)]
++struct AuthLine {
++    mode: Option<Mode>,
++    key: Option<String>,
++    revoke: Option<bool>,
++}
++
++#[derive(Deserialize)]
++#[serde(rename_all = "lowercase")]
++enum Mode {
++    Required,
++}
++
++pub enum Auth {
++    Require([u8; 32]),
++    Revoke,
++}
++
++impl AuthLine {
++    fn command(self, first: bool) -> Option<Auth> {
++        match (self.mode, self.key, self.revoke) {
++            // Ports are bound after the first line. Later it would leave
++            // viewers that connected without a proof.
++            (Some(Mode::Required), Some(key), None) if first => {
++                let key = base64::engine::general_purpose::STANDARD.decode(key).ok()?;
++                Some(Auth::Require(key.try_into().ok()?))
++            }
++            (None, None, Some(true)) => Some(Auth::Revoke),
++            _ => None,
++        }
++    }
+ }
+ 
+ /// What a control line acts on. A trait so the reader is testable without a
+@@ -34,6 +75,7 @@ struct Line {
+ pub trait Target {
+     /// Returns false when the change couldn't be confirmed.
+     fn set_input(&mut self, input: Input) -> bool;
++    fn set_auth(&mut self, auth: Auth);
+ }
+ 
+ struct Engine;
+@@ -48,6 +90,14 @@ impl Target for Engine {
+             }
+         }
+     }
++
++    fn set_auth(&mut self, auth: Auth) {
++        let viewers = flux_stream::auth::viewer_auth();
++        match auth {
++            Auth::Require(key) => viewers.require(&key),
++            Auth::Revoke => viewers.revoke(),
++        }
++    }
+ }
+ 
+ /// Block input, then wait for the first line. Call before binding a port, so
+@@ -78,8 +128,13 @@ fn serve(
+     target: &mut impl Target,
+     first: mpsc::Sender<bool>,
+ ) {
+-    while let Some(line) = next_line(&mut input) {
+-        let accepted = apply(&line, &mut output, target);
++    let mut is_first = true;
++    while let Some(mut line) = next_line(&mut input) {
++        let accepted = apply(&line, &mut output, target, is_first);
++        is_first = false;
++        // It may have held the key.
++        line.fill(0);
++        std::hint::black_box(&line);
+         let _ = first.send(accepted);
+     }
+     target.set_input(Input::Blocked);
+@@ -87,22 +142,42 @@ fn serve(
+     tracing::warn!("control pipe closed; remote input is blocked");
+ }
+ 
+-fn apply(line: &[u8], output: &mut impl Write, target: &mut impl Target) -> bool {
+-    let Ok(command) = serde_json::from_slice::<Line>(line) else {
++fn parse(line: &[u8], first: bool) -> Option<(u64, Option<Input>, Option<Auth>)> {
++    let line: Line = serde_json::from_slice(line).ok()?;
++    let auth = match line.auth {
++        Some(auth) => Some(auth.command(first)?),
++        None => None,
++    };
++    (line.input.is_some() || auth.is_some()).then_some((line.seq, line.input, auth))
++}
++
++fn apply(line: &[u8], output: &mut impl Write, target: &mut impl Target, first: bool) -> bool {
++    let Some((seq, input, auth)) = parse(line, first) else {
+         target.set_input(Input::Blocked);
+         // Never echo the line: it isn't ours to put in a log.
+         let _ = writeln!(output, "control rejected input=blocked");
+         return false;
+     };
+-    if !target.set_input(command.input) {
+-        tracing::warn!(seq = command.seq, "remote input was not confirmed blocked");
+-        return false;
++    let mut ack = format!("control ack seq={seq}");
++    // Authentication first: input must not open ahead of it.
++    if let Some(auth) = auth {
++        ack += match auth {
++            Auth::Require(_) => " auth=required",
++            Auth::Revoke => " auth=revoked",
++        };
++        target.set_auth(auth);
+     }
+-    let state = match command.input {
+-        Input::Blocked => "blocked",
+-        Input::Allowed => "allowed",
+-    };
+-    let _ = writeln!(output, "control ack seq={} input={state}", command.seq);
++    if let Some(input) = input {
++        if !target.set_input(input) {
++            tracing::warn!(seq, "remote input was not confirmed blocked");
++            return false;
++        }
++        ack += match input {
++            Input::Blocked => " input=blocked",
++            Input::Allowed => " input=allowed",
++        };
++    }
++    let _ = writeln!(output, "{ack}");
+     let _ = output.flush();
+     true
+ }
+@@ -137,6 +212,7 @@ mod tests {
+     #[derive(Default)]
+     struct Recorder {
+         inputs: Vec<Input>,
++        auths: Vec<Option<[u8; 32]>>,
+         stuck: bool,
+     }
+ 
+@@ -145,6 +221,13 @@ mod tests {
+             self.inputs.push(input);
+             !self.stuck
+         }
++
++        fn set_auth(&mut self, auth: Auth) {
++            self.auths.push(match auth {
++                Auth::Require(key) => Some(key),
++                Auth::Revoke => None,
++            });
++        }
+     }
+ 
+     fn run(text: &str) -> (Vec<Input>, String, Vec<bool>) {
+@@ -212,8 +295,53 @@ mod tests {
+         assert!(!apply(
+             b"{\"seq\":9,\"input\":\"blocked\"}",
+             &mut output,
+-            &mut target
++            &mut target,
++            false
+         ));
+         assert!(output.is_empty());
+     }
++
++    #[test]
++    fn authentication_is_set_first_or_not_at_all() {
++        let key = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
++        let require =
++            format!("{{\"seq\":1,\"input\":\"allowed\",\"auth\":{{\"mode\":\"required\",\"key\":\"{key}\"}}}}");
++        let mut target = Recorder::default();
++        let mut output = Vec::new();
++        assert!(apply(require.as_bytes(), &mut output, &mut target, true));
++        assert!(apply(
++            b"{\"seq\":2,\"auth\":{\"revoke\":true}}",
++            &mut output,
++            &mut target,
++            false
++        ));
++        assert_eq!(target.auths, [Some([7; 32]), None]);
++        let output = String::from_utf8(output).unwrap();
++        assert_eq!(
++            output,
++            "control ack seq=1 auth=required input=allowed\ncontrol ack seq=2 auth=revoked\n"
++        );
++
++        for (line, first) in [
++            (require.as_str(), false),
++            ("{\"seq\":1,\"auth\":{\"mode\":\"required\"}}", true),
++            (
++                "{\"seq\":1,\"auth\":{\"mode\":\"optional\",\"key\":\"\"}}",
++                true,
++            ),
++            (
++                "{\"seq\":1,\"auth\":{\"mode\":\"required\",\"key\":\"QUJD\"}}",
++                true,
++            ),
++            ("{\"seq\":1,\"auth\":{\"revoke\":false}}", true),
++            ("{\"seq\":1,\"auth\":{}}", true),
++        ] {
++            let mut target = Recorder::default();
++            let mut output = Vec::new();
++            assert!(!apply(line.as_bytes(), &mut output, &mut target, first));
++            assert!(target.auths.is_empty());
++            assert_eq!(target.inputs, [Blocked]);
++            assert!(!String::from_utf8(output).unwrap().contains(&key));
++        }
++    }
+ }
+diff --git a/crates/flux-host/src/main.rs b/crates/flux-host/src/main.rs
+index afc1738..a6aa578 100644
+--- a/crates/flux-host/src/main.rs
++++ b/crates/flux-host/src/main.rs
+@@ -281,7 +281,7 @@ enum Command {
+         /// Take commands from the launching app on stdin, one JSON object
+         /// per line, and block remote input when that pipe closes. The
+         /// first line must arrive before any port is opened.
+-        /// Supports: input-gate.
++        /// Supports: input-gate, viewer-auth.
+         #[arg(long, default_value_t = false)]
+         control_stdin: bool,
+     },
+@@ -1570,7 +1570,25 @@ async fn run_stream_recv(
+ /// While input is blocked the stream is reset, so the viewer reports that the
+ /// paste failed. The gate is checked again at every later step because a
+ /// large attachment can still be arriving when the owner blocks input.
+-async fn handle_clipboard_stream(mut send: quinn::SendStream, mut recv: quinn::RecvStream) {
++/// With viewer authentication on, `admission` checks the proof that leads the
++/// stream before the rest of it is read.
++async fn handle_clipboard_stream(
++    mut send: quinn::SendStream,
++    mut recv: quinn::RecvStream,
++    admission: std::sync::Arc<flux_stream::auth::Admission>,
++) {
++    use flux_protocol::clipboard::{ClipboardBlob, MAX_CLIPBOARD_BLOB};
++
++    if admission.files_need_proof() {
++        let mut prefix = [0u8; flux_stream::auth::FILE_PREFIX];
++        if recv.read_exact(&mut prefix).await.is_err() {
++            admission.refuse();
++            return;
++        }
++        if !admission.accept_file(&prefix) {
++            return;
++        }
++    }
+     let gate = flux_input::gate::input_gate();
+     let refused = quinn::VarInt::from_u32(3);
+     if gate.is_blocked() {
+@@ -1578,7 +1596,6 @@ async fn handle_clipboard_stream(mut send: quinn::SendStream, mut recv: quinn::R
+         let _ = send.reset(refused);
+         return;
+     }
+-    use flux_protocol::clipboard::{ClipboardBlob, MAX_CLIPBOARD_BLOB};
+ 
+     // Cap the read: payload ceiling + bincode framing slack.
+     let cap = MAX_CLIPBOARD_BLOB + 64 * 1024;
+@@ -1738,6 +1755,11 @@ async fn run_stream(
+                 // One attachment at a time, beside the pen rather than ahead
+                 // of it: samples must not pile up behind a long transfer.
+                 let mut paste: Option<tokio::task::JoinHandle<()>> = None;
++                use flux_stream::auth::{viewer_auth, Channel};
++                let Some(admission) = viewer_auth().arrive(&conn, Channel::Pen).map(Arc::new)
++                else {
++                    return;
++                };
+                 loop {
+                     tokio::select! {
+                         dg = conn.read_datagram() => {
+@@ -1745,6 +1767,9 @@ async fn run_stream(
+                                 Ok(b) => b,
+                                 Err(_) => break,
+                             };
++                            if admission.consume(&bytes) || !admission.is_open() {
++                                continue;
++                            }
+                             match StylusSample::decode(&bytes) {
+                                 Ok(mut sample) if !sample.predicted => {
+                                     // Viewer sends canvas pixels (same space as
+@@ -1767,13 +1792,18 @@ async fn run_stream(
+                         stream = conn.accept_bi(), if paste.is_none() => {
+                             match stream {
+                                 Ok((send, recv)) => {
+-                                    paste = Some(tokio::spawn(handle_clipboard_stream(send, recv)));
++                                    paste = Some(tokio::spawn(handle_clipboard_stream(
++                                        send,
++                                        recv,
++                                        admission.clone(),
++                                    )));
+                                 }
+                                 Err(_) => break,
+                             }
+                         }
+                         _ = async { if let Some(task) = paste.as_mut() { let _ = task.await; } },
+                             if paste.is_some() => paste = None,
++                        _ = admission.expired() => admission.refuse(),
+                     }
+                 }
+                 flux_input::gate::release_pen(Some(pen_id));
+@@ -1797,22 +1827,31 @@ async fn run_stream(
+         tokio::spawn(async move {
+             pixel
+                 .accept_each(move |conn| {
+-                    let Some(slot) = viewer_slots.try_acquire() else {
+-                        tracing::warn!(
+-                            max_viewers = viewer_slots.max(),
+-                            remote = %conn.remote_address(),
+-                            "pixel viewer limit reached — rejecting connection"
+-                        );
+-                        conn.close(1u32.into(), b"viewer limit reached");
+-                        return;
+-                    };
+-                    let viewers = viewer_slots.active();
++                    let viewer_slots = viewer_slots.clone();
+                     let stats = flux_stream::StreamStats {
+                         frames_sent: frames_sent.clone(),
+                         bytes_sent: bytes_sent.clone(),
+                     };
+                     tokio::spawn(async move {
+-                        let _slot = slot;
++                        // Ahead of the slot, the capture and the Welcome.
++                        use flux_stream::auth::{viewer_auth, Channel};
++                        let Some(admission) = viewer_auth().arrive(&conn, Channel::Pixel) else {
++                            return;
++                        };
++                        if !admission.wait().await {
++                            return;
++                        }
++                        drop(admission);
++                        let Some(_slot) = viewer_slots.try_acquire() else {
++                            tracing::warn!(
++                                max_viewers = viewer_slots.max(),
++                                remote = %conn.remote_address(),
++                                "pixel viewer limit reached — rejecting connection"
++                            );
++                            conn.close(1u32.into(), b"viewer limit reached");
++                            return;
++                        };
++                        let viewers = viewer_slots.active();
+                         tracing::info!(remote = %conn.remote_address(), viewers, "pixel client connected — starting encoder");
+                         let stream_cfg = flux_stream::StreamConfig {
+                             fps,
+diff --git a/crates/flux-host/tests/auth.rs b/crates/flux-host/tests/auth.rs
+new file mode 100644
+index 0000000..c88c688
+--- /dev/null
++++ b/crates/flux-host/tests/auth.rs
+@@ -0,0 +1,318 @@
++//! Viewer authentication end to end over loopback, from an attacker's side.
++//!
++//! Runs only with `--features harness`; see `control.rs`.
++
++use std::io::Write;
++use std::sync::{Arc, Mutex};
++use std::time::{Duration, Instant};
++
++use base64::engine::{general_purpose::STANDARD, Engine as _};
++use flux_protocol::stylus::StylusPhase;
++use flux_protocol::ControlMessage;
++use flux_stream::auth::{proof_input, Channel, Role, CLOSE_CODE};
++use flux_transport::loopback::LoopbackServer;
++use quinn::{Connection, ConnectionError};
++use ring::hmac;
++
++mod support;
++use support::*;
++
++const KEY: [u8; 32] = [0x5a; 32];
++
++fn start() -> Host {
++    Host::start(&format!(
++        "{{\"seq\":1,\"input\":\"allowed\",\"auth\":{{\"mode\":\"required\",\"key\":\"{}\"}}}}",
++        STANDARD.encode(KEY)
++    ))
++}
++
++fn mac(conn: &Connection, key: &[u8], role: Role, channel: Channel) -> Vec<u8> {
++    let key = hmac::Key::new(hmac::HMAC_SHA256, key);
++    let input = proof_input(conn, role, channel).unwrap();
++    hmac::sign(&key, &input).as_ref().to_vec()
++}
++
++fn offer(conn: &Connection, mac: &[u8]) {
++    let proof = ControlMessage::ViewerAuth {
++        v: 1,
++        mac: STANDARD.encode(mac),
++    };
++    let mut packet = vec![0x02];
++    packet.extend(serde_json::to_vec(&proof).unwrap());
++    let _ = conn.send_datagram(packet.into());
++}
++
++fn prefix(mac: &[u8]) -> Vec<u8> {
++    [b"FPA1", &[1u8][..], mac].concat()
++}
++
++/// Offer a good proof and check the host's own.
++async fn authenticate(conn: &Connection, channel: Channel) {
++    offer(conn, &mac(conn, &KEY, Role::Viewer, channel));
++    let expected = STANDARD.encode(mac(conn, &KEY, Role::Host, channel));
++    let answer = tokio::time::timeout(Duration::from_secs(2), conn.read_datagram())
++        .await
++        .expect("no answer")
++        .unwrap();
++    match serde_json::from_slice(&answer[1..]).unwrap() {
++        ControlMessage::ViewerAuthResult { mac } => assert_eq!(mac, expected),
++        other => panic!("answered with {other:?}"),
++    }
++}
++
++/// The connection must end with the refusal code, no reason, and without a
++/// single datagram: no picture, Welcome, display names or thumbnails.
++async fn assert_refused(conn: &Connection, case: &str) {
++    let started = Instant::now();
++    match tokio::time::timeout(Duration::from_secs(3), conn.read_datagram()).await {
++        Ok(Err(ConnectionError::ApplicationClosed(close))) => {
++            assert_eq!(close.error_code, CLOSE_CODE.into(), "{case}");
++            assert!(close.reason.is_empty(), "{case}");
++        }
++        Ok(Ok(bytes)) => panic!("{case}: received {} bytes", bytes.len()),
++        other => panic!("{case}: {other:?} after {:?}", started.elapsed()),
++    }
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn a_paired_viewer_gets_the_picture_and_input() {
++    let host = start();
++    assert_eq!(
++        host.find("control ack seq=1 auth=required input=allowed")
++            .len(),
++        1
++    );
++    let pixel = dial(host.pixel).await;
++    authenticate(&pixel, Channel::Pixel).await;
++    video(&pixel, 10).await;
++    // The answer can be lost, so a repeated proof is answered mid-stream.
++    offer(&pixel, &mac(&pixel, &KEY, Role::Viewer, Channel::Pixel));
++    tokio::time::timeout(Duration::from_secs(2), async {
++        while !pixel
++            .read_datagram()
++            .await
++            .unwrap()
++            .windows(16)
++            .any(|text| text == b"ViewerAuthResult")
++        {}
++    })
++    .await
++    .expect("no repeated answer");
++
++    let pen = dial(host.pen).await;
++    pen.send_datagram(sample(StylusPhase::Begin, 0).encode().into())
++        .unwrap();
++    tokio::time::sleep(Duration::from_millis(200)).await;
++    assert_eq!(host.injected(), Vec::<String>::new(), "before the proof");
++    authenticate(&pen, Channel::Pen).await;
++    pen.send_datagram(sample(StylusPhase::Begin, 1).encode().into())
++        .unwrap();
++    host.wait_for("harness pen Begin", Duration::from_secs(1));
++
++    // An attachment proves itself, on the pen's connection or its own.
++    for conn in [&pen, &dial(host.pen).await] {
++        host.clear();
++        let proof = prefix(&mac(conn, &KEY, Role::Viewer, Channel::File));
++        assert!(attach(conn, &proof, 1024).await);
++        assert_eq!(host.find("harness pasteboard 1024 bytes").len(), 1);
++    }
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn every_bad_proof_is_refused_before_anything_is_sent() {
++    let host = start();
++    for round in 0..20 {
++        let wrong = dial(host.pixel).await;
++        offer(
++            &wrong,
++            &mac(&wrong, &[round; 32], Role::Viewer, Channel::Pixel),
++        );
++        assert_refused(&wrong, "wrong key").await;
++
++        // A proof recorded from one connection and played back on the next.
++        let recorded = dial(host.pixel).await;
++        let proof = mac(&recorded, &KEY, Role::Viewer, Channel::Pixel);
++        recorded.close(0u32.into(), b"");
++        let replay = dial(host.pixel).await;
++        offer(&replay, &proof);
++        assert_refused(&replay, "replay").await;
++
++        for channel in [Channel::Pen, Channel::File] {
++            let swapped = dial(host.pixel).await;
++            offer(&swapped, &mac(&swapped, &KEY, Role::Viewer, channel));
++            assert_refused(&swapped, "channel swap").await;
++        }
++
++        // The host's own answer sent back to it.
++        let reflected = dial(host.pixel).await;
++        offer(
++            &reflected,
++            &mac(&reflected, &KEY, Role::Host, Channel::Pixel),
++        );
++        assert_refused(&reflected, "reflection").await;
++
++        let empty = dial(host.pixel).await;
++        offer(&empty, &[]);
++        assert_refused(&empty, "empty").await;
++
++        let pen = dial(host.pen).await;
++        offer(&pen, &mac(&pen, &KEY, Role::Viewer, Channel::Pixel));
++        assert_refused(&pen, "pen with a pixel proof").await;
++
++        for proof in [
++            Vec::new(),
++            prefix(&[0; 32]),
++            prefix(&mac(&pen, &KEY, Role::Viewer, Channel::File)),
++        ] {
++            let file = dial(host.pen).await;
++            assert!(!attach(&file, &proof, 1024).await);
++            assert_refused(&file, "attachment").await;
++        }
++    }
++    assert_eq!(host.injected(), Vec::<String>::new());
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn silence_is_refused_within_three_seconds() {
++    let host = start();
++    let silent: Vec<_> = futures(host.pixel, host.pen).await;
++    let started = Instant::now();
++    for conn in &silent {
++        // Asking for everything but proving nothing.
++        control(conn, &ControlMessage::RequestDisplayThumbnails);
++        control(conn, &ControlMessage::RequestKeyframe);
++        control(
++            conn,
++            &ControlMessage::MouseButton {
++                button: 0,
++                pressed: true,
++            },
++        );
++        assert_refused(conn, "silence").await;
++    }
++    assert!(started.elapsed() < Duration::from_secs(3));
++    assert_eq!(host.injected(), Vec::<String>::new());
++}
++
++async fn futures(pixel: std::net::SocketAddr, pen: std::net::SocketAddr) -> Vec<Connection> {
++    vec![dial(pixel).await, dial(pen).await]
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn unproven_connections_are_capped() {
++    let host = start();
++    let mut waiting = Vec::new();
++    for _ in 0..8 {
++        waiting.push(dial(host.pixel).await);
++    }
++    tokio::time::sleep(Duration::from_millis(100)).await;
++    let ninth = dial(host.pixel).await;
++    let started = Instant::now();
++    assert_refused(&ninth, "over the cap").await;
++    assert!(started.elapsed() < Duration::from_secs(1));
++    // One of them proving itself frees a place.
++    authenticate(&waiting[0], Channel::Pixel).await;
++    let next = dial(host.pixel).await;
++    authenticate(&next, Channel::Pixel).await;
++}
++
++/// A machine in the middle completes TLS on both sides and forwards every
++/// datagram untouched, including a genuine proof.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_relay_cannot_forward_a_proof() {
++    let host = start();
++    let target = host.pixel;
++    let (relay, _) = LoopbackServer::bind("127.0.0.1:0".parse().unwrap()).unwrap();
++    let address = relay.local_addr;
++    let ends = Arc::new(Mutex::new(Vec::new()));
++    let seen = ends.clone();
++    tokio::spawn(relay.accept_each(move |viewer| {
++        let seen = seen.clone();
++        tokio::spawn(async move {
++            let host = dial(target).await;
++            loop {
++                tokio::select! {
++                    up = viewer.read_datagram() => match up {
++                        Ok(bytes) => { let _ = host.send_datagram(bytes); }
++                        Err(_) => break,
++                    },
++                    down = host.read_datagram() => match down {
++                        Ok(bytes) => { let _ = viewer.send_datagram(bytes); }
++                        Err(e) => {
++                            seen.lock().unwrap().push(e);
++                            viewer.close(9u32.into(), b"");
++                            break;
++                        }
++                    },
++                }
++            }
++        });
++    }));
++    for round in 0..20 {
++        let viewer = dial(address).await;
++        offer(&viewer, &mac(&viewer, &KEY, Role::Viewer, Channel::Pixel));
++        match tokio::time::timeout(Duration::from_secs(3), viewer.read_datagram()).await {
++            Ok(Err(_)) => {}
++            other => panic!("round {round}: {other:?}"),
++        }
++    }
++    let ends = ends.lock().unwrap();
++    assert_eq!(ends.len(), 20);
++    for end in ends.iter() {
++        assert!(
++            matches!(end, ConnectionError::ApplicationClosed(c) if c.error_code == CLOSE_CODE.into()),
++            "{end:?}"
++        );
++    }
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn revoking_closes_every_connection_at_once() {
++    let mut host = start();
++    let (pixel, pen, file) = (
++        dial(host.pixel).await,
++        dial(host.pen).await,
++        dial(host.pen).await,
++    );
++    authenticate(&pixel, Channel::Pixel).await;
++    authenticate(&pen, Channel::Pen).await;
++    let proof = prefix(&mac(&file, &KEY, Role::Viewer, Channel::File));
++    assert!(attach(&file, &proof, 16).await);
++    writeln!(
++        host.stdin.as_mut().unwrap(),
++        "{{\"seq\":2,\"auth\":{{\"revoke\":true}}}}"
++    )
++    .unwrap();
++    let started = Instant::now();
++    for conn in [&pixel, &pen, &file] {
++        let reason = tokio::time::timeout(Duration::from_secs(1), conn.closed()).await;
++        assert!(
++            matches!(&reason, Ok(ConnectionError::ApplicationClosed(c)) if c.error_code == CLOSE_CODE.into()),
++            "{reason:?}"
++        );
++    }
++    println!("closed after {:?}", started.elapsed());
++    host.wait_for("control ack seq=2 auth=revoked", Duration::from_secs(1));
++    let again = dial(host.pixel).await;
++    offer(&again, &mac(&again, &KEY, Role::Viewer, Channel::Pixel));
++    assert_refused(&again, "the old key after a revocation").await;
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn the_key_shows_up_nowhere() {
++    let host = start();
++    let pixel = dial(host.pixel).await;
++    authenticate(&pixel, Channel::Pixel).await;
++    let listed = std::process::Command::new("ps")
++        .args(["-E", "-ww", "-o", "command=", "-p"])
++        .arg(host.child.id().to_string())
++        .output()
++        .unwrap();
++    let listed = String::from_utf8_lossy(&listed.stdout).into_owned();
++    assert!(listed.contains("--control-stdin") && listed.contains("RUST_LOG="));
++    let printed = host.lines.lock().unwrap().join("\n");
++    for text in [&listed, &printed] {
++        assert!(!text.contains(&STANDARD.encode(KEY)));
++        assert!(!text.contains("5a5a5a5a"));
++    }
++}
+diff --git a/crates/flux-host/tests/control.rs b/crates/flux-host/tests/control.rs
+index 647d192..6229d55 100644
+--- a/crates/flux-host/tests/control.rs
++++ b/crates/flux-host/tests/control.rs
+@@ -3,155 +3,16 @@
+ //! Runs only with `--features harness`, where the picture is synthetic and
+ //! input, paste and pasteboard writes are printed instead of performed.
+ 
+-use std::io::{BufRead, BufReader, Write};
+-use std::net::SocketAddr;
+-use std::process::{Child, ChildStdin, Command, Stdio};
+-use std::sync::{Arc, Mutex};
++use std::io::Write;
++use std::process::{Command, Stdio};
+ use std::time::{Duration, Instant};
+ 
+ use flux_protocol::clipboard::{ClipboardBlob, ClipboardKind};
+-use flux_protocol::stylus::{StylusPhase, StylusSample};
++use flux_protocol::stylus::StylusPhase;
+ use flux_protocol::*;
+-use flux_transport::loopback::{open_client_endpoint, EndpointOpts, Trust};
+-use quinn::Connection;
+ 
+-struct Host {
+-    child: Child,
+-    stdin: Option<ChildStdin>,
+-    lines: Arc<Mutex<Vec<String>>>,
+-    pixel: SocketAddr,
+-    pen: SocketAddr,
+-    seq: u64,
+-}
+-
+-impl Host {
+-    fn start(first: &str) -> Self {
+-        let cert = std::env::temp_dir().join(format!(
+-            "flux-control-{}-{:?}.pem",
+-            std::process::id(),
+-            std::thread::current().id()
+-        ));
+-        let mut child = Command::new(env!("CARGO_BIN_EXE_flux-host"))
+-            .args(["stream", "--control-stdin", "--fps", "30"])
+-            .args(["--pixel-bind", "127.0.0.1:0", "--pen-bind", "127.0.0.1:0"])
+-            .arg("--cert-out")
+-            .arg(&cert)
+-            .stdin(Stdio::piped())
+-            .stdout(Stdio::piped())
+-            .stderr(Stdio::inherit())
+-            .env("RUST_LOG", "warn")
+-            .spawn()
+-            .unwrap();
+-        let mut stdin = child.stdin.take().unwrap();
+-        writeln!(stdin, "{first}").unwrap();
+-        let lines = Arc::new(Mutex::new(Vec::new()));
+-        let (output, sink) = (child.stdout.take().unwrap(), lines.clone());
+-        std::thread::spawn(move || {
+-            for line in BufReader::new(output).lines().map_while(Result::ok) {
+-                sink.lock().unwrap().push(line);
+-            }
+-        });
+-        let mut host = Self {
+-            child,
+-            stdin: Some(stdin),
+-            lines,
+-            pixel: "127.0.0.1:0".parse().unwrap(),
+-            pen: "127.0.0.1:0".parse().unwrap(),
+-            seq: 1,
+-        };
+-        host.pixel = host.address("pixel listen");
+-        host.pen = host.address("pen   listen");
+-        let _ = std::fs::remove_file(cert);
+-        host
+-    }
+-
+-    fn address(&self, label: &str) -> SocketAddr {
+-        let line = self.wait_for(label, Duration::from_secs(5));
+-        line.split(" : ").last().unwrap().trim().parse().unwrap()
+-    }
+-
+-    fn wait_for(&self, text: &str, limit: Duration) -> String {
+-        let started = Instant::now();
+-        loop {
+-            if let Some(line) = self.find(text).pop() {
+-                return line;
+-            }
+-            assert!(started.elapsed() < limit, "no {text:?} in {:?}", self.lines);
+-            std::thread::sleep(Duration::from_millis(5));
+-        }
+-    }
+-
+-    fn find(&self, text: &str) -> Vec<String> {
+-        let lines = self.lines.lock().unwrap();
+-        lines
+-            .iter()
+-            .filter(|line| line.contains(text))
+-            .cloned()
+-            .collect()
+-    }
+-
+-    fn set_input(&mut self, state: &str) -> Duration {
+-        self.seq += 1;
+-        let line = format!("{{\"seq\":{},\"input\":\"{state}\"}}", self.seq);
+-        let started = Instant::now();
+-        writeln!(self.stdin.as_mut().unwrap(), "{line}").unwrap();
+-        self.wait_for(
+-            &format!("control ack seq={} input={state}", self.seq),
+-            Duration::from_secs(1),
+-        );
+-        started.elapsed()
+-    }
+-
+-    /// Everything that would have reached the system.
+-    fn injected(&self) -> Vec<String> {
+-        self.find("harness ")
+-    }
+-
+-    fn clear(&self) {
+-        self.lines.lock().unwrap().clear();
+-    }
+-}
+-
+-impl Drop for Host {
+-    fn drop(&mut self) {
+-        let _ = self.child.kill();
+-        let _ = self.child.wait();
+-    }
+-}
+-
+-async fn dial(address: SocketAddr) -> Connection {
+-    let endpoint = open_client_endpoint(
+-        "127.0.0.1:0".parse().unwrap(),
+-        Trust::Insecure,
+-        EndpointOpts::default(),
+-    )
+-    .unwrap();
+-    endpoint
+-        .connect(address, "localhost")
+-        .unwrap()
+-        .await
+-        .unwrap()
+-}
+-
+-fn control(conn: &Connection, msg: &ControlMessage) {
+-    let mut packet = vec![0x02];
+-    packet.extend(serde_json::to_vec(msg).unwrap());
+-    conn.send_datagram(packet.into()).unwrap();
+-}
+-
+-/// Wait for the synthetic picture, so the control loop is running.
+-async fn video(conn: &Connection, frames: usize) {
+-    let mut seen = 0;
+-    tokio::time::timeout(Duration::from_secs(8), async {
+-        while seen < frames {
+-            if conn.read_datagram().await.unwrap()[0] != 0x02 {
+-                seen += 1;
+-            }
+-        }
+-    })
+-    .await
+-    .expect("no video");
+-}
++mod support;
++use support::*;
+ 
+ /// One of every variant. The match makes a new variant a compile error here,
+ /// so it can't be added without deciding what blocked input does to it.
+@@ -261,6 +122,11 @@ fn every_message() -> Vec<ControlMessage> {
+             total_p95_ms: None,
+             worst: None,
+         },
++        ViewerAuth {
++            v: 1,
++            mac: String::new(),
++        },
++        ViewerAuthResult { mac: String::new() },
+     ];
+     for msg in &all {
+         match msg {
+@@ -286,38 +152,14 @@ fn every_message() -> Vec<ControlMessage> {
+             | SetVideoPaused { .. }
+             | TrackpadScroll { .. }
+             | TrackpadGesture { .. }
+-            | ViewerTiming { .. } => {}
++            | ViewerTiming { .. }
++            | ViewerAuth { .. }
++            | ViewerAuthResult { .. } => {}
+         }
+     }
+     all
+ }
+ 
+-fn sample(phase: StylusPhase, seq: u32) -> StylusSample {
+-    StylusSample {
+-        phase,
+-        pressure: 0.5,
+-        x: 10.0,
+-        y: 10.0,
+-        ..StylusSample::zeroed_move(1, seq)
+-    }
+-}
+-
+-async fn attach(conn: &Connection, bytes: usize) -> bool {
+-    let (mut send, mut recv) = conn.open_bi().await.unwrap();
+-    let blob = ClipboardBlob {
+-        kind: ClipboardKind::File,
+-        uti: "public.data".into(),
+-        filename: "test.bin".into(),
+-        paste_after: true,
+-        data: vec![7; bytes],
+-    };
+-    if send.write_all(&blob.encode().unwrap()).await.is_err() {
+-        return false;
+-    }
+-    let _ = send.finish();
+-    matches!(recv.read_to_end(1).await, Ok(rest) if rest.is_empty())
+-}
+-
+ const SETTLE: Duration = Duration::from_millis(400);
+ 
+ #[tokio::test(flavor = "multi_thread")]
+@@ -333,7 +175,7 @@ async fn blocked_input_reaches_nothing_while_video_continues() {
+     }
+     pen.send_datagram(sample(StylusPhase::Begin, 0).encode().into())
+         .unwrap();
+-    assert!(attach(&pen, 1024).await);
++    assert!(attach(&pen, &[], 1024).await);
+     tokio::time::sleep(SETTLE).await;
+     for kind in [
+         "hid MouseMove",
+@@ -379,7 +221,7 @@ async fn blocked_input_reaches_nothing_while_video_continues() {
+         }
+     }
+     assert!(
+-        !attach(&pen, 1024 * 1024).await,
++        !attach(&pen, &[], 1024 * 1024).await,
+         "a refused paste must fail"
+     );
+     video(&pixel, 30).await;
+diff --git a/crates/flux-host/tests/support/mod.rs b/crates/flux-host/tests/support/mod.rs
+new file mode 100644
+index 0000000..14adf8c
+--- /dev/null
++++ b/crates/flux-host/tests/support/mod.rs
+@@ -0,0 +1,184 @@
++//! Shared by the end-to-end tests of `flux-host stream --control-stdin`.
++#![allow(dead_code)]
++
++use std::io::{BufRead, BufReader, Write};
++use std::net::SocketAddr;
++use std::process::{Child, ChildStdin, Command, Stdio};
++use std::sync::{Arc, Mutex};
++use std::time::{Duration, Instant};
++
++use flux_protocol::clipboard::{ClipboardBlob, ClipboardKind};
++use flux_protocol::stylus::{StylusPhase, StylusSample};
++use flux_protocol::*;
++use flux_transport::loopback::{open_client_endpoint, EndpointOpts, Trust};
++use quinn::Connection;
++
++pub struct Host {
++    pub child: Child,
++    pub stdin: Option<ChildStdin>,
++    pub lines: Arc<Mutex<Vec<String>>>,
++    pub pixel: SocketAddr,
++    pub pen: SocketAddr,
++    pub seq: u64,
++}
++
++impl Host {
++    pub fn start(first: &str) -> Self {
++        let cert = std::env::temp_dir().join(format!(
++            "flux-control-{}-{:?}.pem",
++            std::process::id(),
++            std::thread::current().id()
++        ));
++        let mut child = Command::new(env!("CARGO_BIN_EXE_flux-host"))
++            .args(["stream", "--control-stdin", "--fps", "30"])
++            .args(["--pixel-bind", "127.0.0.1:0", "--pen-bind", "127.0.0.1:0"])
++            .arg("--cert-out")
++            .arg(&cert)
++            .stdin(Stdio::piped())
++            .stdout(Stdio::piped())
++            .stderr(Stdio::inherit())
++            .env("RUST_LOG", "warn")
++            .spawn()
++            .unwrap();
++        let mut stdin = child.stdin.take().unwrap();
++        writeln!(stdin, "{first}").unwrap();
++        let lines = Arc::new(Mutex::new(Vec::new()));
++        let (output, sink) = (child.stdout.take().unwrap(), lines.clone());
++        std::thread::spawn(move || {
++            for line in BufReader::new(output).lines().map_while(Result::ok) {
++                sink.lock().unwrap().push(line);
++            }
++        });
++        let mut host = Self {
++            child,
++            stdin: Some(stdin),
++            lines,
++            pixel: "127.0.0.1:0".parse().unwrap(),
++            pen: "127.0.0.1:0".parse().unwrap(),
++            seq: 1,
++        };
++        host.pixel = host.address("pixel listen");
++        host.pen = host.address("pen   listen");
++        let _ = std::fs::remove_file(cert);
++        host
++    }
++
++    pub fn address(&self, label: &str) -> SocketAddr {
++        let line = self.wait_for(label, Duration::from_secs(5));
++        line.split(" : ").last().unwrap().trim().parse().unwrap()
++    }
++
++    pub fn wait_for(&self, text: &str, limit: Duration) -> String {
++        let started = Instant::now();
++        loop {
++            if let Some(line) = self.find(text).pop() {
++                return line;
++            }
++            assert!(started.elapsed() < limit, "no {text:?} in {:?}", self.lines);
++            std::thread::sleep(Duration::from_millis(5));
++        }
++    }
++
++    pub fn find(&self, text: &str) -> Vec<String> {
++        let lines = self.lines.lock().unwrap();
++        lines
++            .iter()
++            .filter(|line| line.contains(text))
++            .cloned()
++            .collect()
++    }
++
++    pub fn set_input(&mut self, state: &str) -> Duration {
++        self.seq += 1;
++        let line = format!("{{\"seq\":{},\"input\":\"{state}\"}}", self.seq);
++        let started = Instant::now();
++        writeln!(self.stdin.as_mut().unwrap(), "{line}").unwrap();
++        self.wait_for(
++            &format!("control ack seq={} input={state}", self.seq),
++            Duration::from_secs(1),
++        );
++        started.elapsed()
++    }
++
++    /// Everything that would have reached the system.
++    pub fn injected(&self) -> Vec<String> {
++        self.find("harness ")
++    }
++
++    pub fn clear(&self) {
++        self.lines.lock().unwrap().clear();
++    }
++}
++
++impl Drop for Host {
++    fn drop(&mut self) {
++        let _ = self.child.kill();
++        let _ = self.child.wait();
++    }
++}
++
++pub async fn dial(address: SocketAddr) -> Connection {
++    let endpoint = open_client_endpoint(
++        "127.0.0.1:0".parse().unwrap(),
++        Trust::Insecure,
++        EndpointOpts::default(),
++    )
++    .unwrap();
++    endpoint
++        .connect(address, "localhost")
++        .unwrap()
++        .await
++        .unwrap()
++}
++
++pub fn control(conn: &Connection, msg: &ControlMessage) {
++    let mut packet = vec![0x02];
++    packet.extend(serde_json::to_vec(msg).unwrap());
++    conn.send_datagram(packet.into()).unwrap();
++}
++
++/// Wait for the synthetic picture, so the control loop is running.
++pub async fn video(conn: &Connection, frames: usize) {
++    let mut seen = 0;
++    tokio::time::timeout(Duration::from_secs(8), async {
++        while seen < frames {
++            if conn.read_datagram().await.unwrap()[0] != 0x02 {
++                seen += 1;
++            }
++        }
++    })
++    .await
++    .expect("no video");
++}
++
++pub fn sample(phase: StylusPhase, seq: u32) -> StylusSample {
++    StylusSample {
++        phase,
++        pressure: 0.5,
++        x: 10.0,
++        y: 10.0,
++        ..StylusSample::zeroed_move(1, seq)
++    }
++}
++
++/// Send one attachment, led by `prefix`. True if the host finished the stream.
++pub async fn attach(conn: &Connection, prefix: &[u8], bytes: usize) -> bool {
++    let Ok((mut send, mut recv)) = conn.open_bi().await else {
++        return false;
++    };
++    let blob = ClipboardBlob {
++        kind: ClipboardKind::File,
++        uti: "public.data".into(),
++        filename: "test.bin".into(),
++        paste_after: true,
++        data: vec![7; bytes],
++    };
++    if send.write_all(prefix).await.is_err() {
++        return false;
++    }
++    if send.write_all(&blob.encode().unwrap()).await.is_err() {
++        return false;
++    }
++    let _ = send.finish();
++    matches!(recv.read_to_end(1).await, Ok(rest) if rest.is_empty())
++}
+diff --git a/crates/flux-protocol/src/lib.rs b/crates/flux-protocol/src/lib.rs
+index d918c03..3625f56 100644
+--- a/crates/flux-protocol/src/lib.rs
++++ b/crates/flux-protocol/src/lib.rs
+@@ -330,6 +330,16 @@ pub enum ControlMessage {
+         #[serde(default)]
+         worst: Option<WorstFrame>,
+     },
++    /// Viewer → host: proof of a pairing, bound to this connection. `mac`
++    /// is base64. Repeated until answered, because datagrams can be lost.
++    ViewerAuth {
++        v: u8,
++        mac: String,
++    },
++    /// Host → viewer: the proof was accepted, with the host's own.
++    ViewerAuthResult {
++        mac: String,
++    },
+ }
+ 
+ /// One frame's viewer-side stages, in ms (see
+diff --git a/crates/flux-stream/Cargo.toml b/crates/flux-stream/Cargo.toml
+index 4d9013a..4ae6fd0 100644
+--- a/crates/flux-stream/Cargo.toml
++++ b/crates/flux-stream/Cargo.toml
+@@ -24,6 +24,8 @@ hdrhistogram  = { workspace = true }
+ serde_json    = "1"
+ base64        = "0.22"
+ jpeg-encoder  = "0.6"
++# Already linked through rustls.
++ring          = "0.17"
+ 
+ [target.'cfg(target_os = "macos")'.dependencies]
+ # `app` adds AppKit (NSPasteboard) for clipboard blob paste.
+diff --git a/crates/flux-stream/src/auth.rs b/crates/flux-stream/src/auth.rs
+new file mode 100644
+index 0000000..4c50b49
+--- /dev/null
++++ b/crates/flux-stream/src/auth.rs
+@@ -0,0 +1,316 @@
++//! Proof that a connection belongs to a paired viewer.
++//!
++//! The launching app hands over a key derived from the pairing key. A viewer
++//! proves it holds the same one with an HMAC over this connection's TLS
++//! exporter value, so a proof is worthless on any other connection: a relay
++//! has a different exporter on each side, and a recording never matches
++//! again. The host answers with its own proof, which is how the viewer knows
++//! it reached the paired Mac.
++//!
++//! Until a proof arrives the peer gets nothing: no Welcome, display names,
++//! thumbnails, picture or input. A refusal closes with [`CLOSE_CODE`] and no
++//! reason text.
++
++use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
++use std::sync::{Mutex, MutexGuard, PoisonError};
++use std::time::Duration;
++
++use base64::Engine as _;
++use bytes::Bytes;
++use flux_protocol::ControlMessage;
++use quinn::Connection;
++use ring::hmac;
++use tokio::time::Instant;
++
++pub const EXPORTER_LABEL: &[u8] = b"EXPORTER-fastport-auth-v1";
++pub const VERSION: u8 = 1;
++pub const CLOSE_CODE: u32 = 2;
++/// How long a peer may stay connected without a proof.
++pub const PROOF_WITHIN: Duration = Duration::from_millis(2500);
++const MAX_WAITING: usize = 8;
++/// An attachment carries its proof in front of the payload.
++pub const FILE_PREFIX: usize = 4 + 1 + 32;
++const FILE_MAGIC: &[u8; 4] = b"FPA1";
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum Channel {
++    Pixel,
++    Pen,
++    File,
++}
++
++impl Channel {
++    fn name(self) -> &'static str {
++        match self {
++            Channel::Pixel => "pixel",
++            Channel::Pen => "pen",
++            Channel::File => "file",
++        }
++    }
++}
++
++#[derive(Debug, Clone, Copy)]
++pub enum Role {
++    Viewer,
++    Host,
++}
++
++/// The bytes a proof covers. `None` if TLS can't export, which fails closed.
++pub fn proof_input(conn: &Connection, role: Role, channel: Channel) -> Option<Vec<u8>> {
++    let mut exporter = [0u8; 32];
++    conn.export_keying_material(&mut exporter, EXPORTER_LABEL, b"")
++        .ok()?;
++    let role = match role {
++        Role::Viewer => "viewer",
++        Role::Host => "host",
++    };
++    let mut input = format!("{role}|{}|", channel.name()).into_bytes();
++    input.extend_from_slice(&exporter);
++    Some(input)
++}
++
++#[derive(Default)]
++struct State {
++    /// None after a revocation: every proof fails from then on.
++    key: Option<hmac::Key>,
++    admitted: Vec<Connection>,
++}
++
++pub struct ViewerAuth {
++    required: AtomicBool,
++    waiting: AtomicUsize,
++    state: Mutex<State>,
++}
++
++/// The policy for this process. Not required unless a controller says so.
++pub fn viewer_auth() -> &'static ViewerAuth {
++    static AUTH: ViewerAuth = ViewerAuth {
++        required: AtomicBool::new(false),
++        waiting: AtomicUsize::new(0),
++        state: Mutex::new(State {
++            key: None,
++            admitted: Vec::new(),
++        }),
++    };
++    &AUTH
++}
++
++impl ViewerAuth {
++    /// Call before any port is bound. There is no way back to optional.
++    pub fn require(&self, key: &[u8; 32]) {
++        self.state().key = Some(hmac::Key::new(hmac::HMAC_SHA256, key));
++        self.required.store(true, Ordering::SeqCst);
++    }
++
++    /// Forget the key and drop every authenticated connection.
++    pub fn revoke(&self) {
++        let mut state = self.state();
++        self.required.store(true, Ordering::SeqCst);
++        state.key = None;
++        for conn in state.admitted.drain(..) {
++            refuse(&conn);
++        }
++    }
++
++    fn state(&self) -> MutexGuard<'_, State> {
++        self.state.lock().unwrap_or_else(PoisonError::into_inner)
++    }
++
++    /// Check a proof and, if it holds, remember the connection so that
++    /// revoking can close it. Both happen under one lock, so a revocation
++    /// can't slip in between.
++    fn admit(&self, conn: &Connection, channel: Channel, mac: &[u8]) -> bool {
++        let Some(input) = proof_input(conn, Role::Viewer, channel) else {
++            return false;
++        };
++        let mut state = self.state();
++        // ring compares in constant time.
++        let valid = state
++            .key
++            .as_ref()
++            .is_some_and(|key| hmac::verify(key, &input, mac).is_ok());
++        if !valid {
++            return false;
++        }
++        state.admitted.retain(|c| c.close_reason().is_none());
++        if !state
++            .admitted
++            .iter()
++            .any(|c| c.stable_id() == conn.stable_id())
++        {
++            state.admitted.push(conn.clone());
++        }
++        true
++    }
++
++    fn answer(&self, conn: &Connection, channel: Channel) {
++        let Some(input) = proof_input(conn, Role::Host, channel) else {
++            return;
++        };
++        let state = self.state();
++        let Some(key) = state.key.as_ref() else {
++            return;
++        };
++        let mac = base64::engine::general_purpose::STANDARD.encode(hmac::sign(key, &input));
++        let mut packet = vec![0x02];
++        if serde_json::to_writer(&mut packet, &ControlMessage::ViewerAuthResult { mac }).is_ok() {
++            let _ = conn.send_datagram(Bytes::from(packet));
++        }
++    }
++
++    /// Start counting a new connection. `None` when too many are already
++    /// waiting to prove themselves; the connection is then closed.
++    pub fn arrive(&'static self, conn: &Connection, channel: Channel) -> Option<Admission> {
++        let required = self.required.load(Ordering::SeqCst);
++        if required && self.waiting.fetch_add(1, Ordering::SeqCst) >= MAX_WAITING {
++            self.waiting.fetch_sub(1, Ordering::SeqCst);
++            refuse(conn);
++            return None;
++        }
++        Some(Admission {
++            auth: self,
++            conn: conn.clone(),
++            channel,
++            datagrams: AtomicBool::new(!required),
++            deadline: Mutex::new(required.then(|| Instant::now() + PROOF_WITHIN)),
++        })
++    }
++}
++
++fn refuse(conn: &Connection) {
++    conn.close(CLOSE_CODE.into(), b"");
++}
++
++/// The proof in a `ViewerAuth` control datagram, or `None` for anything else.
++/// An undecodable MAC is an empty one, which never verifies.
++fn offered_proof(datagram: &[u8]) -> Option<Vec<u8>> {
++    let (0x02, json) = (datagram.first()?, &datagram[1..]) else {
++        return None;
++    };
++    match serde_json::from_slice(json) {
++        Ok(ControlMessage::ViewerAuth { v, mac }) => Some(
++            base64::engine::general_purpose::STANDARD
++                .decode(mac)
++                .ok()
++                .filter(|_| v == VERSION)
++                .unwrap_or_default(),
++        ),
++        _ => None,
++    }
++}
++
++/// What one connection has proven so far.
++pub struct Admission {
++    auth: &'static ViewerAuth,
++    conn: Connection,
++    channel: Channel,
++    datagrams: AtomicBool,
++    /// Set until the connection has proven anything.
++    deadline: Mutex<Option<Instant>>,
++}
++
++impl Admission {
++    /// Whether datagrams on this channel may be acted on.
++    pub fn is_open(&self) -> bool {
++        self.datagrams.load(Ordering::SeqCst)
++    }
++
++    /// Resolves when a peer has gone too long without any proof.
++    pub async fn expired(&self) {
++        if let Some(at) = self.deadline() {
++            tokio::time::sleep_until(at).await;
++            // An attachment on the same connection may have proven itself.
++            if self.deadline().is_some() {
++                return;
++            }
++        }
++        std::future::pending().await
++    }
++
++    fn deadline(&self) -> Option<Instant> {
++        *self.deadline.lock().unwrap_or_else(PoisonError::into_inner)
++    }
++
++    pub fn refuse(&self) {
++        refuse(&self.conn);
++    }
++
++    /// Handle a datagram that may be a proof. True if it was one, so the
++    /// caller must not interpret it further. A wrong one closes the
++    /// connection.
++    pub fn consume(&self, datagram: &[u8]) -> bool {
++        let Some(mac) = offered_proof(datagram) else {
++            return false;
++        };
++        if self.auth.required.load(Ordering::SeqCst) {
++            if self.auth.admit(&self.conn, self.channel, &mac) {
++                self.proven();
++                self.datagrams.store(true, Ordering::SeqCst);
++                // Viewers repeat the proof until they hear this.
++                self.auth.answer(&self.conn, self.channel);
++            } else {
++                self.refuse();
++            }
++        }
++        true
++    }
++
++    /// Whether an attachment may be read. Its proof is checked separately
++    /// because it can share a connection with the pen.
++    pub fn accept_file(&self, prefix: &[u8]) -> bool {
++        let valid = prefix.len() == FILE_PREFIX
++            && &prefix[..4] == FILE_MAGIC
++            && prefix[4] == VERSION
++            && self.auth.admit(&self.conn, Channel::File, &prefix[5..]);
++        if valid {
++            self.proven();
++        } else {
++            self.refuse();
++        }
++        valid
++    }
++
++    pub fn files_need_proof(&self) -> bool {
++        self.auth.required.load(Ordering::SeqCst)
++    }
++
++    /// Wait for the proof that opens a video connection.
++    pub async fn wait(&self) -> bool {
++        while !self.is_open() {
++            tokio::select! {
++                datagram = self.conn.read_datagram() => match datagram {
++                    // Anything else a viewer sends this early is dropped.
++                    Ok(bytes) => { self.consume(&bytes); }
++                    Err(_) => return false,
++                },
++                _ = self.expired() => {
++                    self.refuse();
++                    return false;
++                }
++            }
++        }
++        true
++    }
++
++    fn proven(&self) {
++        let mut deadline = self.deadline.lock().unwrap_or_else(PoisonError::into_inner);
++        if deadline.take().is_some() {
++            self.auth.waiting.fetch_sub(1, Ordering::SeqCst);
++        }
++    }
++}
++
++impl Drop for Admission {
++    fn drop(&mut self) {
++        self.proven();
++    }
++}
++
++/// A viewer repeats its proof until the answer gets through, which can be
++/// after the stream has started.
++pub(crate) fn repeat_answer(conn: &Connection) {
++    let auth = viewer_auth();
++    if auth.required.load(Ordering::SeqCst) {
++        auth.answer(conn, Channel::Pixel);
++    }
++}
+diff --git a/crates/flux-stream/src/lib.rs b/crates/flux-stream/src/lib.rs
+index 008ae9d..f858606 100644
+--- a/crates/flux-stream/src/lib.rs
++++ b/crates/flux-stream/src/lib.rs
+@@ -86,6 +86,9 @@ pub fn set_clipboard_blob(blob: &flux_protocol::ClipboardBlob) -> anyhow::Result
+ /// macOS does the real capture/encode/decode; other targets get a stub.
+ pub mod glass_to_glass;
+ 
++/// Pairing proofs for incoming connections.
++pub mod auth;
++
+ /// Concurrent-viewer cap and cross-viewer (pen) routing state.
+ pub mod viewers;
+ pub use viewers::{ViewerSlot, ViewerSlots};
+@@ -4916,6 +4919,10 @@ mod mac {
+                             }
+                             continue;
+                         }
++                        ControlMessage::ViewerAuth { .. } => {
++                            crate::auth::repeat_answer(&conn);
++                            continue;
++                        }
+                         other => other,
+                     };
+                     // Only the messages handled above are harmless. Treat the
+-- 
+2.50.1 (Apple Git-155)
+

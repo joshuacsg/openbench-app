@@ -21,6 +21,7 @@ enum Loopback {
 struct MemoryKey {
     private static var accounts: [String: Self] = [:]
     let value: CompanionKey
+    var data: Data { value.data }
 
     private static var byte: UInt8 = 41
     static var locked = false
@@ -211,6 +212,23 @@ private final class SampleFeature: HostFeature {
         reply?.send(Sample(value: value.value * 2))
     }
     func detached() { detaches += 1 }
+    var blocks = 0
+    func controlBlocked() { blocks += 1 }
+}
+
+/// Settings that never reach the disk.
+private final class VolatileDefaults: UserDefaults {
+    private var values: [String: Bool] = [:]
+    override func bool(forKey key: String) -> Bool { values[key] ?? false }
+    override func set(_ value: Bool, forKey key: String) { values[key] = value }
+}
+
+@MainActor
+private final class CheckSurface: RemoteCheckSurface {
+    let region = RemoteCheckRegion(window: CGRect(x: 546, y: 331, width: 420, height: 320),
+                                   display: CGRect(x: 0, y: 0, width: 1512, height: 982))
+    let targetExposed = true
+    func place(on displayID: UInt32) -> RemoteCheckRegion? { region }
 }
 
 private struct Failure: Error, CustomStringConvertible {
@@ -223,6 +241,7 @@ private final class CompanionSessionTests {
     lazy var host = HostCompanion(displays: displays)
     let viewer = ViewerCompanion()
     let sample = SampleFeature()
+    let engine = EngineControl(defaults: VolatileDefaults())
     var macFocus: UInt32?
     var focusReads = 0
     /// In memory. The shared one writes the app's own defaults.
@@ -235,6 +254,9 @@ private final class CompanionSessionTests {
         isButtonDown: { _ in true }, isKeyDown: { _ in true },
         releaseButton: { [unowned self] in released.append("button \($0)") },
         releaseKey: { [unowned self] in released.append("key \($0)") }))
+    private let checkSurface = CheckSurface()
+    private lazy var desk = RemoteCheckDesk(
+        readPower: { RemoteCheckPower(onBattery: true, percent: 62, idleSleepMinutes: 10, hasLid: true) })
     let certificate = URL(fileURLWithPath: CommandLine.arguments[1])
     // Parsing fixture only. Zero EC point and dummy signature, no private key.
     var alternateSerial = false
@@ -289,6 +311,7 @@ private final class CompanionSessionTests {
         try pem.write(to: certificate, atomically: true, encoding: .utf8)
         host.register(sample)
         host.register(lease)
+        host.register(HostViewOnly(engine: engine, companion: host))
         let audioStop = AudioStopFeature()
         host.register(audioStop)
         host.onAudioStop = { audioStop.report(MacAudioStop($0)) }
@@ -297,6 +320,8 @@ private final class CompanionSessionTests {
             self?.focusReads += 1
             return self?.macFocus
         })
+        desk.surface = checkSurface
+        host.register(desk)
         viewer.verifiedHosts = verified
         viewer.onIdentity = { [unowned self] in verdicts.append($0); asked.append($1) }
         try await pair()
@@ -305,10 +330,12 @@ private final class CompanionSessionTests {
         try await identity()
         try await busyIdentity()
         try await reviewedTyping()
+        try await remoteCheck()
         try await copyText()
         try await undoCopy()
         try await actions()
         try await adaptive()
+        try await viewOnly()
         try await media()
         try await stopsOnTheMac()
         try await endTime()
@@ -386,8 +413,11 @@ private final class CompanionSessionTests {
         try check(viewer.supports(SharingEndMessage.feature), "end time not offered")
         try await Task.sleep(for: .milliseconds(200))
         try check(end.endsAt == nil, "spoke to a viewer that didn't ask, which drops an older one")
+        // Asking when sharing ends changes nothing, so it also works in View only.
+        host.blocksControl = true
         end.watch(viewer)
         try await wait("time left") { end.endsAt != nil }
+        host.blocksControl = false
         try check(abs(end.endsAt!.timeIntervalSinceNow - 1800) < 2 && end.banner == nil, "wrong end time")
         await period.extend()
         try await wait("extension") { abs(end.endsAt!.timeIntervalSinceNow - 3600) < 2 }
@@ -867,13 +897,17 @@ private final class CompanionSessionTests {
         // An older host never lists it, so it must never see a packet for it.
         var packets = 0
         let deliver = host.peer?.onMessage
-        host.peer?.onMessage = { if case .feature = $0 { packets += 1 }; deliver?($0) }
+        host.peer?.onMessage = {
+            if case .feature(ReviewedInput.feature, _) = $0 { packets += 1 }
+            deliver?($0)
+        }
         reviewed.findTarget(accept: true)
         reviewed.send("too early", returnKey: true) { states.append($0) }
         viewer.moveWindow(to: 7) // Ordered fence.
         try await wait("fence") { MacCommands.moves == [7] }
         try check(!reviewed.supported && reviewed.path == .unchecked && packets == 0 && reviewed.destination == .none && states.isEmpty &&
-                  reviewed.pending.item == nil, "older host received reviewed input")
+                  reviewed.pending.item == nil,
+                  "older host received reviewed input: \(packets) \(reviewed.path) \(reviewed.destination) \(states)")
         MacCommands.moves = []
         host.peer?.onMessage = deliver
 
@@ -1008,6 +1042,145 @@ private final class CompanionSessionTests {
         try check(reviewed.pending.item == nil && reviewed.destination == .none && !viewer.keepsRetrying(),
                   "draft outlived the session")
         try await wait("settled") { host.connected && viewer.ready }
+    }
+
+    /// The phone's model and the Mac's desk over the real paired link.
+    func remoteCheck() async throws {
+        let suite = "remote-check-session-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = RemoteCheckStore(defaults: defaults)
+        let loopback = ConnectionRoute(kind: .loopback, address: Loopback.address)
+        var video = RemoteCheckModel.Video(connected: true, ready: true, route: loopback)
+        let model = RemoteCheckModel(companion: viewer, mac: "Test Mac", store: store) { video }
+        model.displayID = 1
+        model.open()
+        defer { model.close(); desk.windowClosed() }
+
+        try check(model.availability == .windowClosed, "check offered without the test window")
+        model.start()
+        try check(model.run == nil && !model.permits(.tap), "check started without the test window")
+        desk.windowOpened()
+        try await wait("open window") { model.window == desk.window }
+
+        func tap(_ point: CGPoint = RemoteCheckLayout.targetCentre) { model.tap(point, in: RemoteCheckLayout.size) }
+
+        func reach(_ step: RemoteCheckStep) async throws {
+            model.start()
+            guard step != .companion else { return }
+            try await wait("code prompt") { if case .code = model.prompt { true } else { false } }
+            guard step != .picture else { return }
+            guard case .code(let code) = desk.display, case .code(let options, 1) = model.prompt else {
+                throw Failure(description: "code not shown")
+            }
+            try check(options.contains(code) && options.count == 6 && model.region?.valid == true, "code options")
+            try check(!model.permits(.tap) && !model.permits(.word), "answer allowed before it was asked for")
+            tap()
+            model.choose(code)
+            try await wait("tap armed") { model.prompt == .tap }
+            try check(model.permits(.tap) && desk.display == .target, "tap not permitted")
+            guard step != .tap else { return }
+            tap()
+            tap() // A second touch before the Mac has answered.
+            try await wait("word armed") { if case .word = model.prompt { true } else { false } }
+            try check(model.permits(.word) && !model.permits(.tap), "word not permitted")
+        }
+
+        try await reach(.word)
+        guard case .word(let word, 1) = model.prompt, desk.display == .word(word) else { throw Failure(description: "word differs") }
+        try await secondViewer(beside: word)
+        model.type(word)
+        try await wait("passed check") { model.result?.outcome == .passed }
+        try check(model.run?.passed == true && model.result?.route == loopback && model.power?.percent == 62, "loopback result")
+        try check(model.rows.first { $0.kind == .loopback }?.result?.outcome == .passed &&
+                  model.rows.filter { $0.kind == .vpn }.count == 2 &&
+                  model.rows.filter { $0.kind == .vpn }.allSatisfy { $0.result == nil }, "loopback pass filled a VPN row")
+
+        // Lose the connection or the paired link before each step.
+        video.connected = false
+        model.start()
+        try check(!model.running && !(model.run?.outcome(.connection) == .passed && model.run?.finished == false), "ran without a connection")
+        video.connected = true
+        for step in RemoteCheckStep.allCases.dropFirst() {
+            if step == .companion { viewer.pause() }
+            try await reach(step)
+            if step != .companion {
+                try check(model.run?.current == step, "\(step) not in progress")
+                viewer.pause()
+            }
+            if step != .companion { try await wait("lost link") { model.run?.finished == true } }
+            try check(model.run?.finished == true && model.run?.outcome(step) == .failed && model.run?.repair == .port &&
+                      model.result?.outcome == .failed && !model.permits(.tap) && !model.permits(.word), "\(step) after a lost link")
+            try await wait("idle Mac") { desk.display == .waiting }
+            try await attach()
+            try await wait("reopened window") { model.window != nil }
+        }
+
+        // A route change while the word is due can't end as a pass, and neither can a lost picture.
+        let vpn = ConnectionRoute(kind: .vpn, underlay: .wifi, address: "100.101.4.9")
+        video.route = vpn
+        try await reach(.word)
+        video.route = vpn.over(.cellular)
+        video.route?.underlay = .cellular
+        try check(!model.permits(.word), "word permitted on another route")
+        model.videoChanged()
+        try await wait("route change") { model.run?.finished == true }
+        try check(model.run?.outcome(.word) == .failed && model.run?.repair == .vpn &&
+                  store.results.first?.outcome == .failed, "route change stored a pass")
+        video.route = vpn
+        try await reach(.picture)
+        video.connected = false
+        model.videoChanged()
+        try check(model.run?.reason == .connectionLost && model.run?.outcome(.picture) == .failed &&
+                  model.run?.outcome(.tap) == .notChecked, "lost video")
+        video.connected = true
+
+        // Leaving discards the check, and closing the window ends it.
+        let saved = store.results
+        try await reach(.tap)
+        model.cancel()
+        try check(model.run == nil && store.results == saved, "unfinished check was stored")
+        try await wait("cancelled desk") { desk.display == .waiting }
+
+        // In the background the viewer stops the link while the video still counts as connected.
+        try await reach(.tap)
+        viewer.stop()
+        try check(!model.permits(.tap), "tap permitted without a link")
+        try await wait("discarded check") { model.run == nil }
+        try check(model.result == nil && store.results == saved, "backgrounding was stored as a failure")
+        try await attach()
+        try await wait("window after the background") { model.window != nil }
+        try await reach(.tap)
+        desk.windowClosed()
+        try await wait("closed window") { model.run?.finished == true }
+        try check(model.run?.reason == .windowClosed && model.availability == .windowClosed && model.run?.repair == .reopen, "closed window")
+    }
+
+    /// Someone else with the same key, during Word. The host keeps one link, so
+    /// neither the real app nor hand-made packets reach the first check.
+    func secondViewer(beside word: String) async throws {
+        let before = desk.display
+        let other = ViewerCompanion()
+        defer { other.stop() }
+        other.attach(address: Loopback.address, fingerprint: fingerprint)
+        try await wait("second viewer rejected") { other.state == .busy }
+        let run = UUID()
+        try check(!other.send(RemoteCheckRequest.begin(run: run, window: desk.window!, displayID: 1), to: RemoteCheck.feature),
+                  "second viewer could send a test packet")
+        guard let key = MemoryKey.generate() else { throw Failure(description: "no key") }
+        let raw = CompanionLink(NWConnection(host: .init(Loopback.address), port: Loopback.port, using: Loopback.parameters(key: key)))
+        var closed = false
+        raw.onReady = {
+            raw.send(.attach(fingerprint: self.fingerprint))
+            for request in [RemoteCheckRequest.begin(run: run, window: self.desk.window!, displayID: 1), .cancel(run: run),
+                            .answer(RemoteCheckTicket(run: run, number: 1), .word(word))] {
+                raw.send(.feature(name: RemoteCheck.feature, payload: try! JSONEncoder().encode(request)))
+            }
+        }
+        raw.onClose = { closed = true }
+        raw.start()
+        try await wait("second link closed") { closed }
+        try check(desk.display == before && viewer.ready && host.connected, "second viewer changed the first check")
     }
 
     func copyText() async throws {
@@ -1192,6 +1365,79 @@ private final class CompanionSessionTests {
         try check(viewer.resizing, "restore control not pending")
         try await wait("explicit restore") { viewer.status.displayID == nil && !viewer.resizing }
         try check(!displays.isAdaptive && displays.restores == 1, "explicit workspace restoration")
+    }
+
+    /// Every paired action that could change the Mac, sent by a viewer that
+    /// ignores the notice.
+    func viewOnly() async throws {
+        var copies: [String] = []
+        var receipts: [Bool] = []
+        host.clipboard.receive = { copies.append($0); return true }
+        defer { host.clipboard.receive = nil }
+        let before = (runs: MacCommands.runs.count, moves: MacCommands.moves.count, sizes: displays.sizes.count,
+                      restores: displays.restores, mic: host.sink.starts.count, features: sample.received.count,
+                      pcm: host.sink.received.count)
+        func untouched() -> Bool {
+            MacCommands.runs.count == before.runs && MacCommands.moves.count == before.moves &&
+                displays.sizes.count == before.sizes && !displays.isAdaptive &&
+                host.sink.starts.count == before.mic && !host.sink.active && copies.isEmpty &&
+                sample.received.count == before.features && host.sink.received.count == before.pcm
+        }
+
+        let blocks = sample.blocks
+        host.blocksControl = true
+        host.blocksControl = true // Said again when the engine starts.
+        try check(sample.blocks == blocks + 1, "a running feature was not told to stop")
+        try await wait("resize cooldown") { host.canResize }
+        viewer.channel?.send(.runMenu(bundleID: host.status.bundleID, path: MacCommands.paths[0]))
+        viewer.channel?.send(.moveWindow(displayID: 7))
+        viewer.channel?.send(.moveWindow(displayID: nil))
+        viewer.channel?.send(.resize(longEdge: 1280, aspect: 1.6))
+        viewer.channel?.send(.microphone(enabled: true, useAsDefault: true))
+        viewer.channel?.send(.pcm(Data([1, 2])))
+        viewer.channel?.send(.feature(name: SampleFeature.name, payload: Data("{\"value\":6}".utf8)))
+        viewer.sendText("blocked") { receipts.append($0) } // Also the fence for everything above.
+        try await wait("refused copy") { receipts == [false] }
+        try check(untouched(), "a blocked action reached the Mac")
+        try check(host.connected && viewer.ready && viewer.notice != nil, "refusals must keep the link and say so")
+        // Listening doesn't change the Mac.
+        viewer.setListening(true, quiet: false)
+        try await wait("listening while blocked") { viewer.status.listening }
+        viewer.setListening(false, quiet: false)
+        try await wait("listening stopped") { !viewer.status.listening }
+
+        // Lifted: nothing is replayed, and the same actions work again.
+        host.blocksControl = false
+        try await Task.sleep(for: .milliseconds(100))
+        try check(untouched(), "a refused action was replayed")
+        viewer.sendText("allowed") { receipts.append($0) }
+        viewer.moveWindow(to: 42)
+        try await wait("allowed again") { receipts == [false, true] && MacCommands.moves.count == before.moves + 1 }
+        MacCommands.moves.removeLast() // Later checks count these.
+        viewer.setMicrophone(true, useAsDefault: false)
+        try await wait("microphone") { host.sink.active && viewer.status.microphone }
+        host.blocksControl = true
+        try await wait("microphone stopped by the switch") { !host.sink.active && !viewer.status.microphone }
+        host.blocksControl = false
+        viewer.stopMedia()
+        try check(displays.restores == before.restores, "display changed")
+
+        // A viewer that attaches while input is blocked still gets the notice.
+        viewer.pause()
+        try await wait("pause before the switch") { !host.connected }
+        engine.viewOnly = true
+        try check(host.blocksControl && !viewer.viewOnly, "the switch did not reach the companion")
+        let attaches = sample.attaches
+        try await attach()
+        try await wait("notice on attaching while blocked") { viewer.viewOnly }
+        try check(sample.attaches == attaches + 1, "features did not attach while blocked")
+        try check(viewer.send(Sample(value: 7), to: SampleFeature.name), "feature send refused")
+        viewer.sendText("still blocked") { receipts.append($0) } // The fence again.
+        try await wait("refused copy") { receipts == [false, true, false] }
+        try check(sample.received.count == before.features, "a blocked feature ran")
+        try check(!viewer.resizeNow(portrait, starting: true), "offered a resize the Mac refuses")
+        engine.viewOnly = false
+        try await wait("notice lifted") { !viewer.viewOnly && !host.blocksControl }
     }
 
     func startWorkspace() async throws {

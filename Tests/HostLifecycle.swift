@@ -7,6 +7,7 @@ private struct Failure: Error, CustomStringConvertible { let description: String
 /// exists. One line in `starts` per launch.
 private let engine = """
 #!/bin/bash
+[[ "$*" == *--help* ]] && { echo "  --fps <FPS>"; exit; }
 dir=$(dirname "$0")
 [[ -e "$dir/stubborn" ]] && trap '' TERM INT
 echo "$$" >> "$dir/starts"
@@ -148,12 +149,28 @@ struct HostLifecycle {
         try check(starts.count == 2 && sut.statusMessage == "Starting…", "two engines at once")
         try await wait("deferred start") { starts.count == 3 && !alive(second) && sut.livePixelPort == 9000 }
 
+        // The same with a viewer on the first run and none on the second. The
+        // ended session must not be blamed on the engine that replaced it.
+        for (index, gap) in [0, 100].enumerated() {
+            try say(connected(1))
+            try await wait("viewer before a quick restart") { sut.sharing.log.last?.items == [.screen: .open] }
+            let old = starts.last!
+            sut.isRunning = false
+            if gap > 0 { try await Task.sleep(for: .milliseconds(gap)) }
+            sut.isRunning = true
+            try await wait("quick restart") { starts.count == 4 + index && !alive(old) && sut.livePixelPort == 9000 }
+            try check(sut.sharing.log.last?.items == [.screen: .normal] && sut.sharing.log.last?.endedAt != nil,
+                      "\(gap) ms: \(String(describing: sut.sharing.log.last))")
+        }
+        try await Task.sleep(for: .milliseconds(5_300)) // Longer than it keeps checking.
+        try check(sut.sharing.log.last?.items == [.screen: .normal], "a warning after a quick restart")
+
         // An engine that ignores SIGTERM and SIGINT.
         try Data().write(to: work.appendingPathComponent("stubborn"))
         sut.isRunning = false
         try await wait("stop") { sut.engineStopped }
         sut.isRunning = true
-        try await wait("stubborn start") { starts.count == 4 && sut.livePixelPort == 9000 }
+        try await wait("stubborn start") { starts.count == 6 && sut.livePixelPort == 9000 }
         try say(connected(1))
         try await wait("viewer") { sut.viewers.count == .connected(1) }
         try await Task.sleep(for: .milliseconds(50))
@@ -161,22 +178,22 @@ struct HostLifecycle {
         sut.sharing.stop(.screen)
         try await wait("stopping row") { sut.sharing.state.rows == [.screen] && sut.sharing.state.stopping }
         try await wait("SIGKILL") { sut.engineStopped }
-        try check(stopping.duration(to: .now) < .seconds(3) && !alive(starts[3]), "engine survived")
+        try check(stopping.duration(to: .now) < .seconds(3) && !alive(starts[5]), "engine survived")
         try await wait("summary") { sut.sharing.log.last?.items == [.screen: .normal] }
         try check(sut.sharing.log.last?.endedAt != nil && sut.sharing.state.rows.isEmpty, "last session")
 
         // Stop, then on again while that engine is still exiting. The stop
         // belongs to the old run.
         sut.isRunning = true
-        try await wait("fifth start") { starts.count == 5 && sut.livePixelPort == 9000 }
+        try await wait("next start") { starts.count == 7 && sut.livePixelPort == 9000 }
         sut.sharing.stop(.screen)
         try await wait("stopping") { sut.sharing.state.stopping && sut.sharing.stops.phase(.screen) == .stopping }
         try await Task.sleep(for: .milliseconds(700))
-        try check(alive(starts[4]), "the old engine was meant to be exiting still")
+        try check(alive(starts[6]), "the old engine was meant to be exiting still")
         sut.isRunning = true
         try await wait("new run") { !sut.sharing.state.stopping }
         try check(sut.sharing.stops.phase(.screen) == .none, "the new run took over the old stop")
-        try await wait("sixth start") { starts.count == 6 && !alive(starts[4]) && sut.livePixelPort == 9000 }
+        try await wait("start after it") { starts.count == 8 && !alive(starts[6]) && sut.livePixelPort == 9000 }
         try say(connected(1))
         try await wait("its viewer") { sut.sharing.state.viewers == .connected(1) }
         try await Task.sleep(for: SharingStops.patience + .milliseconds(200))

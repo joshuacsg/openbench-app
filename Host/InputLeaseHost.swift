@@ -89,6 +89,17 @@ final class InputLeaseHost: HostFeature {
         release()
     }
 
+    /// The engine has let go of all of it. Anything down from now on is the
+    /// owner's own hand.
+    func controlBlocked() {
+        expiry?.cancel()
+        expiry = nil
+        buttons = []
+        keys = []
+        leavingButtons = [:]
+        leavingKeys = [:]
+    }
+
     /// The viewer let go, but its release travels on the stream and may be
     /// lost there while this link lives on. Look again after a moment.
     private func watch(_ goneButtons: [UInt8], _ goneKeys: [CGKeyCode]) {

@@ -28,6 +28,7 @@ private enum InputLeaseTests {
         try await renewalAndRelease()
         try await lostRelease()
         try await detach()
+        try await controlBlocked()
         rejectsUnknownInput()
         eventShapes()
         try await sender()
@@ -135,6 +136,22 @@ private enum InputLeaseTests {
         try await Task.sleep(for: .milliseconds(350))
         precondition(mac.released.count == 4)
         print("A lost link releases at once")
+    }
+
+    /// View only: the engine lets go by itself. After that the owner may press
+    /// the same button, and nothing here may end their drag.
+    @MainActor static func controlBlocked() async throws {
+        let mac = FakeMac()
+        mac.buttons = [0]
+        mac.keys = [56]
+        let host = InputLeaseHost(input: mac.input, lifetime: .milliseconds(200), grace: .milliseconds(100))
+        host.receive(payload([0], ["Shift"]))
+        host.receive(payload([0])) // Shift is in its grace period.
+        host.controlBlocked()
+        try await Task.sleep(for: .milliseconds(400))
+        host.detached()
+        precondition(mac.released.isEmpty && mac.buttons == [0] && mac.keys == [56], "\(mac.released)")
+        print("View only drops the lease without touching the owner's input")
     }
 
     @MainActor static func rejectsUnknownInput() {

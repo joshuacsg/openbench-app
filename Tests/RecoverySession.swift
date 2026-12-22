@@ -12,6 +12,9 @@ private enum RecoveryTests {
         try await StreamSession().exerciseAttachmentLifecycle()
         try await StreamSession().exerciseIdentityGate()
         try await StreamSession().exerciseBothGates()
+        try await StreamSession().exerciseFailureRecords()
+        try await StreamSession().exerciseCompanionRecords()
+        try await StreamSession().exerciseRemoteCheck()
         print("StreamSession recovery checks passed")
     }
 }
@@ -258,6 +261,270 @@ private extension StreamSession {
         let captureUs = UInt64(ProcessInfo.processInfo.systemUptime * 1_000_000)
         pipeline.withLockUnchecked { $0.decoder.onDecodedFrame! }(Self.testBuffer(), captureUs)
         picturePresented(captureUs: captureUs, at: ProcessInfo.processInfo.systemUptime)
+    }
+}
+
+/// Filled by the lines Scripts/test-recovery.sh adds to StreamSession.
+@MainActor private var sentControls: [ControlMessage] = []
+@MainActor private var sentPenSamples = 0
+
+/// The desk only needs these names here. The real channel is covered by
+/// Scripts/test-companion-session.sh.
+@MainActor protocol HostFeature: AnyObject {}
+@MainActor final class HostFeatureReply {
+    @discardableResult func send<Value: Encodable>(_ value: Value) -> Bool { false }
+}
+
+private extension StreamSession {
+    func becomeReady(picture: Bool = false) async throws {
+        connect(host: "127.0.0.1", port: 9000)
+        handleState(.ready, on: pixelConnection!)
+        guard picture else { return }
+        try await showCurrentPicture()
+        precondition(videoReady)
+    }
+
+    /// The paired link can't attach without the video, so its ten seconds start
+    /// over each time the video returns.
+    func exerciseCompanionRecords() async throws {
+        persistsStreamSettings = false
+        let suite = "recovery-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite); disconnect() }
+        let store = FailureStore(defaults: defaults)
+        let recorder = FailureRecorder(store: store, companionGrace: .milliseconds(400))
+        recorder.follow(self)
+        func fail() {
+            handleState(.failed(.posix(.ENETDOWN)), on: pixelConnection!)
+            recorder.companionChanged(.companionOffline, settled: false) // StreamView pauses the link.
+            precondition(store.last?.reason == .posix(ENETDOWN))
+        }
+
+        // Asking for a report about the link names the video's failure instead.
+        try await becomeReady()
+        fail()
+        precondition(recorder.report(.companionOffline)?.reason == .posix(ENETDOWN) && store.last?.reason == .posix(ENETDOWN))
+
+        // The outage lasts longer than the wait, then the link stays offline.
+        try await Task.sleep(for: .milliseconds(600))
+        precondition(store.last?.reason == .posix(ENETDOWN))
+        try await becomeReady()
+        try await Task.sleep(for: .milliseconds(700))
+        precondition(store.last?.reason == .companionOffline, "never recorded after an outage: \(String(describing: store.last))")
+        precondition(recorder.report(.companionOffline)?.stage == .companion)
+        recorder.companionChanged(nil, settled: true)
+
+        // A short outage. The link needs a moment after the video is back.
+        fail()
+        try await Task.sleep(for: .milliseconds(300))
+        try await becomeReady()
+        recorder.companionChanged(nil, settled: false)
+        try await Task.sleep(for: .milliseconds(200))
+        precondition(store.last?.reason == .posix(ENETDOWN), "the outage counted against the paired link")
+        recorder.companionChanged(nil, settled: true)
+        try await Task.sleep(for: .milliseconds(500))
+        precondition(store.last?.reason == .posix(ENETDOWN))
+
+        // The link is already waiting when the video drops, and the outage
+        // outlasts that wait. The next one has to run in full.
+        recorder.companionChanged(.companionOffline, settled: false)
+        try await Task.sleep(for: .milliseconds(100))
+        fail()
+        try await Task.sleep(for: .milliseconds(600))
+        try await becomeReady()
+        try await Task.sleep(for: .milliseconds(200))
+        precondition(store.last?.reason == .posix(ENETDOWN))
+        try await Task.sleep(for: .milliseconds(500))
+        precondition(store.last?.reason == .companionOffline, "an unfinished wait blocked the next one")
+        print("Passed paired link records across video outages")
+    }
+
+    /// The whole check beside a live session: the session sends nothing for it,
+    /// and another viewer's ordinary input goes out untouched and uncounted.
+    func exerciseRemoteCheck() async throws {
+        persistsStreamSettings = false
+        let suite = "recovery-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite); disconnect() }
+        try await becomeReady(picture: true)
+        let desk = RemoteCheckDesk(readPower: { RemoteCheckPower(onBattery: false, hasLid: false) })
+        let surface = FakeSurface()
+        desk.surface = surface
+        let link = SlowLink(desk: desk)
+        let video = RemoteCheckVideo(self)
+        let model = RemoteCheckModel(companion: link, mac: "Test Mac", store: RemoteCheckStore(defaults: defaults)) { video.now }
+        model.displayID = 1
+
+        let second = StreamSession()
+        second.persistsStreamSettings = false
+        try await second.becomeReady(picture: true)
+        defer { second.disconnect() }
+        let hands = InputManager()
+        hands.sendControl = { [weak second] in second?.sendViewerInput($0) }
+        var others = 0
+        /// Clicks on the target and types the word, through the video connection.
+        func ordinaryInput(_ text: String) {
+            let before = sentControls.count
+            hands.mouseMove(x: 710, y: 476)
+            hands.mouseButton(0, pressed: true)
+            hands.mouseButton(0, pressed: false)
+            hands.textInput(text)
+            precondition(sentControls.count == before + 4, "\(sentControls.count - before) of 4 sent")
+            others += 4
+        }
+
+        (sentControls, sentPenSamples) = ([], 0)
+        func flush() { link.flush(); hands.cancelPendingControls() }
+        model.open()
+        desk.windowOpened()
+        flush()
+        for round in 0..<2 {
+            model.start()
+            flush()
+            guard case .code(let code) = desk.display else { preconditionFailure("no code") }
+            ordinaryInput(code)
+            precondition(desk.display == .code(code) && model.run?.current == .picture)
+            model.choose(code)
+            flush()
+            precondition(desk.display == .target && model.permits(.tap))
+            ordinaryInput("x")
+            precondition(desk.display == .target && model.run?.current == .tap, "someone else's click counted")
+            model.tap(CGPoint(x: 5, y: 5), in: RemoteCheckLayout.size)
+            flush()
+            model.tap(RemoteCheckLayout.targetCentre, in: RemoteCheckLayout.size)
+            flush()
+            guard case .word(let word) = desk.display else { preconditionFailure("no word") }
+            ordinaryInput(word)
+            precondition(desk.display == .word(word) && model.run?.current == .word, "someone else's typing counted")
+            if round == 0 { model.cancel(); flush(); continue }
+            model.type("nope")
+            flush()
+            model.type(word)
+            flush()
+            precondition(model.result?.outcome == .passed)
+        }
+        model.close()
+        flush()
+        precondition(sentControls.count == others && sentPenSamples == 0,
+                     "the check sent \(sentControls.count - others) control messages and \(sentPenSamples) pen samples")
+        // The count is real: this session's own input would have shown up.
+        sendViewerInput(.mouseMove(x: 1, y: 1, absolute: true))
+        precondition(sentControls.count == others + 1)
+        print("Passed a remote check with 0 control messages and 0 pen samples, beside \(others) from another viewer")
+    }
+
+    /// Every path into a failure, and the two that are not one.
+    func exerciseFailureRecords() async throws {
+        persistsStreamSettings = false
+        let suite = "recovery-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = FailureStore(defaults: defaults)
+        var clock: TimeInterval = 1_000
+        let recorder = FailureRecorder(store: store, companionGrace: .milliseconds(40), uptime: { clock },
+                                       date: { Date(timeIntervalSince1970: 495_000 * 3_600 + 1_900) })
+        recorder.companion = { .init(ready: true, acceptsInput: true) }
+        recorder.follow(self)
+
+        func dial() -> NWConnection {
+            connect(host: "127.0.0.1", port: 9000)
+            return pixelConnection!
+        }
+        func expect(_ reason: FailureReason, _ stage: FailureStage, line: UInt = #line) {
+            precondition(store.last?.reason == reason && store.last?.stage == stage, "\(String(describing: store.last))", line: line)
+            store.clear()
+            disconnect()
+            precondition(store.last == nil, "a deliberate disconnect was recorded", line: line)
+        }
+
+        handleState(.waiting(.posix(.ECONNREFUSED)), on: dial())
+        precondition(store.last?.attempts == 1 && store.last?.connected == .never && store.last?.hour == 495_000 &&
+                     store.last?.videoReady == false && store.last?.companionReady == true && store.last?.inputAllowed == true)
+        expect(.posix(ECONNREFUSED), .connection)
+        handleState(.failed(.posix(.ENETDOWN)), on: dial())
+        handleState(.failed(.posix(.ENETUNREACH)), on: { reconnect(); return pixelConnection! }())
+        precondition(store.last?.attempts == 2)
+        expect(.posix(ENETUNREACH), .network)
+        handleState(.failed(.tls(-9807)), on: dial())
+        expect(.tls(-9807), .identity)
+        handleState(.failed(.dns(-65554)), on: dial())
+        expect(.dns(-65554), .network)
+        let slow = dial()
+        checkLiveness(on: slow, now: dialStarted + 15)
+        expect(.timedOut, .network)
+        handleState(.cancelled, on: dial())
+        expect(.cancelled, .connection)
+
+        func ready() -> NWConnection {
+            let conn = dial()
+            handleState(.ready, on: conn)
+            return conn
+        }
+        let stalled = ready()
+        clock += 34
+        checkLiveness(on: stalled, now: lastReceiveTime + 8)
+        precondition(store.last?.connected == .from10To60)
+        expect(.stoppedResponding, .connection)
+        let resumed = ready()
+        handleBackground()
+        handleForeground()
+        lastReceiveTime = foregroundProbe! - 100
+        checkLiveness(on: resumed, now: foregroundProbe! + 3)
+        expect(.noTrafficAfterResume, .connection)
+        let closed = ready()
+        _ = handleReceive(nil, complete: true, error: nil, on: closed)
+        try await Task.sleep(for: .milliseconds(60))
+        expect(.ended, .connection)
+        // Reading fails before the connection itself says so.
+        _ = handleReceive(nil, complete: false, error: .posix(.ECONNABORTED), on: ready())
+        try await Task.sleep(for: .milliseconds(60))
+        expect(.posix(ECONNABORTED), .connection)
+
+        // Connected without a picture: only after ten seconds, and only once left.
+        _ = ready()
+        clock += 9
+        disconnect()
+        precondition(store.last == nil, "nine seconds is not a failure yet")
+        _ = ready()
+        clock += 12
+        precondition(store.last == nil && canRetry)
+        retryNow()
+        expect(.noPicture, .picture)
+        _ = ready()
+        clock += 12
+        disconnect()
+        precondition(store.last?.reason == .noPicture)
+        store.clear()
+        // A picture arrived, so closing later is deliberate.
+        let shown = ready()
+        let decoded = pipeline.withLockUnchecked { $0.decoder.onDecodedFrame! }
+        decoded(Self.testBuffer(), 1)
+        try await Task.sleep(for: .milliseconds(60))
+        precondition(videoReady && shown === pixelConnection)
+        clock += 90
+        checkLiveness(on: shown, now: lastReceiveTime + 8)
+        precondition(store.last?.videoReady == true && store.last?.inputAllowed == true && store.last?.connected == .over60)
+        expect(.stoppedResponding, .connection)
+
+        // Declining the trust prompt is a decision.
+        _ = dial()
+        trustPrompt = TrustPrompt(host: "local", newSHA: "sample", decision: .firstSeen, onTrust: {}, onCancel: {})
+        trustPrompt?.onCancel()
+        precondition(state == .disconnected && store.last == nil)
+
+        // The paired link counts only while the video stays up, and not at once.
+        recorder.companion = { .init() }
+        _ = ready()
+        recorder.companionChanged(.companionOffline, settled: false)
+        recorder.companionChanged(nil, settled: false) // Retrying.
+        recorder.companionChanged(nil, settled: true)
+        try await Task.sleep(for: .milliseconds(90))
+        precondition(store.last == nil)
+        recorder.companionChanged(.missingCertificate, settled: false)
+        try await Task.sleep(for: .milliseconds(150))
+        precondition(store.last?.inputAllowed == nil && store.last?.companionReady == false)
+        expect(.missingCertificate, .identity)
+        print("Passed typed failure records for every failure path, without deliberate disconnects")
     }
 
     func exerciseAttachmentLifecycle() async throws {
