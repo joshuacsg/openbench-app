@@ -15,6 +15,11 @@ final class ViewerMenuSearch: ObservableObject {
     @Published private(set) var phase = Phase.idle
     @Published private(set) var note: String?
     @Published private(set) var running = false
+    /// A picture is on screen. A Mac can attach again before its first frame,
+    /// and nobody may act on a Mac they can't see.
+    @Published var live = false {
+        didSet { if oldValue && !live { clear() } }
+    }
 
     private var send: ((Message.Request) -> Bool)?
     private var shown: [String]?
@@ -72,11 +77,12 @@ final class ViewerMenuSearch: ObservableObject {
     /// Run in a task that is cancelled by the next change to the text. The app
     /// is part of the key, so results for another app are never kept.
     func search(_ text: String, app: String, delay: Duration = .milliseconds(250)) async {
-        guard offered, let query = Message.query(text) else { return clear() }
+        guard offered, live, let query = Message.query(text) else { return clear() }
         guard shown != [app, query] || asked.duration(to: .now) > freshness else { return }
         if shown?.first != app { phase = .idle }
         note = nil
         do { try await Task.sleep(for: delay) } catch { return }
+        guard offered, live else { return }
         begin(query, app: app)
     }
 
@@ -95,7 +101,7 @@ final class ViewerMenuSearch: ObservableObject {
     }
 
     func run(_ item: Message.Item) {
-        guard item.enabled, !running else { return }
+        guard live, item.enabled, !running else { return }
         let id = UUID()
         guard send?(.run(id: id, token: item.token)) == true else { return finish(.unavailable) }
         runID = id
@@ -118,7 +124,7 @@ final class ViewerMenuSearch: ObservableObject {
         }
         if let note { ViewerSpeech.announce(note) }
         // Each result works once. Look the menus up again for the next one.
-        guard let shown, shown.count == 2, offered else { return }
+        guard let shown, shown.count == 2, offered, live else { return }
         begin(shown[1], app: shown[0])
     }
 
@@ -159,8 +165,8 @@ extension EnvironmentValues {
     }
 }
 
-/// Goes below the fixed commands in the shortcuts list. Shows nothing unless
-/// the paired Mac offers the search.
+/// Goes below the fixed commands in the shortcuts list while a picture is live.
+/// Shows nothing unless the paired Mac offers the search.
 struct MenuSearchSection: View {
     let query: String
     let app: String
@@ -211,7 +217,7 @@ private struct MenuSearchResults: View {
                 }
             } header: {
                 Text("Menus in \(app)")
-                    .task(id: [bundle, query]) { await search.search(query, app: bundle) }
+                    .task(id: [bundle, query, String(search.live)]) { await search.search(query, app: bundle) }
             }
         }
     }

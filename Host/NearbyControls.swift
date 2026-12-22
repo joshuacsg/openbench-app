@@ -78,12 +78,15 @@ struct ControlFinder<Node> {
         let area = CGRect(x: point.x, y: point.y, width: 0, height: 0).insetBy(dx: -Self.radius, dy: -Self.radius)
         // Go up at least once. A picture or a label can fill the area and still
         // have buttons lying over it as siblings.
-        for _ in 0..<4 {
-            guard let next = try parent(root) else { break }
+        var whole = false
+        for _ in 0..<4 where !whole {
+            guard let next = try parent(root) else { whole = true; break }
             root = next
-            if try facts(root).frame?.contains(area) == true { break }
+            whole = try facts(root).frame?.contains(area) == true
         }
+        // Neighbours outside a deeply nested row are never visited, so say so.
         var found = Found()
+        found.truncated = try !whole && parent(root) != nil
         var remaining = Self.maximumNodes
         var queue = [root]
         var next = 0

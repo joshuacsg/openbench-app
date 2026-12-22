@@ -13,6 +13,9 @@ final class SelectionAdjuster: ObservableObject {
     @Published private(set) var waiting = false
     /// Changes when a step had nowhere to go.
     @Published private(set) var limits = 0
+    /// Someone changed the selection on the Mac. A button that is still held
+    /// must not move the new one, so steps wait for `resume()`.
+    @Published private(set) var changed = false
     @Published private var token: UUID?
 
     private var send: ((Message.Request) -> Bool)?
@@ -21,7 +24,7 @@ final class SelectionAdjuster: ObservableObject {
     private var timeout: Task<Void, Never>?
     private let patience: Duration
 
-    var ready: Bool { token != nil }
+    var ready: Bool { token != nil && !changed }
 
     init(patience: Duration = .seconds(3)) { self.patience = patience }
 
@@ -45,7 +48,15 @@ final class SelectionAdjuster: ObservableObject {
         token = nil
         request = nil
         waiting = false
+        changed = false
         count = nil
+        note = nil
+    }
+
+    /// The person saw the new selection and wants to adjust it.
+    func resume() {
+        guard changed else { return }
+        changed = false
         note = nil
     }
 
@@ -58,7 +69,7 @@ final class SelectionAdjuster: ObservableObject {
 
     /// One step per confirmed answer. A held button can't queue more.
     func step(_ unit: Message.Unit, forward: Bool) {
-        guard isOpen, !waiting, let token else { return }
+        guard isOpen, ready, !waiting, let token else { return }
         let id = UUID()
         sequence += 1
         ask(.adjust(id: id, token: token, sequence: sequence, edge: edge, unit: unit, forward: forward), id)
@@ -102,6 +113,7 @@ final class SelectionAdjuster: ObservableObject {
         case .ready, .moved: ViewerSpeech.announce(status)
         case .limit: limits += 1
         case .selectionChanged:
+            changed = token != nil
             note = String(localized: "The selection changed on the Mac. Tap again to adjust it.")
             ViewerSpeech.announce("\(note ?? "") \(status)")
         case .noSelection: stop(String(localized: "Select some text first."))
@@ -113,7 +125,7 @@ final class SelectionAdjuster: ObservableObject {
     }
 
     var status: String {
-        guard ready else { return "" }
+        guard token != nil else { return "" }
         guard let count else { return String(localized: "Characters not counted") }
         return String(localized: "Characters selected: \(count)")
     }
@@ -154,9 +166,12 @@ struct SelectionPanel: View {
             if let note = model.note {
                 Text(note).font(.callout).multilineTextAlignment(.center).frame(maxWidth: .infinity)
             }
-            if model.ready {
+            if model.ready || model.changed {
                 Text(model.status).font(.callout).monospacedDigit().foregroundStyle(.secondary)
-            } else if !model.waiting {
+            }
+            if model.changed {
+                Button("Adjust selection", action: model.resume).buttonStyle(.bordered).controlSize(.large)
+            } else if !model.ready && !model.waiting {
                 Button("Check again", action: model.begin).buttonStyle(.bordered).controlSize(.large)
             }
         }

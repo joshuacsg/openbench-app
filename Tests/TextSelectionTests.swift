@@ -18,6 +18,8 @@ import ApplicationServices
     /// What the app does with a requested range.
     var respond: ((NSRange) -> NSRange?)?
     var delayed: (reads: Int, range: NSRange)?
+    /// False when the app doesn't answer in time.
+    var answers = true
 
     init(_ text: String, _ range: NSRange) {
         self.text = text
@@ -35,6 +37,7 @@ import ApplicationServices
                          element: .init(ref: self.element))
         }, read: { _ in
             self.call()
+            guard self.answers else { return nil }
             if let delayed = self.delayed {
                 if delayed.reads == 0 { self.range = delayed.range; self.delayed = nil }
                 else { self.delayed = (delayed.reads - 1, delayed.range) }
@@ -271,6 +274,11 @@ private enum TextSelectionTests {
         }
         var refused = try await begin { $0.range.length = 0 }
         precondition(refused.outcome == .noSelection)
+        // An empty field is supported. There is just nothing selected in it.
+        refused = try await begin { $0.text = ""; $0.range = NSRange(location: 0, length: 0) }
+        precondition(refused.outcome == .noSelection && refused.count == 0)
+        refused = try await begin { $0.answers = false }
+        precondition(refused.outcome == .unavailable)
         refused = try await begin { $0.adjustable = false }
         precondition(refused.outcome == .unsupported)
         refused = try await begin { $0.there = false }

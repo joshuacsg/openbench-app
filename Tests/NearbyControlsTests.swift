@@ -193,6 +193,21 @@ private enum NearbyControlsTests {
         precondition(empty.controls.isEmpty && !empty.truncated)
         let outside = try Mac(mixed).finder().find(near: CGPoint(x: 5, y: 5))
         precondition(outside == nil)
+        // Web lists wrap each row in groups. The climb can end inside one row.
+        func rows(_ groups: Int) throws -> ControlFinder<Element>.Found {
+            let rows = (0..<10).map { index in
+                let row = CGRect(x: 200, y: 200 + index * 20, width: 300, height: 20)
+                return (0..<groups).reduce(Element("AXLink", "Row \(index)", row, pressable: true)) { inner, _ in
+                    Element(kAXGroupRole, nil, row, [inner])
+                }
+            }
+            return try Mac(Element(kAXWindowRole, "Window", area, rows)).finder().find(near: CGPoint(x: 350, y: 290))!
+        }
+        let deep = try rows(4)
+        precondition(deep.controls.map(\.name) == ["Row 4"] && deep.truncated, "a partial list looked complete")
+        // One group less and the climb ends at the window, which is everything.
+        let whole = try rows(3)
+        precondition(whole.controls.count == 7 && !whole.truncated)
     }
 
     /// Change the Mac before every read between the list and the press.

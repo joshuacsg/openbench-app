@@ -23,6 +23,10 @@ private enum MacAccessViewerTests {
         await model.search("close", app: "org.example.Editor", delay: .zero)
         precondition(sent.isEmpty && model.phase == .idle)
         model.receive(try data(MenuSearchMessage.Reply.offered(true)))
+        // The Mac is attached again, but there is no picture yet.
+        await model.search("close", app: "org.example.Editor", delay: .zero)
+        precondition(sent.isEmpty && model.phase == .idle, "searched without a picture")
+        model.live = true
         await model.search("c", app: "org.example.Editor", delay: .zero)
         precondition(sent.isEmpty && model.phase == .idle)
         await model.search("close", app: "org.example.Editor", delay: .zero)
@@ -77,6 +81,23 @@ private enum MacAccessViewerTests {
         try await Task.sleep(for: .milliseconds(450))
         await model.search("save", app: "org.example.Editor", delay: .zero)
         precondition(sent.count == searches + 1)
+        // The picture stops while results are listed. Nothing can run until it is back.
+        guard case .search(let last, _)? = sent.last else { preconditionFailure() }
+        model.receive(try results(last, [item]))
+        model.live = false
+        precondition(model.phase == .idle)
+        let quiet = sent.count
+        model.run(item)
+        await model.search("save", app: "org.example.Editor", delay: .zero)
+        precondition(sent.count == quiet && !model.running, "ran without a picture")
+        // It stops during a search's short wait.
+        model.live = true
+        let typed = Task { await model.search("open", app: "org.example.Editor", delay: .milliseconds(60)) }
+        try await Task.sleep(for: .milliseconds(10))
+        model.live = false
+        await typed.value
+        precondition(sent.count == quiet, "searched after the picture stopped")
+        model.live = true
         linked = false
         await model.search("close", app: "org.example.Editor", delay: .zero)
         precondition(model.phase == .unavailable)
@@ -116,8 +137,15 @@ private enum MacAccessViewerTests {
         precondition(model.limits == 1 && model.ready && model.count == 25)
         model.step(.word, forward: false)
         try answer(.selectionChanged, 3, count: 7, token: token)
-        precondition(model.count == 7 && model.note != nil && model.ready)
+        precondition(model.count == 7 && model.note != nil && !model.status.isEmpty)
+        // A button that is still held repeats. The new selection stays as it is.
+        let held = sent.count
+        for _ in 0..<5 { model.step(.word, forward: false) }
+        precondition(sent.count == held && !model.ready && model.changed, "a held button moved the new selection")
+        model.resume()
+        precondition(model.ready && !model.changed && model.note == nil && sent.count == held)
         model.step(.word, forward: false)
+        guard case .adjust(_, token, 4, .start, .word, false)? = sent.last else { preconditionFailure() }
         try answer(.fieldChanged, 4, count: nil, token: nil)
         precondition(!model.ready && model.note != nil && model.isOpen)
         let before = sent.count

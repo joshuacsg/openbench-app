@@ -103,6 +103,7 @@ private enum MacAccessLinkTests {
         controlOption.isOn = true
         try await eventually { controls.offered }
 
+        menus.live = true
         await menus.search("clo", app: "org.example.Editor", delay: .zero)
         try await eventually { if case .results = menus.phase { true } else { false } }
         guard case .results(let items, false) = menus.phase, items.map(\.path) == [["File", "Close"]] else { preconditionFailure() }

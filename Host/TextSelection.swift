@@ -158,6 +158,7 @@ final class TextSelection: HostFeature {
     struct Access {
         var trusted: () -> Bool
         var field: () -> Field?
+        /// Nil when the app didn't answer.
         var read: (Field) -> Reading?
         var text: (Field, NSRange) -> String?
         var select: (Field, NSRange) -> Bool
@@ -212,9 +213,8 @@ final class TextSelection: HostFeature {
             send?(.init(id: id, token: nil, sequence: 0, count: outcome == .noSelection ? 0 : nil, outcome: outcome))
         }
         guard access.trusted(), let field = access.field() else { return refuse(.unavailable) }
-        guard let reading = access.read(field), reading.adjustable, reading.length > 0 else {
-            return refuse(.unsupported)
-        }
+        guard let reading = access.read(field) else { return refuse(.unavailable) }
+        guard reading.adjustable else { return refuse(.unsupported) }
         guard reading.range.length > 0 else { return refuse(.noSelection) }
         // Prove that the app supplies text by range before offering a step.
         let sample = NSRange(location: reading.range.location, length: min(256, reading.range.length))
@@ -248,7 +248,8 @@ final class TextSelection: HostFeature {
 
     private func refuse(_ id: UUID, _ outcome: Outcome) {
         guard outcome == .selectionChanged, let field = session?.field, access.field() == field,
-              let reading = access.read(field), reading.adjustable else { return finish(id, outcome) }
+              let reading = access.read(field) else { return finish(id, outcome) }
+        guard reading.adjustable else { return finish(id, .unsupported) }
         guard reading.range.length > 0 else { return finish(id, .noSelection) }
         session?.confirmed = reading
         report(id, .selectionChanged)
@@ -333,7 +334,10 @@ extension MacAX {
         var range = CFRange()
         guard let selected = values[0], CFGetTypeID(selected) == AXValueGetTypeID(),
               AXValueGetValue(selected as! AXValue, .cfRange, &range), range.location >= 0, range.length >= 0,
-              let length = values[1] as? Int else { throw MacCommands.Failure.unavailable }
+              let length = values[1] as? Int else {
+            // The app answered, but doesn't have what a step needs.
+            return .init(range: NSRange(location: 0, length: 0), length: 0, adjustable: false)
+        }
         var settable = DarwinBoolean(false)
         try checkTime()
         let known = AXUIElementIsAttributeSettable(node, kAXSelectedTextRangeAttribute as CFString, &settable)

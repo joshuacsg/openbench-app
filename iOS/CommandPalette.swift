@@ -348,6 +348,7 @@ struct ViewerCommandBar: View {
     @AppStorage private var stored: Data
     @State private var runner = ShortcutRunner()
     @Environment(\.scenePhase) private var phase
+    @Environment(\.menuSearch) private var menuSearch
 
     init(hostKey: String, bundleID: String, appName: String, menuPaths: [[String]],
          connected: Bool, input: InputManager, isPresented: Binding<Bool>,
@@ -391,6 +392,7 @@ struct ViewerCommandBar: View {
             runner.cancel()
             if new.needsRefresh(after: old) { refresh() }
         }
+        .onChange(of: connected, initial: true) { menuSearch?.live = connected }
         .onChange(of: appName) { if bundleID.isEmpty { runner.cancel() } }
         .onChange(of: phase) { if phase != .active { runner.cancel() } }
         .onDisappear { runner.cancel() }
@@ -545,9 +547,9 @@ private struct CommandPalette: View {
                 }
             }
         }
-        if automatic { MenuSearchSection(query: query, app: appTitle, bundle: context.scope) }
+        if automatic && connected { MenuSearchSection(query: query, app: appTitle, bundle: context.scope) }
         if !query.isEmpty && keys.isEmpty && menu.isEmpty && !pinned.contains(where: { $0.matches(query) })
-            && !(automatic && MenuSearchSection.covers(query, menuSearch)) {
+            && !(automatic && connected && MenuSearchSection.covers(query, menuSearch)) {
             ContentUnavailableView.search(text: query)
         }
     }
