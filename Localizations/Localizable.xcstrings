@@ -6260,6 +6260,65 @@
         }
       }
     },
+    "This protects FastPort on this device. It doesn’t unlock your Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das schützt FastPort auf diesem Gerät. Dein Mac wird dadurch nicht entsperrt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This protects FastPort on this device. It doesn’t unlock your Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto protege FastPort en este dispositivo. No desbloquea tu Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cela protège FastPort sur cet appareil. Votre Mac n’est pas déverrouillé."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह इस डिवाइस पर FastPort की सुरक्षा करता है। इससे आपका Mac अनलॉक नहीं होता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protegge FastPort su questo dispositivo. Non sblocca il Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このデバイス上のFastPortを保護します。Macのロックは解除されません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isso protege o FastPort neste dispositivo. Não desbloqueia o seu Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此设置保护本设备上的 FastPort，不会解锁你的 Mac。"
+          }
+        }
+      }
+    },
     "Transfer interrupted" : {
       "extractionState" : "manual",
       "localizations" : {
