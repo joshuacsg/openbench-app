@@ -77,6 +77,18 @@ private extension StreamSession {
         recorder.companionChanged(nil, settled: true)
         try await Task.sleep(for: .milliseconds(500))
         precondition(store.last?.reason == .posix(ENETDOWN))
+
+        // The link is already waiting when the video drops, and the outage
+        // outlasts that wait. The next one has to run in full.
+        recorder.companionChanged(.companionOffline, settled: false)
+        try await Task.sleep(for: .milliseconds(100))
+        fail()
+        try await Task.sleep(for: .milliseconds(600))
+        try await becomeReady()
+        try await Task.sleep(for: .milliseconds(200))
+        precondition(store.last?.reason == .posix(ENETDOWN))
+        try await Task.sleep(for: .milliseconds(500))
+        precondition(store.last?.reason == .companionOffline, "an unfinished wait blocked the next one")
         print("Passed paired link records across video outages")
     }
 
