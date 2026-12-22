@@ -16,5 +16,14 @@ enum HostFeatures {
         let undo = ClipboardUndo(board: ClipboardBoard(.general))
         undo.clear(whenRevoked: companion.$enabled)
         companion.register(undo)
+        let power = HostPowerActions(runner: PowerRunner(system: MacPowerSystem()))
+        power.follow(pairing: companion.$enabled)
+        power.runner.beforeSleep = { [weak companion, weak manager] in
+            companion?.stopAudio()
+            companion?.stopPhoneMicrophone()
+            manager?.sharedText.setSharing(false)
+            companion?.removeTemporaryDisplay()
+        }
+        companion.register(power)
     }
 }

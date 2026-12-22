@@ -202,6 +202,9 @@ struct HostApp: App {
                         hostManager: hostManager,
                         virtualDisplay: hostManager.virtualDisplay
                     )
+                    if let power = hostManager.companion.feature(HostPowerActions.self) {
+                        HostPowerControls(actions: power)
+                    }
                 }
 
                 Divider()

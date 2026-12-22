@@ -9,6 +9,7 @@ struct CompanionSettings: View {
     let monitorAttached: Bool
     let identity: HostIdentity
     var sharingEndsAt: Date? = nil
+    var power: ViewerPower? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingForget = false
@@ -40,6 +41,7 @@ struct CompanionSettings: View {
                     app
                     sound
                     mic
+                    if let power { PowerSection(power: power) }
                 }
                 if companion.state != .unpaired && companion.state != .missingCertificate {
                     Section {

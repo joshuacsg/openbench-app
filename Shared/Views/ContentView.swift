@@ -769,6 +769,7 @@ struct StreamView: View {
     @State private var showCommands = false
     @StateObject private var companion = ViewerCompanion()
     @StateObject private var sharingEnd = SharingEnd()
+    @StateObject private var power = ViewerPower()
     @State private var showKeys = false
     @State private var compactChrome = false
     @AppStorage(ToolbarMode.key) private var toolbarMode = ToolbarMode.all
@@ -952,9 +953,11 @@ struct StreamView: View {
             .sheet(isPresented: $showCompanion) {
                 CompanionSettings(companion: companion, profile: $profile, name: host.displayName,
                                   displays: session.availableDisplays, request: adaptiveRequest,
-                                  monitorAttached: monitorAttached, identity: session.identity, sharingEndsAt: sharingEnd.endsAt)
+                                  monitorAttached: monitorAttached, identity: session.identity, sharingEndsAt: sharingEnd.endsAt,
+                                  power: power)
             }
             .sharingEnd(sharingEnd, companion: companion, disconnect: session.disconnect)
+            .powerNotice(power, companion: companion, session: session, sheet: $showCompanion)
             .onChange(of: viewerPhase) { _, phase in
                 if phase != .active { watchPreviewEnabled = false }
                 if phase == .background {

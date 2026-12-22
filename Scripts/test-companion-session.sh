@@ -36,5 +36,6 @@ swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     iOS/{CommandPalette,ViewerAudio,WorkspaceStart,SharingEnd,ViewerReviewedInput,ViewerClipboardUndo}.swift \
     Host/{AudioStopFeature,FocusDisplayFeature,SharingDeadline,HostSharingDeadline,LocalOwner,InputLeaseHost}.swift \
     Host/{ReviewedInput,ClipboardUndo,MacClipboardBridge}.swift \
+    Shared/PowerAction.swift Host/{PowerRunner,HostPowerActions}.swift iOS/ViewerPower.swift Tests/FakePowerSystem.swift \
     "$session" -o "$work/check"
 "$work/check" "$work/fixture.pem"
