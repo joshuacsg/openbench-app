@@ -114,6 +114,8 @@ final class HostCompanion: ObservableObject {
     private var commands = MacCommands()
     private let output = MicrophoneOutput()
     private let audio = MacAudioSource()
+    /// Runs before the viewer hears that audio is unavailable.
+    var onAudioStop: ((Error) -> Void)?
     private var updating: Task<Void, Never>?
     private var startingAudio: Task<Void, Never>?
     private var readingCertificate: Task<Void, Never>?
@@ -133,8 +135,9 @@ final class HostCompanion: ObservableObject {
             enabled = key != nil
             if !enabled { notice = String(localized: "Unlock your Mac or pair the viewer again.") }
         }
-        audio.onInterruption = { [weak self] _ in
+        audio.onInterruption = { [weak self] error in
             self?.stopListening()
+            self?.onAudioStop?(error)
             self?.report(.audioUnavailable)
         }
         output.onDeviceLost = { [weak self] in
@@ -411,7 +414,10 @@ final class HostCompanion: ObservableObject {
                 self.status.quiet = quiet
                 self.publish(force: true)
             } catch {
-                if !Task.isCancelled { self.report(.audioUnavailable) }
+                if !Task.isCancelled {
+                    self.onAudioStop?(error)
+                    self.report(.audioUnavailable)
+                }
             }
         }
     }

@@ -14,7 +14,7 @@ trap 'rm -rf "$work"' EXIT
 export TMPDIR="$work"
 
 files=(Host/HostCompanion.swift iOS/ViewerCompanion.swift iOS/CommandPalette.swift
-       Shared/CompanionLink.swift Tests/CompanionSessionTests.swift)
+       iOS/ViewerAudio.swift Shared/CompanionLink.swift Tests/CompanionSessionTests.swift)
 snapshot() { # commit folder
     mkdir -p "$2"
     git archive "$1" "${files[@]}" | tar -x -C "$2"
@@ -38,7 +38,7 @@ build() { # source-root output [flags]
     cat Tests/CompanionCompat.swift >> "$source"
     swiftc -swift-version 5 -suppress-warnings -target "$(uname -m)-apple-macosx14.0" \
         -module-cache-path "$work/cache" -parse-as-library -D COMPANION_SESSION_TEST "$@" \
-        "$root/Shared/CompanionLink.swift" "$root/iOS/CommandPalette.swift" "$source" -o "$out"
+        "$root/Shared/CompanionLink.swift" "$root/iOS/CommandPalette.swift" "$root/iOS/ViewerAudio.swift" "$source" -o "$out"
 }
 meet() { # label host viewer expected-host expected-viewer
     local folder="$work/run-$RANDOM" result=0

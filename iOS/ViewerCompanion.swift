@@ -26,6 +26,16 @@ struct AdaptiveRequest: Equatable {
     }
 }
 
+/// Whether to offer one tap that gives the Mac's temporary display the shape
+/// of the viewer. Never offer something that could not run right now.
+enum ResizeOffer {
+    static func visible(display: UInt32?, request: AdaptiveRequest?, applied: AdaptiveRequest?,
+                        resizing: Bool, monitorAttached: Bool, ready: Bool) -> Bool {
+        guard ready, display != nil, let request, !resizing, !monitorAttached else { return false }
+        return request != applied
+    }
+}
+
 #if os(iOS)
 import SwiftUI
 
@@ -67,6 +77,22 @@ final class ViewerCompanion: ObservableObject {
         return true
     }
 
+    private static let audioStopFeature = "audio-stop"
+    private static let focusFeature = "focus-display"
+    /// The display that holds the Mac's focused window, dialogs included. nil
+    /// when the Mac does not say, for example in a password manager.
+    @Published private(set) var focusedDisplay: UInt32?
+    var reportsFocusedDisplay: Bool { supports(Self.focusFeature) && status.accessibility }
+
+    /// The Mac looks only while this is on.
+    var wantsFocusedDisplay = false {
+        didSet {
+            guard wantsFocusedDisplay != oldValue else { return }
+            if !wantsFocusedDisplay { focusedDisplay = nil }
+            send(["enabled": wantsFocusedDisplay], to: Self.focusFeature)
+        }
+    }
+
     private func detachFeatures() {
         for handler in features.values { handler(nil) }
     }
@@ -77,29 +103,44 @@ final class ViewerCompanion: ObservableObject {
     private var retries = 0
     private var attachmentCheck: Task<Void, Never>?
     private var resizeWork: Task<Void, Never>?
-    private var lastRequest: AdaptiveRequest?
+    /// The shape the Mac's temporary display has, or is changing to.
+    @Published private(set) var appliedRequest: AdaptiveRequest?
+    private var replacedRequest: AdaptiveRequest?
+    private var displayChanged: ContinuousClock.Instant?
     private var issueTimer: Task<Void, Never>?
     var ready: Bool { state == .ready }
+    /// False once a first attempt has failed, until the Mac does answer.
+    var reachable: Bool { ready || resizing || state == .connecting && retries == 0 }
 
     init() {
-        audio.onInterruption = { [weak self] _ in
-            self?.stopMedia()
-            self?.show(String(localized: "Audio was interrupted. Tap to start it again."))
+        audio.onInterruption = { [weak self] reason in
+            guard let self else { return }
+            let microphoneOnly = self.sharingMicrophone && !self.listening
+            self.stopMedia(because: reason)
+            if microphoneOnly { self.show(String(localized: "Audio was interrupted. Tap to start it again.")) }
+        }
+        onFeature(Self.focusFeature) { [weak self] payload in
+            let report = payload.flatMap { try? JSONDecoder().decode([String: UInt32].self, from: $0) }
+            self?.focusedDisplay = report?["display"]
+        }
+        onFeature(Self.audioStopFeature) { [weak self] payload in
+            let report = payload.flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }
+            self?.macStop = report.map { AudioStop(mac: $0["reason"]) }
         }
     }
 
     /// Wait for a concrete streaming endpoint. No Bonjour TXT field, title
     /// or manual host name is a substitute for the presented leaf.
     func attach(address: String?, fingerprint: String?) {
-        guard let address else { stop(); return }
-        if self.address != address { stop() }
+        guard let address else { stop(keepingResume: true); return }
+        if self.address != address { stop(keepingResume: true) }
         self.address = address
         guard let key = CompanionKey.load(account: CompanionKey.viewerAccount(address: address)) else {
             stop()
             return
         }
         guard let fingerprint, CompanionMessage.validFingerprint(fingerprint) else {
-            stop()
+            stop(keepingResume: true)
             state = .missingCertificate
             return
         }
@@ -125,6 +166,7 @@ final class ViewerCompanion: ObservableObject {
             guard let self, self.link === channel else { return }
             self.link = nil
             self.detachFeatures()
+            self.remember(.unknown)
             self.clearMedia()
             self.clearContext()
             self.attachmentCheck?.cancel()
@@ -179,13 +221,16 @@ final class ViewerCompanion: ObservableObject {
         attachmentCheck?.cancel()
         resizeWork?.cancel()
         link?.send(.pause)
+        remember(.stream)
         clearMedia()
         menuPaths = []
         status = CompanionStatus(displayID: status.displayID)
         if state != .unpaired { state = .offline }
     }
 
-    func stop() {
+    /// A deliberate end. Going to the background keeps the offer to resume.
+    func stop(keepingResume: Bool = false) {
+        if !keepingResume { dismissResume(); quiet = false }
         let previous = link
         link = nil
         previous?.close()
@@ -206,7 +251,7 @@ final class ViewerCompanion: ObservableObject {
         clipboard.cancel()
         menuPaths = []
         status = CompanionStatus()
-        lastRequest = nil
+        appliedRequest = nil
         resizeWork?.cancel()
         resizing = false
     }
@@ -229,38 +274,117 @@ final class ViewerCompanion: ObservableObject {
         link?.send(.moveWindow(displayID: displayID))
     }
 
-    func resize(_ request: AdaptiveRequest?, starting: Bool = false) {
+    /// Rotation, the keyboard and a new desktop size all end up here. They
+    /// reach the Mac only if the person chose automatic matching.
+    func viewportChanged(_ request: AdaptiveRequest?, automatic: Bool) {
         resizeWork?.cancel()
-        guard let request, ready, status.supportsDisplay, starting || status.displayID != nil,
-              request != lastRequest else { return }
+        guard automatic, let request, ready, status.displayID != nil, request != appliedRequest else { return }
         resizeWork = Task { [weak self] in
-            if !starting {
-                do { try await Task.sleep(for: .milliseconds(1100)) } catch { return }
-            }
-            guard let self, !Task.isCancelled, self.ready else { return }
-            self.resizing = true
-            self.lastRequest = request
-            self.link?.send(.resize(longEdge: request.longEdge, aspect: request.aspect))
+            do { try await Task.sleep(for: .milliseconds(1100)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.resizeNow(request)
         }
+    }
+
+    /// One call sends at most one request, and none while another is pending.
+    @discardableResult
+    func resizeNow(_ request: AdaptiveRequest?, starting: Bool = false) -> Bool {
+        resizeWork?.cancel()
+        guard let request, let link, ready, !resizing, status.supportsDisplay,
+              starting || status.displayID != nil, request != appliedRequest else { return false }
+        replacedRequest = appliedRequest
+        appliedRequest = request
+        resizing = true
+        displayChanged = .now
+        link.send(.resize(longEdge: request.longEdge, aspect: request.aspect))
+        return true
+    }
+
+    func offersResize(to request: AdaptiveRequest?, monitorAttached: Bool) -> Bool {
+        ResizeOffer.visible(display: status.displayID, request: request, applied: appliedRequest,
+                            resizing: resizing, monitorAttached: monitorAttached, ready: ready)
     }
 
     func restoreDisplay() {
         guard ready else { return }
         resizeWork?.cancel()
-        lastRequest = nil
+        appliedRequest = nil
         resizing = true
+        displayChanged = .now
         link?.send(.restore)
     }
 
     func setListening(_ enabled: Bool, quiet: Bool) {
         guard ready else { return }
-        if enabled {
-            do { try audio.startListening() }
-            catch { show(String(localized: "Couldn’t start audio playback.")); return }
-        } else { audio.stopListening() }
-        listening = enabled
+        guard enabled else {
+            audio.stopListening()
+            listening = false
+            updateClickMute()
+            link?.send(.listen(enabled: false, quiet: false))
+            return
+        }
+        do { try listen(quiet: quiet) }
+        catch ListeningRefusal.inUse { show(String(localized: "Another app is still using audio.")) }
+        catch { show(String(localized: "Couldn’t start audio playback.")) }
+    }
+
+    func setQuiet(_ enabled: Bool) {
+        guard enabled != quiet else { return }
+        quiet = enabled
+        if listening { setListening(true, quiet: enabled) }
+    }
+
+    private func listen(quiet: Bool, avoidingSpeaker: Bool = false) throws {
+        try audio.startListening(avoidingSpeaker: avoidingSpeaker)
+        listening = true
+        self.quiet = quiet
+        dismissResume()
         updateClickMute()
-        link?.send(.listen(enabled: enabled, quiet: enabled && quiet))
+        link?.send(.listen(enabled: true, quiet: quiet))
+    }
+
+    enum ResumeProblem { case waiting, inUse, failed }
+
+    /// Sound that stopped by itself, until the person resumes or dismisses it.
+    @Published private(set) var resume: ListeningResume?
+    @Published private(set) var resumeProblem: ResumeProblem?
+    /// Listening can stop while the microphone keeps going, so ask what is true now.
+    var microphoneStopped: Bool { resume?.hadMicrophone == true && !sharingMicrophone }
+    /// The one Quiet on Mac choice of this session, for the switch and Resume.
+    @Published private(set) var quiet = false
+    private var macStop: AudioStop?
+
+    /// Several things can end one session at once. The first is the cause.
+    private func remember(_ reason: AudioStop) {
+        guard listening, resume == nil else { return }
+        // A display change restarts the stream, which also ends the picture.
+        let changing = displayChanged.map { $0.duration(to: .now) < .seconds(10) } ?? false
+        let cause = changing && (reason == .stream || reason == .picture) ? .display : reason
+        resume = ListeningResume(reason: cause, hadMicrophone: sharingMicrophone, route: audio.lastRoute)
+        UIAccessibility.post(notification: .announcement, argument: cause.message)
+    }
+
+    func dismissResume() {
+        resume = nil
+        resumeProblem = nil
+    }
+
+    /// Brings back sound only. Returns false when the person first has to
+    /// agree to the speaker.
+    func resumeListening(allowSpeaker: Bool = false) -> Bool {
+        guard let saved = resume else { return true }
+        guard ready else { resumeProblem = .waiting; return true }
+        resumeProblem = nil
+        let wanted = self.quiet, quiet = wanted && status.supportsQuiet
+        let speaker = AudioRoute([(AudioRoute.builtInSpeaker, "")])
+        let avoidingSpeaker = !allowSpeaker && saved.route.needsPermission(toPlayOn: speaker)
+        if avoidingSpeaker, audio.route.speaker { return false }
+        do { try listen(quiet: quiet, avoidingSpeaker: avoidingSpeaker) }
+        catch ListeningRefusal.speaker { return false }
+        catch ListeningRefusal.inUse { resumeProblem = .inUse; return true }
+        catch { resumeProblem = .failed; return true }
+        if quiet != wanted { show(String(localized: "Quiet on Mac isn’t available. Sound also plays on the Mac.")) }
+        return true
     }
 
     func setMicrophone(_ enabled: Bool, useAsDefault: Bool) {
@@ -296,7 +420,29 @@ final class ViewerCompanion: ObservableObject {
         clearMedia()
     }
 
+    func stopMedia(because reason: AudioStop) {
+        remember(reason)
+        stopMedia()
+    }
+
+    /// Choosing another display leaves a short gap in the picture, not in the
+    /// stream. Keep media through it, but never for long without a picture.
+    func pictureStopped(streaming: Bool, choosingDisplay: Bool) {
+        guard listening || sharingMicrophone else { return }
+        guard streaming, choosingDisplay else { stopMedia(because: streaming ? .picture : .stream); return }
+        pictureGap?.cancel()
+        pictureGap = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.stopMedia(because: .picture)
+        }
+    }
+
+    func pictureReturned() { pictureGap?.cancel() }
+    private var pictureGap: Task<Void, Never>?
+
     private func clearMedia() {
+        pictureGap?.cancel()
         openingMicrophone?.cancel()
         openingMicrophone = nil
         audio.stop()
@@ -317,7 +463,8 @@ final class ViewerCompanion: ObservableObject {
             attachmentCheck?.cancel()
             retries = 0
             if value.bundleID != status.bundleID { menuPaths = [] }
-            if value.displayID == nil { lastRequest = nil }
+            // A status sent just before a start arrives still says no display.
+            if value.displayID == nil, !ready || !resizing || status.displayID != nil { appliedRequest = nil }
             resizing = false
             status = value
             let attached = state != .ready
@@ -326,6 +473,8 @@ final class ViewerCompanion: ObservableObject {
             if attached, value.features != nil {
                 link?.send(.feature(name: CompanionMessage.featureHello, payload: Data()))
             }
+            if attached, wantsFocusedDisplay { send(["enabled": true], to: Self.focusFeature) }
+            if resumeProblem == .waiting { resumeProblem = nil }
         case .clipboard, .clipboardReceipt:
             if ready { clipboard.process(message, over: link) }
         case .commands(let bundleID, let paths):
@@ -352,11 +501,15 @@ final class ViewerCompanion: ObservableObject {
             show(String(localized: "Can’t move the focused window. Check the display and app."))
         case .displayUnavailable:
             resizing = false
-            lastRequest = nil
+            appliedRequest = replacedRequest
+            displayChanged = nil
             show(String(localized: "The Mac couldn’t create the temporary display."))
         case .audioUnavailable:
+            // Hosts before audio-stop use this for every failure, so without
+            // a report there is no reason to blame a permission.
+            remember(macStop ?? .unknown)
+            macStop = nil
             setListening(false, quiet: false)
-            show(String(localized: "Check System Audio Recording permission on your Mac."))
         case .microphoneUnavailable:
             setMicrophone(false, useAsDefault: false)
             show(String(localized: "Check the FastPort Microphone driver on your Mac."))
@@ -365,7 +518,7 @@ final class ViewerCompanion: ObservableObject {
         }
     }
 
-    private func show(_ text: String) {
+    func show(_ text: String) {
         notice = text
         UIAccessibility.post(notification: .announcement, argument: text)
         issueTimer?.cancel()

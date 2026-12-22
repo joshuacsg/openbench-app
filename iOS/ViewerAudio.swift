@@ -1,6 +1,120 @@
 import AVFAudio
 import Foundation
 import os
+
+/// Why Mac audio stopped without being asked to. iOS never says that an
+/// interruption is a phone call, so no text may claim that one was.
+enum AudioStop: String, Codable, CaseIterable, Sendable {
+    case interruption, deviceLost, outputChanged, display, stream, picture, background
+    case macOutput, permission, unknown
+
+    /// What the system reported. Numbers are the raw values iOS sends.
+    enum Event: Equatable, Sendable {
+        case interruption(reason: UInt?)
+        case routeChange(reason: UInt?)
+        case engineChanged(outputMoved: Bool)
+        case servicesLost, servicesReset, background
+    }
+
+    /// nil for a route change that does not have to stop playback.
+    init?(_ event: Event) {
+        switch event {
+        case .interruption(reason: nil), .interruption(reason: 0): self = .interruption
+        case .interruption(reason: 4), .routeChange(reason: 2): self = .deviceLost
+        case .interruption, .servicesLost, .servicesReset: self = .unknown
+        case .routeChange: return nil
+        case .engineChanged(let outputMoved): self = outputMoved ? .outputChanged : .unknown
+        case .background: self = .background
+        }
+    }
+
+    /// The Mac's own report. Anything newer than this app is unknown.
+    init(mac reason: String?) {
+        switch reason {
+        case "output": self = .macOutput
+        case "permission": self = .permission
+        default: self = .unknown
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .interruption: String(localized: "Another app or a call took over audio.")
+        case .deviceLost: String(localized: "Your audio device disconnected.")
+        case .outputChanged: String(localized: "Your audio output changed.")
+        case .display: String(localized: "The Mac display changed.")
+        case .stream: String(localized: "The Mac stream restarted.")
+        case .picture: String(localized: "The picture stopped.")
+        case .background: String(localized: "FastPort was in the background.")
+        case .macOutput: String(localized: "The Mac’s audio output changed.")
+        case .permission: String(localized: "Check System Audio Recording permission on your Mac.")
+        case .unknown: String(localized: "Sound stopped. Reason unknown.")
+        }
+    }
+}
+
+/// Where sound plays, by the names iOS shows.
+struct AudioRoute: Equatable, Sendable {
+    let name: String
+    let speaker: Bool
+
+    init(_ outputs: [(type: String, name: String)] = []) {
+        name = outputs.map(\.name).joined(separator: ", ")
+        speaker = outputs.contains { $0.type == Self.builtInSpeaker }
+    }
+
+    /// Sound someone heard privately must not come out of the speaker unasked.
+    func needsPermission(toPlayOn next: AudioRoute) -> Bool { !speaker && !name.isEmpty && next.speaker }
+
+#if os(iOS)
+    static let builtInSpeaker = AVAudioSession.Port.builtInSpeaker.rawValue
+    static var current: AudioRoute {
+        AudioRoute(AVAudioSession.sharedInstance().currentRoute.outputs.map { ($0.portType.rawValue, $0.portName) })
+    }
+#else
+    static let builtInSpeaker = "Speaker"
+#endif
+}
+
+/// Follows the output while the engine runs. iOS reports a new output and the
+/// engine that stopped because of it separately, in either order.
+struct AudioRouteLog {
+    /// Where sound last played. Losing headphones moves the live route to the
+    /// speaker before the notice arrives, so this never steps down to it.
+    private(set) var heard = AudioRoute()
+    private var live = AudioRoute()
+    private var moved: ContinuousClock.Instant?
+
+    mutating func engineStarted(on route: AudioRoute) {
+        live = route
+        moved = nil
+    }
+
+    mutating func listening(on route: AudioRoute) { heard = route }
+
+    mutating func note(_ route: AudioRoute, at time: ContinuousClock.Instant) {
+        if route != live {
+            live = route
+            moved = time
+        }
+        if !heard.needsPermission(toPlayOn: route) { heard = route }
+    }
+
+    /// Whether the output moved shortly before the engine stopped, or since.
+    func outputMoved(around stop: ContinuousClock.Instant, now route: AudioRoute) -> Bool {
+        route != live || moved.map { $0 >= stop - .seconds(1) } ?? false
+    }
+}
+
+/// What the card needs to bring the sound back. Kept in memory only.
+struct ListeningResume: Equatable {
+    let reason: AudioStop
+    let hadMicrophone: Bool
+    let route: AudioRoute
+}
+
+enum ListeningRefusal: Error { case speaker, inUse }
+
 #if os(iOS)
 import UIKit
 
@@ -9,7 +123,11 @@ import UIKit
 @MainActor
 final class ViewerAudio {
     /// Both directions have stopped. Never restart the mic automatically.
-    var onInterruption: (@MainActor (Error) -> Void)?
+    var onInterruption: (@MainActor (AudioStop) -> Void)?
+
+    private var routes = AudioRouteLog()
+    var lastRoute: AudioRoute { routes.heard }
+    var route: AudioRoute { .current }
 
     private let lifetime = AudioLifetime()
     private var listening = false
@@ -20,11 +138,13 @@ final class ViewerAudio {
 
     init() {}
 
-    func startListening() throws {
+    func startListening(avoidingSpeaker: Bool = false) throws {
         try requireForeground()
         guard !listening else { return }
-        if microphone == nil { try configure(mic: nil) }
+        if microphone == nil { try configure(mic: nil, avoidingSpeaker: avoidingSpeaker) }
+        else if avoidingSpeaker, AudioRoute.current.speaker { throw ListeningRefusal.speaker }
         listening = true
+        routes.listening(on: .current)
     }
 
     func play(_ data: Data) {
@@ -86,7 +206,7 @@ final class ViewerAudio {
     private func restoreListening() {
         guard listening else { return }
         do { try configure(mic: nil) }
-        catch { interrupt(error) }
+        catch { interrupt(.unknown) }
     }
 
     private func requireForeground() throws {
@@ -105,7 +225,7 @@ final class ViewerAudio {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.graphID == token else { return }
-                self.interrupt(ViewerAudioError(String(localized: "Viewer audio stopped in the background.")))
+                self.interrupt(.background)
             }
         }
         lifetime.observers.append(background)
@@ -122,20 +242,24 @@ final class ViewerAudio {
                    note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue {
                     return
                 }
-                if name == AVAudioSession.routeChangeNotification {
-                    let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
-                    guard reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
+                let event: AudioStop.Event = switch name {
+                case AVAudioSession.interruptionNotification:
+                    .interruption(reason: note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt)
+                case AVAudioSession.routeChangeNotification:
+                    .routeChange(reason: note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt)
+                case AVAudioSession.mediaServicesWereLostNotification: .servicesLost
+                default: .servicesReset
                 }
                 Task { @MainActor in
                     guard let self, self.graphID == token else { return }
-                    self.interrupt(ViewerAudioError(String(localized: "Viewer audio stopped. Start it again when ready.")))
+                    if let reason = AudioStop(event) { self.interrupt(reason) } else { self.routes.note(.current, at: .now) }
                 }
             }
             lifetime.observers.append(observer)
         }
     }
 
-    private func configure(mic: (@MainActor (Data) -> Void)?) throws {
+    private func configure(mic: (@MainActor (Data) -> Void)?, avoidingSpeaker: Bool = false) throws {
         closeGraph()
         let token = graphID
         let session = AVAudioSession.sharedInstance()
@@ -146,8 +270,14 @@ final class ViewerAudio {
                 try session.setCategory(.playback, mode: .default)
             }
             try? session.setPreferredIOBufferDuration(0.01)
-            try session.setActive(true)
+            do { try session.setActive(true) } catch {
+                let codes: [AVAudioSession.ErrorCode] = [.cannotInterruptOthers, .insufficientPriority]
+                throw codes.contains { $0.rawValue == (error as NSError).code } ? ListeningRefusal.inUse : error
+            }
             lifetime.active = true
+            // Activation can move the route. Look once more before any sound.
+            if avoidingSpeaker, AudioRoute.current.speaker { throw ListeningRefusal.speaker }
+            routes.engineStarted(on: .current)
             let engine = AVAudioEngine()
             lifetime.engine = engine
 
@@ -161,12 +291,12 @@ final class ViewerAudio {
                     switch result {
                     case .success(let packet):
                         guard UIApplication.shared.applicationState != .background else {
-                            self.interrupt(ViewerAudioError(String(localized: "Microphone stopped in the background.")))
+                            self.interrupt(.background)
                             return
                         }
                         self.microphone?(packet)
-                    case .failure(let error):
-                        self.interrupt(error)
+                    case .failure:
+                        self.interrupt(.unknown)
                     }
                 }
                 let sink = encoder.makeSink()
@@ -192,7 +322,15 @@ final class ViewerAudio {
             ) { [weak self] _ in
                 Task { @MainActor in
                     guard let self, self.graphID == token else { return }
-                    self.interrupt(ViewerAudioError(String(localized: "The audio route changed. Start viewer audio again.")))
+                    // The engine has stopped itself. Lost headphones report
+                    // both this and their own reason, in either order, so
+                    // stay silent for a moment and let the better one win.
+                    self.lifetime.engine?.stop()
+                    let stopped = ContinuousClock.now
+                    try? await Task.sleep(for: .milliseconds(300))
+                    guard self.graphID == token else { return }
+                    let moved = self.routes.outputMoved(around: stopped, now: .current)
+                    self.interrupt(AudioStop(.engineChanged(outputMoved: moved)) ?? .unknown)
                 }
             }
             lifetime.observers.append(observer)
@@ -203,9 +341,9 @@ final class ViewerAudio {
         }
     }
 
-    private func interrupt(_ error: Error) {
+    private func interrupt(_ reason: AudioStop) {
         stop()
-        onInterruption?(error)
+        onInterruption?(reason)
     }
 
     private func closeGraph() {

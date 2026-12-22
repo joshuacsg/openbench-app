@@ -36,6 +36,27 @@ enum ViewerProfileTests {
         precondition(clamped.displaySize == 1280 && !clamped.receiveClipboard)
         ViewerProfile().save(key, defaults: defaults)
         precondition(!ViewerProfile.load(key, defaults: defaults).receiveClipboard)
+        checkDisplayOptions(key, defaults)
         print("Per-Mac settings, opt-ins, nickname changes, clamping and reset passed")
+    }
+
+    /// Saved before these options existed: nothing may start or resize itself.
+    static func checkDisplayOptions(_ key: String, _ defaults: UserDefaults) {
+        defaults.set(["displaySize": 1440, "followViewport": true, "trackpad": true], forKey: key)
+        var value = ViewerProfile.load(key, defaults: defaults)
+        precondition(value.displaySize == 1440 && value.trackpad)
+        precondition(!value.autoResize && !value.resizesItself && !value.startAdaptive && value.pointToDialogs)
+        value.autoResize = true
+        value.startAdaptive = true
+        value.pointToDialogs = false
+        value.save(key, defaults: defaults)
+        precondition(ViewerProfile.load(key, defaults: defaults) == value && value.resizesItself)
+        value.followViewport = false
+        precondition(!value.resizesItself, "A fixed shape has nothing to match")
+        defaults.set(["autoResize": "yes", "startAdaptive": 3.5, "pointToDialogs": []], forKey: key)
+        let broken = ViewerProfile.load(key, defaults: defaults)
+        precondition(!broken.autoResize && !broken.startAdaptive && broken.pointToDialogs)
+        ViewerProfile().save(key, defaults: defaults)
+        precondition(ViewerProfile.load(key, defaults: defaults) == ViewerProfile())
     }
 }
