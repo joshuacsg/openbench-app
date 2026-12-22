@@ -45,8 +45,8 @@ final class FileFetcher: ObservableObject {
         guard partial == nil else { return }
         discard()
         phase = .asking
-        guard request() else { fail(.disconnected); return }
         watch(.unreadable)
+        if !request() { fail(.disconnected) }
     }
 
     func askForSelection() { ask { send?(.request) == true } }
@@ -69,8 +69,8 @@ final class FileFetcher: ObservableObject {
             partial = Partial(offer: offer, url: url, handle: try FileHandle(forWritingTo: url))
         } catch { fail(.space); return }
         phase = .receiving(offer, percent: 0)
-        guard send?(.confirm(id: offer.id)) == true else { fail(.disconnected); return }
         watch(.disconnected)
+        if send?(.confirm(id: offer.id)) != true { fail(.disconnected) }
     }
 
     /// Stop, Cancel and closing the sheet all end here. Nothing is kept.
@@ -121,6 +121,8 @@ final class FileFetcher: ObservableObject {
         partial?.received += Int64(bytes.count)
         let received = offset + Int64(bytes.count)
         guard send?(.ack(id: id, offset: received)) == true else { fail(.disconnected); return }
+        // The link can close inside `send`, which has already ended this transfer.
+        guard partial?.offer.id == id else { return }
         let percent = Int(received * 100 / max(1, current.offer.size))
         if phase != .receiving(current.offer, percent: percent) { phase = .receiving(current.offer, percent: percent) }
         watch(.disconnected)

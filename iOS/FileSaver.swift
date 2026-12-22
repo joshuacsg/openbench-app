@@ -104,9 +104,9 @@ final class FileSaver: ObservableObject {
     func check(_ id: UUID) {
         guard let index = index(id), entries[index].state == .unknown else { return }
         let entry = entries[index]
-        guard send?(.query(id: id, name: entry.name, size: entry.size, sha256: entry.sha256)) == true else { return }
         set(id, .checking)
         watch()
+        if send?(.query(id: id, name: entry.name, size: entry.size, sha256: entry.sha256)) != true { set(id, .unknown) }
     }
 
     /// Bytes the Mac was told to commit can't be recalled, so that file keeps waiting for its receipt.
@@ -199,38 +199,32 @@ final class FileSaver: ObservableObject {
         }
         let entry = entries[index]
         active = Active(id: id, data: data, window: FileSendWindow(size: entry.size))
-        guard send?(.offer(id: id, name: entry.name, size: entry.size, sha256: digest)) == true else {
-            disconnected()
-            return
-        }
         set(id, .sending(percent: 0))
         watch()
+        if send?(.offer(id: id, name: entry.name, size: entry.size, sha256: digest)) != true { disconnected() }
     }
 
+    /// The link can close inside `send`, which ends the transfer before `send`
+    /// returns. Read `active` again after each one.
     private func pump() {
-        guard var current = active else { return }
-        while let range = current.window.next() {
-            let bytes = current.data.subdata(in: current.data.startIndex + Int(range.lowerBound)
-                                             ..< current.data.startIndex + Int(range.upperBound))
-            guard send?(.chunk(id: current.id, offset: range.lowerBound, bytes: bytes)) == true else {
+        while let id = active?.id, let data = active?.data, let range = active?.window.next() {
+            let bytes = data.subdata(in: data.startIndex + Int(range.lowerBound) ..< data.startIndex + Int(range.upperBound))
+            guard send?(.chunk(id: id, offset: range.lowerBound, bytes: bytes)) == true else {
                 disconnected()
                 return
             }
         }
-        if current.window.complete, !current.finishing {
-            current.finishing = true
-            active = current
-            // Remember it first. The app may not be running when the answer comes.
-            if let index = index(current.id) { entries[index].state = .sending(percent: 100) }
-            persist()
-            guard send?(.finish(id: current.id)) == true else { disconnected(); return }
-        }
-        active = current
+        guard let current = active else { return }
         let percent = current.window.size == 0 ? 100 : Int(current.window.acknowledged * 100 / current.window.size)
         if let index = index(current.id), entries[index].state != .sending(percent: percent) {
             entries[index].state = .sending(percent: percent)
         }
         watch()
+        guard current.window.complete, !current.finishing else { return }
+        active?.finishing = true
+        // Remember it first. The app may not be running when the answer comes.
+        persist()
+        if send?(.finish(id: current.id)) != true { disconnected() }
     }
 
     private func settle(_ id: UUID, _ state: FileReceipt, _ name: String?, _ reason: FileSaveFailure) {
@@ -352,6 +346,7 @@ struct FileSavePanel: View {
     let mac: String
     let connected: Bool
     let metered: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var confirming = false
 
     private var savable: [PastePreviewItem] { items.filter { saver.canSave($0.id) && !$0.isSending } }
@@ -359,7 +354,10 @@ struct FileSavePanel: View {
     var body: some View {
         let offered = saver.folder != nil && !savable.isEmpty
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(saver.visible) { row($0) }
+            // Many results must not cover the picture.
+            if saver.visible.count > (textSize.isAccessibilitySize ? 1 : 3) {
+                ScrollView { rows }.frame(height: 200)
+            } else { rows }
             if offered { offer }
         }
         .padding(saver.visible.isEmpty && !offered ? 0 : 12)
@@ -380,6 +378,10 @@ struct FileSavePanel: View {
         } message: {
             Text("You're on a metered connection — this may use significant data.")
         }
+    }
+
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 10) { ForEach(saver.visible) { row($0) } }
     }
 
     private var offer: some View {

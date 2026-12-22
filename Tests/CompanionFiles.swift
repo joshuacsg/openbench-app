@@ -163,7 +163,7 @@ private extension CompanionSessionTests {
         for percent in [0, 50, 99] {
             let limit = Int64(size * percent / 100)
             saver.send = { request in
-                if case .chunk(_, let offset, _) = request, offset >= limit { companion.channel?.close(); return false }
+                if case .chunk(_, let offset, _) = request, offset >= limit { companion.channel?.close(); return true }
                 return forward?(request) ?? false
             }
             saver.save([(UUID(), "Cut.bin", FileFixtures.data(size, UInt32(percent + 1)))])
@@ -252,7 +252,7 @@ private extension CompanionSessionTests {
         for percent in [0, 50, 99] {
             let limit = Int64(contents.count * percent / 100)
             fetcher.send = { request in
-                if case .ack(_, let offset) = request, offset >= limit { companion.channel?.close(); return false }
+                if case .ack(_, let offset) = request, offset >= limit { companion.channel?.close(); return true }
                 return forward?(request) ?? false
             }
             try await review()
