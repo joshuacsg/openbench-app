@@ -56,6 +56,7 @@ struct ClipboardUndoBanner: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         row {
             Label("Copied to Mac", systemImage: "doc.on.clipboard").font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
             Button("Undo", action: undo).buttonStyle(.bordered)
             Button(action: dismiss) { Image(systemName: "xmark").padding(8).contentShape(Rectangle()) }
                 .buttonStyle(.plain)

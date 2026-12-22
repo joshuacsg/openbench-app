@@ -9,6 +9,16 @@ struct PendingSubmission: Equatable {
         /// The Mac kept its records and has none for this id.
         case notReceived
         case unknown
+
+        /// Whether dictation history treats the draft as sent text. A refused or
+        /// partly typed draft is still in the person's hands.
+        var countsAsSent: Bool {
+            switch self {
+            case .unknown: true
+            case .known(let result): [.typed, .typedWithReturn, .typedNoReturn].contains(result.outcome)
+            case .sending, .notReceived: false
+            }
+        }
     }
 
     struct Item: Equatable {

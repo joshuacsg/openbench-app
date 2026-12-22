@@ -20,6 +20,7 @@ private enum PendingSubmissionTests {
         answers()
         older()
         memory()
+        history()
         print("Pending submissions passed (60 cuts, recovered answers, older path, one draft, no text after clear)")
     }
 
@@ -95,6 +96,14 @@ private enum PendingSubmissionTests {
         pending.sent(id: UUID(), host: "mac-a", epoch: UUID(), text: text, returnKey: false, now: start)
         for _ in 0..<5 { pending.hostReplied() }
         precondition(pending.item?.state == .sending)
+    }
+
+    static func history() {
+        typealias State = PendingSubmission.State
+        func known(_ outcome: ReviewedInput.Outcome) -> State { .known(.init(outcome: outcome, typed: 1, total: 2)) }
+        let sent: [State] = [.unknown, known(.typed), known(.typedWithReturn), known(.typedNoReturn)]
+        let kept: [State] = [.sending, .notReceived, known(.stopped)] + ReviewedInput.Refusal.allCases.map { known(.refused($0)) }
+        precondition(sent.allSatisfy(\.countsAsSent) && !kept.contains(where: \.countsAsSent))
     }
 
     static func memory() {

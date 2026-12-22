@@ -398,24 +398,18 @@ struct PasteModalView: View {
         }
         let text = voice.draft
         reviewed.send(text, returnKey: appendReturn) { state in
+            if state.countsAsSent { remember(text) }
             switch state {
             case .known(let result):
                 reviewed.discard()
                 let message = result.message(direct: true)
                 announce(message)
                 switch result.outcome {
-                case .typed, .typedWithReturn:
-                    remember(text)
-                    dismiss()
-                case .typedNoReturn:
-                    remember(text)
-                    outcome = message
-                case .stopped, .refused: outcome = message
+                case .typed, .typedWithReturn: dismiss()
+                case .typedNoReturn, .stopped, .refused: outcome = message
                 }
-            case .unknown:
-                remember(text)
-            case .notReceived, .sending:
-                outcome = state.message
+            case .unknown: break // statusMessage shows it for as long as it is unresolved.
+            case .notReceived, .sending: outcome = state.message
             }
         }
     }
