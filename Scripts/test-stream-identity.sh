@@ -24,6 +24,7 @@ swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" -parse-as-library
 # The second process stands in for another Mac: same engine, own certificate.
 ports=()
 for name in echo other; do
+    : >"$work/$name.log" # awk may read it before the server starts.
     "$flux" serve --bind 127.0.0.1:0 --cert-out "$work/$name.pem" >"$work/$name.log" 2>&1 &
     servers+=($!)
     for _ in {1..100}; do

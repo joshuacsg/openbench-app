@@ -594,12 +594,13 @@ private struct ConnectionFeedback: View {
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
             waiting = true
         }
-        .task(id: focusRequest) {
-            guard focusRequest > 0 else { return }
+        // A change only. Appearing again must not repeat an old request.
+        .onChange(of: focusRequest) { _, _ in
             headlineFocused = false
-            // The card itself may have appeared in this same update.
-            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
-            headlineFocused = true
+            Task {
+                try? await Task.sleep(for: .milliseconds(100))
+                headlineFocused = true
+            }
         }
     }
 
