@@ -566,6 +566,7 @@ struct StreamView: View {
     /// Only the cursor overlay observes per-move position changes.
     @State private var cursor = StreamCursorState()
     @State private var inputSurfaces = NSHashTable<InputCaptureView>.weakObjects()
+    @State private var assist = InputAssist()
 
     private func cancelInput() {
         for surface in inputSurfaces.allObjects { surface.cancelInput() }
@@ -761,7 +762,8 @@ struct StreamView: View {
             } else {
                 ViewerWorkspace(profile: $profile, showKeys: showKeys, systemKeyboard: showKeyboard,
                                 session: session, input: inputManager, surfaces: inputSurfaces, cursor: cursor,
-                                scale: $viewportScale, offset: $viewportOffset) {
+                                scale: $viewportScale, offset: $viewportOffset,
+                                assist: assist, displayID: selectedDisplayID, companion: companion) {
                     videoStack.onGeometryChange(for: CGSize.self) { $0.size } action: { size in
                         pictureSize = size
                         viewportOffset = minimapOffset(for: viewportOffset, scale: viewportScale)
@@ -871,7 +873,7 @@ struct StreamView: View {
 #if canImport(UIKit)
         .sheet(isPresented: $showControls) {
             ViewerPreferences(hostName: host.displayName, profile: $profile,
-                              watchPreviewEnabled: $watchPreviewEnabled)
+                              watchPreviewEnabled: $watchPreviewEnabled, assist: assist)
         }
         .onChange(of: presentingControls) { _, presenting in
             if presenting { cancelInput() }
@@ -1949,6 +1951,7 @@ struct InputCaptureViewRepresentable: UIViewRepresentable {
         view.onLinkedDisplayActive = onLinkedDisplayActive
         view.onLinkedCursorMoved = onLinkedCursorMoved
         view.trackpadLink = trackpadLink
+        view.adopt(profile.oneHand, assist: context.environment.inputAssist)
         // Sync viewport from minimap slider → InputCaptureView.
         if abs(view.viewportScale - viewportScale) > 0.01
             || abs(view.viewportOffset.x - viewportOffset.x) > 1

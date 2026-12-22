@@ -15,6 +15,7 @@ struct ViewerProfile: Equatable {
     var displaySize = 1280
     var padHeight: CGFloat = 186
     var keysHeight: CGFloat = 244
+    var oneHand = OneHandPreferences()
 
     static func key(for host: FluxHost) -> String {
         let name = host.name.isEmpty ? host.id : host.name
@@ -42,6 +43,7 @@ struct ViewerProfile: Equatable {
         profile.trackingSpeed = number("trackingSpeed", fallback: 1, limits: 0.25...4)
         profile.padHeight = number("padHeight", fallback: 186, limits: 90...500)
         profile.keysHeight = number("keysHeight", fallback: 244, limits: 165...420)
+        profile.oneHand = OneHandPreferences(values["oneHand"] as? [String: Any] ?? [:])
         return profile
     }
 
@@ -51,7 +53,32 @@ struct ViewerProfile: Equatable {
                       "keyClicks": keyClicks, "receiveClipboard": receiveClipboard,
                       "autoKeyboard": autoKeyboard, "padHeight": Double(padHeight),
                       "followViewport": followViewport, "displaySize": displaySize,
-                      "keysHeight": Double(keysHeight)] as [String: Any], forKey: key)
+                      "keysHeight": Double(keysHeight),
+                      "oneHand": oneHand.saved] as [String: Any], forKey: key)
+    }
+}
+
+enum ThumbEdge: String { case off, left, right }
+
+/// Everything here is off until it is chosen. Unknown or damaged values load
+/// as off, so an older or newer profile never adds a control by itself.
+struct OneHandPreferences: Equatable {
+    var thumbEdge = ThumbEdge.off
+    var nudge = false
+    var cancelDrags = false
+    var spotlightTap = false
+
+    init() {}
+
+    init(_ values: [String: Any]) {
+        thumbEdge = (values["thumbEdge"] as? String).flatMap(ThumbEdge.init) ?? .off
+        nudge = values["nudge"] as? Bool ?? false
+        cancelDrags = values["cancelDrags"] as? Bool ?? false
+        spotlightTap = values["spotlightTap"] as? Bool ?? false
+    }
+
+    var saved: [String: Any] {
+        ["thumbEdge": thumbEdge.rawValue, "nudge": nudge, "cancelDrags": cancelDrags, "spotlightTap": spotlightTap]
     }
 }
 
@@ -60,6 +87,7 @@ struct ViewerPreferences: View {
     let hostName: String
     @Binding var profile: ViewerProfile
     @Binding var watchPreviewEnabled: Bool
+    var assist: InputAssist?
     @AppStorage("watch.controls") private var watchEnabled = false
     @Environment(\.dismiss) private var dismiss
     @State private var confirmReset = false
@@ -77,6 +105,8 @@ struct ViewerPreferences: View {
                 } footer: {
                     Text("Hold still on the trackpad until the lock appears. Lift and slide as many times as needed, then tap to drop.")
                 }
+                OneHandSettings(preferences: $profile.oneHand,
+                                trackpadSurface: profile.trackpad || profile.dedicatedPad, assist: assist)
                 Section {
                     LabeledContent("Tracking speed") {
                         Text(profile.trackingSpeed, format: .percent.precision(.fractionLength(0)))

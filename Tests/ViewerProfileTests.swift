@@ -19,6 +19,8 @@ enum ViewerProfileTests {
 
         var value = ViewerProfile.load(key, defaults: defaults)
         precondition(!value.receiveClipboard && !value.autoKeyboard && !value.keyClicks)
+        precondition(value.oneHand == OneHandPreferences() && value.oneHand.thumbEdge == .off)
+        precondition(!value.oneHand.nudge && !value.oneHand.cancelDrags && !value.oneHand.spotlightTap)
         value.receiveClipboard = true
         value.trackpad = true
         value.trackingSpeed = 1.75
@@ -26,6 +28,15 @@ enum ViewerProfileTests {
         value.keyClicks = true
         value.autoKeyboard = true
         value.displaySize = 1120
+        value.oneHand.nudge = true
+        value.oneHand.cancelDrags = true
+        value.oneHand.spotlightTap = true
+        for edge in [ThumbEdge.left, .right, .off] {
+            value.oneHand.thumbEdge = edge
+            value.save(key, defaults: defaults)
+            precondition(ViewerProfile.load(key, defaults: defaults) == value)
+        }
+        value.oneHand.thumbEdge = .right
         value.save(key, defaults: defaults)
         precondition(ViewerProfile.load(key, defaults: defaults) == value)
         precondition(ViewerProfile.load(otherKey, defaults: defaults) == ViewerProfile())
@@ -34,6 +45,16 @@ enum ViewerProfileTests {
         let clamped = ViewerProfile.load(otherKey, defaults: defaults)
         precondition(clamped.trackingSpeed == 1 && clamped.padHeight == 90 && clamped.keysHeight == 420)
         precondition(clamped.displaySize == 1280 && !clamped.receiveClipboard)
+        // A profile from an earlier build has no one-handed settings, and a
+        // later build may add an edge. Everything else must still load.
+        for oneHand: Any? in [nil, "damaged", ["thumbEdge": "top", "nudge": "yes", "later": 1] as [String: Any]] {
+            var saved: [String: Any] = ["dedicatedPad": true, "trackingSpeed": 2.5, "dragLock": false]
+            saved["oneHand"] = oneHand
+            defaults.set(saved, forKey: otherKey)
+            let older = ViewerProfile.load(otherKey, defaults: defaults)
+            precondition(older.oneHand == OneHandPreferences())
+            precondition(older.dedicatedPad && older.trackingSpeed == 2.5 && !older.dragLock)
+        }
         ViewerProfile().save(key, defaults: defaults)
         precondition(!ViewerProfile.load(key, defaults: defaults).receiveClipboard)
         print("Per-Mac settings, opt-ins, nickname changes, clamping and reset passed")

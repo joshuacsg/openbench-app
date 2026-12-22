@@ -15,6 +15,7 @@
 //   * Hardware keyboard → keyDown/keyUp via UIKey
 //   * Software keyboard → textInput via UITextInput protocol
 
+import Combine
 import Foundation
 import CoreGraphics
 
@@ -30,9 +31,12 @@ struct TouchDragState {
     private(set) var locked = false
     var dragging: Bool { locked || contact == .dragging }
 
-    mutating func begin(at point: CGPoint, time: TimeInterval) {
+    /// While a secondary click is armed the contact only aims, so an earlier
+    /// tap must not turn this slide into a tap-and-a-half drag.
+    mutating func begin(at point: CGPoint, time: TimeInterval, aiming: Bool = false) {
         origin = point
         last = point
+        if aiming { previousTap = nil }
         contact = previousTap.map { (0..<0.35).contains(time - $0) } == true ? .armed : .pending
         previousTap = nil
     }
@@ -77,6 +81,114 @@ struct TouchDragState {
 
     mutating func cancel() {
         self = Self()
+    }
+}
+
+/// One deliberate secondary click, shared by the picture and the separate pad.
+/// It has no timeout: a silent expiry would turn the next tap into a primary click.
+@MainActor
+final class SecondaryClickArm: ObservableObject {
+    @Published private(set) var armed = false
+
+    func arm() {
+        if !armed { armed = true }
+    }
+
+    /// Returns whether an armed click was dropped, so the caller can say so.
+    @discardableResult
+    func cancel() -> Bool {
+        guard armed else { return false }
+        armed = false
+        return true
+    }
+
+    /// The button for a finished tap. A secondary click spends the arm.
+    func buttonForTap() -> UInt8 { cancel() ? 1 : 0 }
+}
+
+/// A direct contact that aims without holding a button. Movement past the slop
+/// makes it a slip, which places the pointer and never clicks.
+struct AimContact {
+    static let slop: CGFloat = 8
+    private var origin: CGPoint?
+    private var slipped = false
+    var active: Bool { origin != nil }
+
+    mutating func begin(at point: CGPoint) {
+        origin = point
+        slipped = false
+    }
+
+    /// Whether the pointer should follow this position.
+    mutating func move(to point: CGPoint) -> Bool {
+        guard let origin else { return false }
+        if hypot(point.x - origin.x, point.y - origin.y) >= Self.slop { slipped = true }
+        return slipped
+    }
+
+    /// Whether the contact was a tap.
+    mutating func end(at point: CGPoint) -> Bool {
+        guard active else { return false }
+        _ = move(to: point)
+        defer { self = Self() }
+        return !slipped
+    }
+
+    mutating func cancel() { self = Self() }
+}
+
+/// One thumb on the scroll strip. Resting or brushing it does nothing.
+struct ThumbScroll {
+    static let slop: CGFloat = 8
+    private var origin: CGFloat?
+    private var last: CGFloat = 0
+    private(set) var scrolling = false
+    private var samples: [(time: TimeInterval, y: CGFloat)] = []
+
+    mutating func begin(at y: CGFloat, time: TimeInterval) {
+        self = Self()
+        origin = y
+        last = y
+        samples = [(time, y)]
+    }
+
+    /// The first step carries the whole distance, so the slop is not lost.
+    mutating func move(to y: CGFloat, time: TimeInterval) -> (dy: CGFloat, first: Bool)? {
+        guard let origin else { return nil }
+        samples.removeAll { time - $0.time > 0.06 }
+        samples.append((time, y))
+        let first = !scrolling
+        if first {
+            guard abs(y - origin) >= Self.slop else { return nil }
+            scrolling = true
+        }
+        guard y != last else { return nil }
+        defer { last = y }
+        return (y - last, first)
+    }
+
+    /// Release speed in points per second. A pause before the lift gives 0.
+    mutating func end(at time: TimeInterval) -> CGFloat {
+        defer { self = Self() }
+        guard scrolling, let first = samples.first, let last = samples.last,
+              time - last.time <= 0.06, last.time - first.time >= 0.008 else { return 0 }
+        return (last.y - first.y) / CGFloat(last.time - first.time)
+    }
+
+    mutating func cancel() { self = Self() }
+}
+
+/// The engine truncates MouseScroll to whole units. Keep the remainder for the
+/// next step so that a slow drag still arrives.
+struct WholeUnits {
+    private var remainder = 0.0
+
+    mutating func take(_ value: Double) -> Double {
+        remainder += value
+        // Ten steps of 0.1 make one unit despite binary rounding.
+        let whole = (remainder + (remainder < 0 ? -1e-9 : 1e-9)).rounded(.towardZero)
+        remainder -= whole
+        return whole
     }
 }
 
@@ -256,6 +368,17 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     public var onDragLockChanged: ((Bool) -> Void)?
     public var followPointer: Bool = true
     public var trackingSpeed: CGFloat = 1
+    /// Armed clicks, the nudge pad and the cancel-drag trial. Shared by every
+    /// surface of one viewer; nil where those controls are not offered.
+    var assist: InputAssist?
+    /// A quick four-finger tap sends Command-Space.
+    var spotlightTap = false
+    private var aim = AimContact()
+    /// The multi-finger sequence began while a button was held.
+    private var heldAtSequenceStart = false
+    private var thumbScrolling = false
+    /// Set while the strip scrolls a Mac that only takes whole units.
+    private var thumbUnits: WholeUnits?
     public var keyClicksEnabled: Bool = false {
         didSet {
             if keyClicksEnabled && !oldValue { KeyClicks.shared.prepare() }
@@ -289,6 +412,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         link.invalidate()
         scrollLink = nil
         momentum = nil
+        thumbUnits = nil
         if phasedScroll {
             inputManager?.trackpadScroll(dx: 0, dy: 0, phase: phase)
         }
@@ -323,6 +447,9 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         scrollTime = now
         if phasedScroll {
             inputManager.trackpadScroll(dx: step.dx, dy: step.dy, phase: .changed)
+        } else if thumbUnits != nil {
+            let units = thumbUnits?.take(step.dy) ?? 0
+            if units != 0 { inputManager.scroll(dx: 0, dy: units) }
         } else {
             inputManager.scroll(dx: step.dx, dy: step.dy)
         }
@@ -340,6 +467,58 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         let velocity = CGVector(dx: (last.point.x - first.point.x) * scale,
                                 dy: (last.point.y - first.point.y) * scale)
         _ = startMomentum(velocity, phased: false)
+    }
+
+    /// The strip scrolls whatever is under the Mac pointer, like a finger on
+    /// the page. It shares this view's glide, so any touch here or on the
+    /// strip stops it and `cancelInput()` ends it.
+    func thumbScroll(_ dy: CGFloat, phase: TrackpadPhase, velocity: CGFloat = 0) {
+        guard let inputManager, linkedCursor == nil else { return }
+        switch phase {
+        case .began:
+            stopMomentum()
+            thumbScrolling = true
+            if trackpadGestures {
+                inputManager.trackpadScroll(dx: 0, dy: Double(dy), phase: .began)
+            } else {
+                thumbUnits = WholeUnits()
+                sendThumbUnits(dy)
+            }
+        case .changed:
+            guard thumbScrolling else { return }
+            if trackpadGestures {
+                inputManager.trackpadScroll(dx: 0, dy: Double(dy), phase: .changed)
+            } else {
+                sendThumbUnits(dy)
+            }
+        case .ended:
+            guard thumbScrolling else { return }
+            thumbScrolling = false
+            // Legacy wheel events use half the units of phased gestures.
+            let speed = CGVector(dx: 0, dy: trackpadGestures ? velocity : velocity * 0.5)
+            let units = thumbUnits
+            if startMomentum(speed, phased: trackpadGestures) {
+                thumbUnits = units
+            } else if trackpadGestures {
+                inputManager.trackpadScroll(dx: 0, dy: 0, phase: .ended)
+            }
+        case .cancelled:
+            cancelThumbScroll()
+        }
+    }
+
+    func stopThumbGlide() { stopMomentum() }
+
+    private func sendThumbUnits(_ dy: CGFloat) {
+        let units = thumbUnits?.take(Double(dy) * 0.5) ?? 0
+        if units != 0 { inputManager?.scroll(dx: 0, dy: units) }
+    }
+
+    private func cancelThumbScroll() {
+        guard thumbScrolling else { return }
+        thumbScrolling = false
+        thumbUnits = nil
+        if trackpadGestures { inputManager?.trackpadScroll(dx: 0, dy: 0, phase: .cancelled) }
     }
 
     /// Callback invoked with the current pointer position in view
@@ -461,6 +640,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     public var trackpadGestures = false {
         didSet {
             guard trackpadGestures != oldValue else { return }
+            thumbScrolling = false
             if !trackpadGestures { inputManager?.cancelPendingTrackpadControls() }
             resetTrackpadGestures()
         }
@@ -479,6 +659,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         cancelContact()
         hardwareLocation = nil
         stopMomentum()
+        cancelThumbScroll()
         directScrollActive = false
         directScrollLastMidpoint = nil
         scrollSamples.removeAll(keepingCapacity: true)
@@ -552,6 +733,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     @objc private func suspendInput() {
         resetKeyboardState()
         resetTrackpadGestures()
+        assist?.interrupt()
     }
 
     public override func willMove(toWindow newWindow: UIWindow?) {
@@ -616,8 +798,15 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         primaryTouch = nil
         touchDownViewPoint = nil
         dragStarted = false
+        aim.cancel()
         pointerButton.release()
         if wasLocked { showDragLock(false) }
+    }
+
+    /// Release a locked item from a control outside this surface.
+    func dropLocked() {
+        guard drag.locked else { return }
+        cancelContact()
     }
 
     private func showDragLock(_ active: Bool) {
@@ -657,6 +846,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
             lockBorder = nil
             lockHint = nil
         }
+        assist?.lockChanged(active, on: self)
         onDragLockChanged?(active)
     }
 
@@ -666,6 +856,39 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         let width = min(max(0, border.bounds.width - 16), hint.intrinsicContentSize.width + 24)
         hint.frame = CGRect(x: (border.bounds.width - width) / 2, y: 10,
                             width: width, height: hint.intrinsicContentSize.height + 14)
+        if let button = cancelDragButton {
+            let size = button.intrinsicContentSize
+            let fitted = min(max(0, bounds.width - 16), max(44, size.width))
+            button.frame = CGRect(x: (bounds.width - fitted) / 2, y: hint.frame.maxY + 8,
+                                  width: fitted, height: max(44, size.height))
+        }
+    }
+
+    private var cancelDragButton: UIButton?
+
+    /// The Mac confirmed that this drag can be cancelled, or is doing it now.
+    func showCancelDrag(_ phase: DragCancel.Phase) {
+        guard drag.locked, phase == .offered || phase == .canceling else {
+            cancelDragButton?.removeFromSuperview()
+            cancelDragButton = nil
+            return
+        }
+        let button = cancelDragButton ?? {
+            let button = UIButton(configuration: .filled())
+            button.configuration?.baseBackgroundColor = .systemOrange
+            button.configuration?.baseForegroundColor = .black
+            button.titleLabel?.adjustsFontForContentSizeCategory = true
+            button.addAction(UIAction { [weak self] _ in self?.assist?.dragCancel.cancel() },
+                             for: .primaryActionTriggered)
+            addSubview(button)
+            cancelDragButton = button
+            UIAccessibility.post(notification: .layoutChanged, argument: button)
+            return button
+        }()
+        button.configuration?.title = phase == .canceling
+            ? String(localized: "Canceling…") : String(localized: "Cancel drag")
+        button.isEnabled = phase == .offered
+        layoutDragLock()
     }
 
     // MARK: - Touch → Mouse
@@ -716,6 +939,11 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         returnFromLinkedDisplay()
 
         let viewPt = touch.location(in: self)
+        if touch.type != .indirectPointer, let assist, assist.secondary.armed || assist.nudge.isOpen {
+            aim.begin(at: viewPt)
+            aimPointer(at: viewPt)
+            return
+        }
         touchDownViewPoint = viewPt
         dragStarted = false
         let indirect = touch.type == .indirectPointer
@@ -769,6 +997,10 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         }
 
         let viewPt = touch.location(in: self)
+        if aim.active {
+            if aim.move(to: viewPt) { aimPointer(at: viewPt) }
+            return
+        }
         if !dragStarted && touch.type != .indirectPointer {
             guard let start = touchDownViewPoint,
                   hypot(viewPt.x - start.x, viewPt.y - start.y) >= Self.dragSlop else {
@@ -816,10 +1048,27 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
             return
         }
 
+        if aim.active {
+            let point = touch.location(in: self)
+            let tapped = aim.end(at: point)
+            aimPointer(at: point)
+            // The arm may have been cancelled during this contact.
+            if tapped, let secondary = assist?.secondary, secondary.armed {
+                pointerButton.press(secondary.buttonForTap(), on: inputManager)
+            }
+            cancelContact()
+            return
+        }
+
         if dragStarted || touch.type == .indirectPointer {
             moveAbsoluteTouch(touch, at: touch.location(in: self))
         }
         cancelContact()
+    }
+
+    private func aimPointer(at point: CGPoint) {
+        sendMove(mapToCanvas(point))
+        reportPointer(point)
     }
 
     private func moveAbsoluteTouch(_ touch: UITouch, at location: CGPoint) {
@@ -853,6 +1102,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         }
         if (active.count >= 2 || indirectScrollActive) && !multiFingerSequence {
             multiFingerSequence = true
+            heldAtSequenceStart = drag.dragging || inputManager?.holdsButton == true
             cancelContact()
         }
         emitTrackpadActions(gestureClassifier.update(active.map(snapshot), lifted: lifted.map(snapshot),
@@ -882,6 +1132,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
                     continue
                 }
                 stopMomentum()
+                if phase == .began { cancelThumbScroll() }
                 inputManager?.trackpadScroll(dx: dx, dy: dy, phase: phase)
             case .gesture(let kind, let phase, let delta, let velocity):
                 stopMomentum()
@@ -889,6 +1140,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
             case .rightClick:
                 stopMomentum()
                 guard !drag.dragging, primaryTouch == nil else { continue }
+                assist?.secondary.cancel() // Two fingers already did it.
                 sendMove(cursorCanvasPoint)
                 pointerButton.press(1, on: inputManager)
                 pointerButton.release()
@@ -896,17 +1148,25 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
                 stopMomentum()
                 inputManager?.keyDown("d", modifiers: 10)
                 inputManager?.keyUp("d", modifiers: 10)
+            case .fourFingerTap:
+                // Command-Space during a drag could drop the item elsewhere.
+                guard spotlightTap, !heldAtSequenceStart, inputManager?.holdsButton == false else { continue }
+                stopMomentum()
+                inputManager?.keyDown("Space", modifiers: 8)
+                inputManager?.keyUp("Space", modifiers: 8)
             }
         }
     }
 
     private func trackpadTouchBegan(_ touch: UITouch) {
         placeCursorIfNeeded()
-        drag.begin(at: touch.location(in: self), time: touch.timestamp)
+        let aiming = assist?.secondary.armed == true
+        drag.begin(at: touch.location(in: self), time: touch.timestamp, aiming: aiming)
         if linkedCursor == nil { reportPointer(trackpadCursor) }
-        guard dragLockEnabled, !drag.locked, let routeID = inputManager?.routeID else { return }
+        guard dragLockEnabled, !aiming, !drag.locked, let routeID = inputManager?.routeID else { return }
         let work = DispatchWorkItem { [weak self, weak touch] in
             guard let self, let touch, self.primaryTouch === touch,
+                  self.assist?.secondary.armed != true,
                   self.trackpadMode, self.dragLockEnabled,
                   self.window?.windowScene?.activationState == .foregroundActive,
                   self.inputManager?.routeID == routeID,
@@ -918,9 +1178,18 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
-    private func pressAtCursor() {
+    private func pressAtCursor(_ button: UInt8 = 0) {
         sendMove(cursorCanvasPoint)
-        pointerButton.press(0, on: inputManager)
+        pointerButton.press(button, on: inputManager)
+    }
+
+    /// Another control moved the Mac pointer. Continue from there instead of
+    /// jumping back on the next slide.
+    func adoptCursor(canvas point: CGPoint) {
+        guard viewport.valid, linkedCursor == nil else { return }
+        trackpadCursor = viewport.viewPoint(point)
+        trackpadCursorInitialized = true
+        hardwareLocation = nil
     }
 
     private func trackpadTouchMovedHandler(_ touch: UITouch) {
@@ -960,8 +1229,11 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         switch drag.end(at: touch.timestamp) {
         case .none: break
         case .click:
-            pressAtCursor()
+            let button = assist?.secondary.buttonForTap() ?? 0
+            pressAtCursor(button)
             pointerButton.release()
+            // Only a primary click can start a tap-and-a-half drag.
+            if button != 0 { drag.cancel() }
         case .release:
             pointerButton.release()
             if wasLocked { showDragLock(false) }
@@ -1037,6 +1309,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         linkedCursor = p
         stopMomentum()
         resetKeyboardState()
+        assist?.linkedDisplay(true)
         onLinkedDisplayActive?(true)
         sendLinkedCursor(link)
         return true
@@ -1056,6 +1329,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         linkedCursor = nil
         onLinkedCursorMoved?(nil)
         resetKeyboardState()
+        assist?.linkedDisplay(false)
         onLinkedDisplayActive?(false)
         if trackpadMode { reportPointer(trackpadCursor) }
     }
@@ -1186,6 +1460,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         stopMomentum()
         guard gesture.state == .recognized, !usesTrackpadGestures, primaryTouch?.type != .pencil else { return }
         cancelContact()
+        assist?.secondary.cancel() // Two fingers already did it.
         let pos = trackpadMode
             ? cursorCanvasPoint
             : mapToCanvas(gesture.location(in: self))
@@ -1256,7 +1531,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     // non-text keys (arrows, Esc, F-keys). The host injects them as
     // CGEvents with real keycodes + flags.
 
-    private func modifierBits(_ flags: UIKeyModifierFlags) -> UInt16 {
+    static func modifierBits(_ flags: UIKeyModifierFlags) -> UInt16 {
         var bits: UInt16 = 0
         if flags.contains(.shift) { bits |= 1 }
         if flags.contains(.control) { bits |= 2 }
@@ -1463,11 +1738,11 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     public override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         stopMomentum()
         for press in presses {
-            if let key = press.key, let name = uiKeyToName(key), let route = TouchInputRoute(inputManager) {
+            if let key = press.key, let name = Self.uiKeyToName(key), let route = TouchInputRoute(inputManager) {
                 // Carry the chord modifiers (1=Shift 2=Ctrl 4=Alt
                 // 8=Cmd) so the host stamps the right CGEventFlags —
                 // ⌘C from a Magic Keyboard works end-to-end now.
-                let bits = modifierBits(key.modifierFlags)
+                let bits = Self.modifierBits(key.modifierFlags)
                 heldKeys[key.keyCode] = (route, name, bits)
                 inputManager?.keyDown(name, modifiers: bits)
             }
@@ -1506,7 +1781,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
 
     // MARK: - UIKey → key name
 
-    private func uiKeyToName(_ key: UIKey) -> String? {
+    static func uiKeyToName(_ key: UIKey) -> String? {
         switch key.keyCode {
         case .keyboardReturnOrEnter: return "Enter"
         case .keyboardTab: return "Tab"

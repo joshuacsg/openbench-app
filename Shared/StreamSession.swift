@@ -71,6 +71,8 @@ public final class StreamSession: ObservableObject {
 
     /// Displays available on the host, populated from the Welcome message.
     @Published public var availableDisplays: [DisplayInfo] = []
+    /// Where each display sits in a combined picture. Empty for one display.
+    @Published public var canvasRegions: [CanvasRegion] = []
 
     /// Per-display JPEG snapshots from the host (display sidebar).
     /// Populated on demand after sending .requestDisplayThumbnails.
@@ -809,6 +811,7 @@ public final class StreamSession: ObservableObject {
         // Invalidate the previous desktop and force a new Welcome to
         // restore the selected display even when the same IDs return.
         availableDisplays = []
+        canvasRegions = []
         displayThumbnails = [:]
         canvasSize = .zero
         trackpadGestures = false
@@ -1541,14 +1544,17 @@ public final class StreamSession: ObservableObject {
                     guard let id = d["id"] as? UInt32,
                           let w = d["width"] as? Int,
                           let h = d["height"] as? Int else { return nil }
-                    return DisplayInfo(id: id, name: d["name"] as? String ?? "", width: w, height: h)
+                    let scale = (d["scale_factor"] as? Double).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+                    return DisplayInfo(id: id, name: d["name"] as? String ?? "", width: w, height: h, scale: scale)
                 }
+                let regions = (layout?["displays"] as? [[String: Any]] ?? []).compactMap(CanvasRegion.init)
                 publish { session in
                     session.trackpadGestures = gestures
                     if cw > 0 && ch > 0 {
                         session.canvasSize = CGSize(width: cw, height: ch)
                     }
                     if let displays { session.availableDisplays = displays }
+                    if session.canvasRegions != regions { session.canvasRegions = regions }
                     // Two-way settings: adopt the host's current settings into
                     // the picker (the host is the source of truth). Only when
                     // the host actually reports them — older hosts omit them.
@@ -1695,11 +1701,30 @@ public struct DisplayInfo: Identifiable, Equatable {
     public let name: String
     public let width: Int
     public let height: Int
+    /// Pixels per Mac point. nil when the host did not report it.
+    public let scale: Double?
 
-    public init(id: UInt32, name: String = "", width: Int, height: Int) {
+    public init(id: UInt32, name: String = "", width: Int, height: Int, scale: Double? = nil) {
         self.id = id
         self.name = name
         self.width = width
         self.height = height
+        self.scale = scale
+    }
+}
+
+/// One display's rectangle in a combined picture, in canvas pixels.
+public struct CanvasRegion: Equatable, Sendable {
+    public let id: UInt32
+    public let x: Int
+    public let y: Int
+    public let width: Int
+    public let height: Int
+
+    init?(_ fields: [String: Any]) {
+        guard let id = fields["id"] as? UInt32, let x = fields["x"] as? Int, let y = fields["y"] as? Int,
+              let width = fields["width"] as? Int, let height = fields["height"] as? Int,
+              width > 0, height > 0 else { return nil }
+        (self.id, self.x, self.y, self.width, self.height) = (id, x, y, width, height)
     }
 }

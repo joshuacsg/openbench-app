@@ -22,6 +22,9 @@ struct ShortcutStep: Codable, Hashable {
         (1, "⇧", String(localized: "Shift")), (8, "⌘", String(localized: "Command"))
     ]
 
+    /// The most steps one shortcut can hold.
+    static let limit = 3
+
     var valid: Bool { (1...15).contains(modifiers) && Self.keys.contains(key) }
 
     static func label(_ key: String) -> String {
@@ -82,7 +85,7 @@ enum ViewerShortcut: Hashable, Codable {
         switch self {
         case .keys(let name, let steps):
             return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && name.count <= 60
-                && (1...3).contains(steps.count) && steps.allSatisfy(\.valid)
+                && (1...ShortcutStep.limit).contains(steps.count) && steps.allSatisfy(\.valid)
         case .menu(let path, let bundle):
             return !bundle.isEmpty && (2...3).contains(path.count) && path.allSatisfy {
                 $0.utf8.count <= 64 && !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -199,7 +202,106 @@ enum ShortcutPreset: String, CaseIterable, Codable {
          .keys(String(localized: "Undo"), [.init("z")]), .keys(String(localized: "Redo"), [.init("z", 9)]),
          .keys(String(localized: "Select All"), [.init("a")]), .keys(String(localized: "Find"), [.init("f")]),
          .keys(String(localized: "Save"), [.init("s")]), .keys(String(localized: "Open"), [.init("o")]),
-         .keys(String(localized: "Full Screen"), [.init("f", 10)])]
+         .keys(String(localized: "Full Screen"), [.init("f", 10)]),
+         .keys(String(localized: "Spotlight"), [.init("Space")])]
+}
+
+// MARK: - Recording
+
+/// Collects chords for the editor under the same rule as its pickers.
+struct ShortcutRecorder: Equatable {
+    enum Result: Equatable { case stored(ShortcutStep), modifier, needsModifier, unsupported, ignored }
+
+    private static let modifierKeys: [String: UInt16] = ["Shift": 1, "Control": 2, "Alt": 4, "Meta": 8]
+    private let original: [ShortcutStep]
+    private(set) var steps: [ShortcutStep] = []
+    /// Modifiers held without a key yet. Shown, never stored.
+    private(set) var pending: UInt16 = 0
+    private var held = Set<String>()
+
+    init(replacing original: [ShortcutStep]) { self.original = original }
+
+    var full: Bool { steps.count >= ShortcutStep.limit }
+    /// Recording nothing changes nothing.
+    var result: [ShortcutStep] { steps.isEmpty ? original : steps }
+
+    mutating func press(_ name: String, modifiers: UInt16) -> Result {
+        if let mask = Self.modifierKeys[name] {
+            pending = (modifiers | mask) & 15
+            return .modifier
+        }
+        // The live keyboard path calls the space bar " ".
+        let key = name == " " ? "Space" : (name.utf8.count == 1 ? name.lowercased() : name)
+        guard held.insert(key).inserted, !full else { return .ignored }
+        guard ShortcutStep.keys.contains(key) else { return .unsupported }
+        let step = ShortcutStep(key, modifiers & 15)
+        guard step.valid else { return .needsModifier }
+        steps.append(step)
+        return .stored(step)
+    }
+
+    mutating func release(_ name: String) {
+        if let mask = Self.modifierKeys[name] {
+            pending &= ~mask
+            // The system can swallow a key-up while Command is held.
+            held.removeAll()
+        } else {
+            held.remove(name == " " ? "Space" : (name.utf8.count == 1 ? name.lowercased() : name))
+        }
+    }
+}
+
+/// One recording in the editor. Hardware keys and the on-screen Mac keys both
+/// end here. `keys` is a private input manager that never has a route to the
+/// Mac, so nothing pressed while recording can be sent.
+@MainActor
+final class ShortcutRecording: ObservableObject {
+    @Published private(set) var recorder: ShortcutRecorder?
+    @Published private(set) var last: ShortcutRecorder.Result?
+    let keys = InputManager()
+    var onResult: ((ShortcutRecorder.Result) -> Void)?
+    private var finish: (([ShortcutStep]) -> Void)?
+
+    func start(replacing steps: [ShortcutStep], finish: @escaping ([ShortcutStep]) -> Void) {
+        recorder = ShortcutRecorder(replacing: steps)
+        last = nil
+        self.finish = finish
+        keys.sendControl = { [weak self] message in
+            switch message {
+            case .keyEvent(let key, let modifiers, let pressed):
+                if pressed { self?.press(key, modifiers: modifiers) } else { self?.release(key) }
+            case .textInput(let text):
+                // The on-screen keys type plain and shifted letters as text.
+                self?.press(text, modifiers: text != text.lowercased() ? 1 : 0)
+                self?.release(text)
+            default: break
+            }
+        }
+    }
+
+    func press(_ name: String, modifiers: UInt16) {
+        guard let result = recorder?.press(name, modifiers: modifiers), result != .ignored else { return }
+        last = result
+        onResult?(result)
+        if recorder?.full == true { stop() }
+    }
+
+    func release(_ name: String) { recorder?.release(name) }
+
+    /// Keep what is shown.
+    func stop() {
+        guard let steps = recorder?.result else { return }
+        let finish = finish
+        cancel()
+        finish?(steps)
+    }
+
+    /// Keep the steps from before.
+    func cancel() {
+        keys.sendControl = nil
+        finish = nil
+        if recorder != nil { recorder = nil }
+    }
 }
 
 // One record per machine. The empty scope is machine-wide. Manual presets use
@@ -656,7 +758,9 @@ private struct ShortcutEditor: View {
     let app: String
     let appScope: String
     @Binding var library: ShortcutLibrary
+    @StateObject private var recording = ShortcutRecording()
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
 
     init(initial: ShortcutDraft, app: String, appScope: String, library: Binding<ShortcutLibrary>) {
         _draft = State(initialValue: initial)
@@ -685,46 +789,51 @@ private struct ShortcutEditor: View {
                     else if draft.name.count > 60 { Text("Use up to 60 characters.") }
                     else { Text("Choose a key and at least one modifier for each step.") }
                 }
-                ForEach(Array(draft.steps.enumerated()), id: \.offset) { index, step in
-                    Section("Step \(index + 1)") {
-                        Picker("Key", selection: Binding(get: { step.key }, set: { draft.steps[index].key = $0 })) {
-                            ForEach(ShortcutStep.keys, id: \.self) { key in
-                                Text(verbatim: ShortcutStep.label(key)).tag(key)
-                            }
-                        }
-                        .pickerStyle(.navigationLink)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 56))]) {
-                            ForEach(ShortcutStep.flags, id: \.mask) { flag in
-                                let selected = step.modifiers & flag.mask != 0
-                                Button { draft.steps[index].modifiers ^= flag.mask } label: {
-                                    Text(verbatim: flag.symbol)
-                                        .font(.title2)
-                                        .frame(maxWidth: .infinity, minHeight: 44)
-                                        .background(selected ? Color.accentColor : Color.secondary.opacity(0.12),
-                                                    in: RoundedRectangle(cornerRadius: 10))
-                                        .foregroundStyle(selected ? Color.white : Color.primary)
+                recorder
+                if recording.recorder == nil {
+                    ForEach(Array(draft.steps.enumerated()), id: \.offset) { index, step in
+                        Section("Step \(index + 1)") {
+                            Picker("Key", selection: Binding(get: { step.key }, set: { draft.steps[index].key = $0 })) {
+                                ForEach(ShortcutStep.keys, id: \.self) { key in
+                                    Text(verbatim: ShortcutStep.label(key)).tag(key)
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(Text(verbatim: flag.name))
-                                .accessibilityAddTraits(selected ? .isSelected : [])
                             }
-                        }
-                        if step.modifiers == 0 {
-                            Text("Select a modifier.").font(.footnote).foregroundStyle(.secondary)
-                        }
-                        if draft.steps.count > 1 {
-                            Button(role: .destructive) { draft.steps.remove(at: index) } label: {
-                                Label("Remove Step", systemImage: "minus.circle")
+                            .pickerStyle(.navigationLink)
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 56))]) {
+                                ForEach(ShortcutStep.flags, id: \.mask) { flag in
+                                    let selected = step.modifiers & flag.mask != 0
+                                    Button { draft.steps[index].modifiers ^= flag.mask } label: {
+                                        Text(verbatim: flag.symbol)
+                                            .font(.title2)
+                                            .frame(maxWidth: .infinity, minHeight: 44)
+                                            .background(selected ? Color.accentColor : Color.secondary.opacity(0.12),
+                                                        in: RoundedRectangle(cornerRadius: 10))
+                                            .foregroundStyle(selected ? Color.white : Color.primary)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(Text(verbatim: flag.name))
+                                    .accessibilityAddTraits(selected ? .isSelected : [])
+                                }
+                            }
+                            if step.modifiers == 0 {
+                                Text("Select a modifier.").font(.footnote).foregroundStyle(.secondary)
+                            }
+                            if draft.steps.count > 1 {
+                                Button(role: .destructive) { draft.steps.remove(at: index) } label: {
+                                    Label("Remove Step", systemImage: "minus.circle")
+                                }
                             }
                         }
                     }
-                }
-                if draft.steps.count < 3 {
-                    Button { draft.steps.append(ShortcutStep("c")) } label: {
-                        Label("Add Step", systemImage: "plus.circle")
+                    if draft.steps.count < ShortcutStep.limit {
+                        Button { draft.steps.append(ShortcutStep("c")) } label: {
+                            Label("Add Step", systemImage: "plus.circle")
+                        }
                     }
                 }
             }
+            .onChange(of: phase) { if phase != .active { recording.stop() } }
+            .onDisappear { recording.cancel() }
             .navigationTitle(draft.original == nil ? Text("New Shortcut") : Text("Edit Shortcut"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -734,10 +843,111 @@ private struct ShortcutEditor: View {
                         library.save(draft.item, in: draft.scope, replacing: draft.original)
                         dismiss()
                     }
-                    .disabled(!draft.item.valid || duplicate)
+                    .disabled(!draft.item.valid || duplicate || recording.recorder != nil)
                 }
             }
         }
+    }
+
+    @ViewBuilder private var recorder: some View {
+        if let recorder = recording.recorder {
+            Section {
+                Text(verbatim: recorded(recorder, spoken: false))
+                    .font(.title3.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 32)
+                    .background { ShortcutCapture(recording: recording) }
+                    .accessibilityLabel(Text(verbatim: recorded(recorder, spoken: true)))
+                if recording.last == .needsModifier {
+                    Text("Hold Command, Option, Control or Shift with a key.").font(.footnote)
+                } else if recording.last == .unsupported {
+                    Text("That key can’t be saved.").font(.footnote)
+                }
+                MacKeyDeck(input: recording.keys, clicks: false).frame(height: 236)
+                    .padding(6)
+                    .background(Color(white: 0.09), in: RoundedRectangle(cornerRadius: 12))
+                    .foregroundStyle(.white)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+                HStack {
+                    Button("Cancel", role: .cancel) { recording.cancel() }
+                    Spacer()
+                    Button("Stop") { recording.stop() }.disabled(recorder.steps.isEmpty)
+                }
+                .buttonStyle(.borderless)
+            } header: {
+                Text("Press up to 3 shortcuts")
+            } footer: {
+                Text("Use a connected keyboard or the keys here. Nothing goes to the Mac while recording.")
+            }
+        } else {
+            Section {
+                Button {
+                    recording.onResult = announce
+                    recording.start(replacing: draft.steps) { draft.steps = $0 }
+                } label: { Label("Record shortcuts", systemImage: "record.circle") }
+            } footer: {
+                Text("Steps play one after another. Your pauses aren’t recorded. Some system shortcuts can’t be recorded. Choose their keys below.")
+            }
+        }
+    }
+
+    private func recorded(_ recorder: ShortcutRecorder, spoken: Bool) -> String {
+        let held = ShortcutStep.flags.filter { recorder.pending & $0.mask != 0 }
+        let pending = held.map { spoken ? $0.name : $0.symbol }.joined(separator: spoken ? " " : "")
+        let parts = recorder.steps.map { $0.description(spoken: spoken) } + (pending.isEmpty ? [] : [pending])
+        return parts.isEmpty ? "–" : parts.joined(separator: spoken ? ", " : "  →  ")
+    }
+
+    private func announce(_ result: ShortcutRecorder.Result) {
+        let text: String
+        switch result {
+        case .stored(let step): text = step.description(spoken: true)
+        case .needsModifier: text = String(localized: "Hold Command, Option, Control or Shift with a key.")
+        case .unsupported: text = String(localized: "That key can’t be saved.")
+        case .modifier, .ignored: return
+        }
+        UIAccessibility.post(notification: .announcement, argument: text)
+    }
+}
+
+/// Holds the keyboard only while a recording is on screen.
+private struct ShortcutCapture: UIViewRepresentable {
+    let recording: ShortcutRecording
+
+    func makeUIView(context: Context) -> ShortcutCaptureView {
+        let view = ShortcutCaptureView()
+        view.recording = recording
+        return view
+    }
+
+    func updateUIView(_ view: ShortcutCaptureView, context: Context) { view.recording = recording }
+
+    static func dismantleUIView(_ view: ShortcutCaptureView, coordinator: ()) { view.resignFirstResponder() }
+}
+
+final class ShortcutCaptureView: UIView {
+    weak var recording: ShortcutRecording?
+
+    override var canBecomeFirstResponder: Bool { true }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { becomeFirstResponder() }
+    }
+
+    // Consume every press. The recording is the only receiver.
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        for key in presses.compactMap(\.key) {
+            recording?.press(InputCaptureView.uiKeyToName(key) ?? "",
+                             modifiers: InputCaptureView.modifierBits(key.modifierFlags))
+        }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        for key in presses.compactMap(\.key) { recording?.release(InputCaptureView.uiKeyToName(key) ?? "") }
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        pressesEnded(presses, with: event)
     }
 }
 #endif

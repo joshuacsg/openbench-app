@@ -95,6 +95,11 @@
 		1FB400159DD0CEF742FDF811 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */; };
 		1A7012C699AAFE148B0BD9E8 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */; };
 		2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 272CE6A158C36727F7E76480 /* HostFeatures.swift */; };
+		ED95124A377779412250F1E7 /* PointerNudge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA60683BDDE973D32C2C63E7 /* PointerNudge.swift */; };
+		FFE565B1FC70F6E538C494A7 /* OneHandControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C09FAF9EF3524DFBF04BAE /* OneHandControls.swift */; };
+		FE26464AD9601E3B2CAF54B1 /* DragCancel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAE551AA29724C994D6199A6 /* DragCancel.swift */; };
+		40747189CED42B70EE637640 /* DragCancel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAE551AA29724C994D6199A6 /* DragCancel.swift */; };
+		28B883FCD5803A1F538A1662 /* HostDragCancel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38DF8EF7EEB07A352E39463B /* HostDragCancel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -218,6 +223,10 @@
 		FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "iOS/AppShortcuts.xcstrings"; sourceTree = "<group>"; };
 		097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "MacHost/InfoPlist.xcstrings"; sourceTree = "<group>"; };
 		272CE6A158C36727F7E76480 /* HostFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostFeatures.swift"; sourceTree = SOURCE_ROOT; };
+		CA60683BDDE973D32C2C63E7 /* PointerNudge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/PointerNudge.swift"; sourceTree = SOURCE_ROOT; };
+		A7C09FAF9EF3524DFBF04BAE /* OneHandControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/OneHandControls.swift"; sourceTree = SOURCE_ROOT; };
+		AAE551AA29724C994D6199A6 /* DragCancel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/DragCancel.swift"; sourceTree = SOURCE_ROOT; };
+		38DF8EF7EEB07A352E39463B /* HostDragCancel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostDragCancel.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -254,6 +263,8 @@
 				868EDEC831D31A64FD23AEF5 /* ExternalDisplayControls.swift */,
 				5B6A258BC08B633EBBBD7415 /* ExternalDisplayScene.swift */,
 				CAFECE000000000000000000 /* CompanionBridge.swift */,
+				CA60683BDDE973D32C2C63E7 /* PointerNudge.swift */,
+				A7C09FAF9EF3524DFBF04BAE /* OneHandControls.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -276,6 +287,7 @@
 				3B13B9A1194BDA9357982944 /* VirtualDisplayManager.swift */,
 				9393574903D9F46F93991D82 /* CGVirtualDisplayPrivate.h */,
 				272CE6A158C36727F7E76480 /* HostFeatures.swift */,
+				38DF8EF7EEB07A352E39463B /* HostDragCancel.swift */,
 			);
 			path = Host;
 			sourceTree = "<group>";
@@ -336,6 +348,7 @@
 				BB0000FA577047000000A001 /* ClipboardBlobSender.swift */,
 				830648C7ACFC659CA3F4F211 /* VideoDecoder.swift */,
 				35409DEB19C4CE01406E4BCD /* Views */,
+				AAE551AA29724C994D6199A6 /* DragCancel.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -601,6 +614,9 @@
 				CAFECE000000000000000014 /* CompanionBridge.swift in Sources */,
 				CAFECE000000000000000015 /* ViewerIntent.swift in Sources */,
 				CAFECE000000000000000018 /* RemoteProtocol.swift in Sources */,
+				ED95124A377779412250F1E7 /* PointerNudge.swift in Sources */,
+				FFE565B1FC70F6E538C494A7 /* OneHandControls.swift in Sources */,
+				FE26464AD9601E3B2CAF54B1 /* DragCancel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -622,6 +638,8 @@
 				4A51599B65F9B27906A59E12 /* VirtualDisplay.swift in Sources */,
 				DCA747CD47B7D686717B58D4 /* VirtualDisplayManager.swift in Sources */,
 				2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */,
+				40747189CED42B70EE637640 /* DragCancel.swift in Sources */,
+				28B883FCD5803A1F538A1662 /* HostDragCancel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

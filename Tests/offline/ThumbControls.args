@@ -1,0 +1,7 @@
+Shared/InputManager.swift
+Shared/ServiceBrowser.swift
+iOS/ViewerCompanion.swift
+iOS/ViewerProfile.swift
+iOS/TouchInputManager.swift
+iOS/OneHandControls.swift
+Tests/ThumbControlTests.swift
