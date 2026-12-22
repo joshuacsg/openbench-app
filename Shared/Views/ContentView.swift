@@ -42,6 +42,9 @@ struct ContentView: View {
                 }
             }
         }
+        #if os(iOS)
+        .modifier(NarrationOverlay())
+        #endif
         .onAppear { browser.start() }
         .onDisappear { browser.stop() }
     }
@@ -181,6 +184,7 @@ struct HostPickerView: View {
                                 let account = CompanionKey.viewerAccount(address: host.host)
                                 if CompanionKey.remove(account: account) { VerifiedHosts.shared.remove(account) }
                             }
+                            ViewReferenceStore.shared.forget(address: host.host, name: host.name)
                             #endif
                             saved.remove(host)
                         } label: {
@@ -775,6 +779,11 @@ struct StreamView: View {
     @State private var showCommands = false
     @StateObject private var companion = ViewerCompanion()
     @StateObject private var sharingEnd = SharingEnd()
+    @StateObject private var menuSearch = ViewerMenuSearch()
+    @StateObject private var selectionAdjuster = SelectionAdjuster()
+    @StateObject private var nearbyControls = NearbyControlsPicker()
+    @StateObject private var macFiles = MacFiles()
+    @StateObject private var recall = ViewRecall()
     @State private var showKeys = false
     @State private var compactChrome = false
     @AppStorage(ToolbarMode.key) private var toolbarMode = ToolbarMode.all
@@ -858,11 +867,12 @@ struct StreamView: View {
     }
 
     private var presentingControls: Bool {
-        practicing || showControls || showCompanion || showCommands || showPasteModal ||
-            showDisplaySidebar || showDisplayArrangement
+        practicing || showControls || showCompanion || showCommands || showPasteModal || macFiles.fetching ||
+            showDisplaySidebar || showDisplayArrangement || recall.presenting || external.room.showsSheet
     }
 
     private func connectCompanion() {
+        companion.macName = host.name
         companion.attach(address: session.remoteHostIP, fingerprint: session.connectedPeerFingerprint)
     }
 
@@ -978,7 +988,12 @@ struct StreamView: View {
                                   monitorAttached: monitorAttached, identity: session.identity, sharingEndsAt: sharingEnd.endsAt,
                                   check: RemoteCheckSource(session: session, mac: host.name,
                                                            displayID: selectedDisplayID ?? (session.availableDisplays.count == 1
-                                                               ? session.availableDisplays.first?.id : nil)))
+                                                               ? session.availableDisplays.first?.id : nil)),
+                                  files: macFiles, metered: session.isExpensivePath)
+            }
+            .sheet(isPresented: $macFiles.fetching, onDismiss: macFiles.fetcher.close) {
+                FileFetchView(fetcher: macFiles.fetcher, mac: host.displayName, metered: session.isExpensivePath,
+                              again: macFiles.fetcher.askForSelection)
             }
             .sharingEnd(sharingEnd, companion: companion, disconnect: session.disconnect)
             .modifier(FailureRecording(companion: companion, session: session))
@@ -1014,12 +1029,16 @@ struct StreamView: View {
             .modifier(DisplayGuidance(guide: guide, companion: companion, scene: focusScene,
                                       conditions: startConditions))
             .overlay(alignment: .top) {
-                if session.videoReady || monitorDrivesInput {
-                    DisplayNotices(guide: guide, companion: companion, displays: session.availableDisplays,
-                                   companionReachable: companion.reachable,
-                                   follow: followHint, goBack: goBack)
-                        .padding(.top, compactChrome ? 56 : topInset + 8)
+                VStack(spacing: 8) {
+                    // Trackpad mode has its own row for the bar, where notices would cover it.
+                    if !monitorDrivesInput { RoomHoldBar(controller: external) }
+                    if monitorDrivesInput ? !external.room.state.engaged : session.videoReady {
+                        DisplayNotices(guide: guide, companion: companion, displays: session.availableDisplays,
+                                       companionReachable: companion.reachable,
+                                       follow: followHint, goBack: goBack)
+                    }
                 }
+                .padding(.top, compactChrome ? 56 : topInset + 8)
             }
             .onChange(of: companion.status.textFocused) { _, focused in
                 guard focused, profile.autoKeyboard, !showKeys, !presentingControls,
@@ -1042,6 +1061,7 @@ struct StreamView: View {
                     ViewOnlyBanner().padding(.bottom, 12)
                 }
             }
+            .roomPreview(external)
             .overlay(alignment: .bottom) {
                 if let notice = companion.notice, !showCompanion {
                     Text(notice)
@@ -1083,7 +1103,8 @@ struct StreamView: View {
                     inputManager: inputManager,
                     profile: profile,
                     surfaces: inputSurfaces,
-                    showKeyboard: showKeyboard && pillSession.videoReady && heldSession == nil
+                    showKeyboard: showKeyboard && pillSession.videoReady && heldSession == nil,
+                    holdBarInset: compactChrome ? (hSizeClass == .compact ? 60 : 8) : 0
                 )
                 .padding(.horizontal, 8)
                 .padding(.top, topInset)
@@ -1205,6 +1226,9 @@ struct StreamView: View {
             }
         }
 #if canImport(UIKit)
+        .modifier(MacAccessPanels(controls: nearbyControls, selection: selectionAdjuster,
+                                  displayID: selectedDisplayID, topInset: topInset,
+                                  allowed: session.identity.allowsInput && !companion.viewOnly) { profile.trackpad = true })
         .sheet(isPresented: $showControls) {
             ViewerPreferences(hostName: host.displayName, profile: $profile,
                               watchPreviewEnabled: $watchPreviewEnabled, assist: assist)
@@ -1356,6 +1380,10 @@ struct StreamView: View {
             reviewed.use(companion)
             clipboardUndo.use(companion)
             session.onPong = { [weak reviewed] _ in reviewed?.hostReplied() }
+            macFiles.connect(companion, key: ViewerProfile.key(for: host))
+            menuSearch.connect(companion)
+            selectionAdjuster.connect(companion)
+            nearbyControls.connect(companion)
             companion.clipboard.receive = { [weak clipboardManager] text in
                 guard UIApplication.shared.applicationState == .active,
                       preferences.wrappedValue.receiveClipboard,
@@ -1386,6 +1414,7 @@ struct StreamView: View {
             companion.stop()
             session.onPong = nil
             reviewed.sessionEnded()
+            macFiles.disconnect(companion)
             CompanionBridge.shared.removeSession(watchSessionID)
             external.detachPrimary(session)
             session.isDecodePaused = false
@@ -1431,6 +1460,9 @@ struct StreamView: View {
         .sheet(isPresented: $showDisplayArrangement) {
             DisplayArrangementView(controller: external)
         }
+        .modifier(ViewRecallPresenter(recall: recall, session: session, screen: .init(
+            host: ViewerProfile.key(for: host), name: host.name,
+            address: session.remoteHostIP ?? "", display: selectedDisplayID)))
         .alert("Transfer interrupted", isPresented: $transferFailed) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -1448,17 +1480,26 @@ struct StreamView: View {
             Text("You're on a metered connection — this may use significant data.")
         }
         .overlay(alignment: .bottom) {
+            VStack(spacing: 8) {
+            FileSavePanel(saver: macFiles.saver, items: $pendingPasteItems, mac: host.displayName,
+                          connected: canTransfer, metered: session.isExpensivePath)
+                .padding(.horizontal, 12)
+                .padding(.bottom, pendingPasteItems.isEmpty ? 14 : 0)
             if !pendingPasteItems.isEmpty {
                 PastePreviewTray(
                     items: $pendingPasteItems,
                     destination: host.displayName, connected: canTransfer,
                     onSend: { sendPendingPasteItems() },
                     onCancel: cancelAttachmentSend,
-                    onRemove: { item in pendingPasteItems.removeAll { $0.id == item.id } }
+                    onRemove: { item in
+                        pendingPasteItems.removeAll { $0.id == item.id }
+                        macFiles.saver.remove(item: item.id)
+                    }
                 )
                 .padding(.horizontal, 12)
                 .padding(.bottom, 14)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             }
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: pendingPasteItems.count)
@@ -1697,7 +1738,8 @@ struct StreamView: View {
                         viewportScale = newScale
                     },
                     isVisible: $showMinimap,
-                    assist: assist
+                    assist: assist,
+                    recall: recall
                 )
                 .onAppear { assist.minimapOpen = true }
                 .onDisappear { assist.minimapOpen = false }
@@ -1705,6 +1747,13 @@ struct StreamView: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: showMinimap)
+        .overlay {
+            NearbyControlsLayer(picker: nearbyControls,
+                                viewport: TouchViewport(bounds: CGRect(origin: .zero, size: pictureSize),
+                                                        canvas: session.canvasSize, zoom: viewportScale,
+                                                        offset: viewportOffset),
+                                displayID: selectedDisplayID)
+        }
         .overlay(alignment: .bottomLeading) {
             if viewportScale > 1.01 && !showMinimap {
                 Button(action: fitDisplay) {
@@ -2225,7 +2274,8 @@ struct StreamView: View {
                 draftText = ""
                 draftResumed = false
                 showPasteModal = true
-            }, paste: handlePasteToHost, stage: stageAttachment, prepareCamera: companion.stopMedia)
+            }, paste: handlePasteToHost, stage: stageAttachment, prepareCamera: companion.stopMedia,
+                          fetch: macFiles.request)
 
         case .shortcuts:
             ViewerCommandBar(hostKey: ViewerProfile.key(for: host),
@@ -2235,6 +2285,24 @@ struct StreamView: View {
                              input: inputManager, session: inputSession, resume: resumeHeld,
                              isPresented: $showCommands,
                              refresh: companion.requestCommands, runMenu: companion.runMenu)
+                .environment(\.menuSearch, menuSearch)
+
+        case .adjustSelection, .nearbyControls:
+            MacAccessButton(item: item, companion: companion, controls: nearbyControls, selection: selectionAdjuster,
+                            displayID: selectedDisplayID) {
+                cancelInput()
+                showKeyboard = false
+                showKeys = false
+            }
+
+        case .narration:
+            Button { NarrationRecorder.shared.showsPanel = true } label: {
+                Image(systemName: "waveform")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            .buttonStyle(GlassButtonStyle())
+            .accessibilityLabel("Record narration")
 
         case .overview:
             Button {
@@ -2517,9 +2585,11 @@ struct InputCaptureViewRepresentable: UIViewRepresentable {
 /// UIViewRepresentable that hosts the MetalRenderer's CAMetalLayer.
 struct MetalVideoView: UIViewRepresentable {
     @ObservedObject var session: StreamSession
+    var onRenderer: ((MetalRenderer) -> Void)?
 
     func makeUIView(context: Context) -> MetalHostView {
         let view = MetalHostView()
+        if let renderer = view.renderer { onRenderer?(renderer) }
         session.onDecodedFrame = { [weak renderer = view.renderer] pb, captureUs in
             renderer?.enqueue(pb, captureUs: captureUs)
         }

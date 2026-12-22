@@ -182,8 +182,7 @@ struct ViewerWorkspace<Picture: View>: View {
         trial.enabled = on
         trial.send = on ? { [weak companion] request in
             // Asking what is possible changes nothing. Escape does.
-            guard let companion, request.op == .check || companion.acceptsInput() else { return false }
-            return companion.send(request, to: DragCancelRequest.feature)
+            companion?.send(request, to: DragCancelRequest.feature, acting: request.op == .cancel) ?? false
         } : nil
         companion.onFeature(DragCancelRequest.feature, on ? { [weak trial] payload in
             guard let payload else { trial?.linkClosed(); return }

@@ -4,7 +4,8 @@ import Foundation
 private struct Failure: Error, CustomStringConvertible { let description: String }
 
 /// Prints what the test writes to `say` and ends on SIGTERM, unless `stubborn`
-/// exists. One line in `starts` per launch.
+/// exists. One line in `starts` per launch. It also ends when its own file is
+/// gone, so the test never has to signal a process id it only read from a file.
 private let engine = """
 #!/bin/bash
 [[ "$*" == *--help* ]] && { echo "  --fps <FPS>"; exit; }
@@ -13,7 +14,7 @@ dir=$(dirname "$0")
 echo "$$" >> "$dir/starts"
 echo "  pixel listen   : 0.0.0.0:9000"
 echo "  pen   listen   : 0.0.0.0:9001"
-while :; do
+while [[ -e "$0" ]]; do
     if [[ -e "$dir/say" ]]; then mv "$dir/say" "$dir/said"; cat "$dir/said"; rm "$dir/said"; fi
     sleep 0.02
 done
@@ -95,7 +96,7 @@ struct HostLifecycle {
             try await leftover()
             print("Host lifecycle passed (viewer status, end time, lost device, leftover engine)")
         } catch {
-            starts.forEach { kill($0, SIGKILL) }
+            try? FileManager.default.removeItem(atPath: binary)
             print("Host lifecycle failed: \(error)")
             exit(1)
         }

@@ -51,6 +51,8 @@ final class ViewerCompanion: ObservableObject {
     @Published private(set) var resizing = false
     @Published var notice: String?
     private var address: String?
+    /// The Mac's saved name, which outlasts a change of network address.
+    var macName = ""
     private var fingerprint: String?
     private var link: CompanionLink?
     let clipboard = CompanionClipboard()
@@ -74,13 +76,17 @@ final class ViewerCompanion: ObservableObject {
     /// unknown packet, so never send a name it did not advertise.
     func supports(_ name: String) -> Bool { ready && status.features?.contains(name) == true }
 
+    /// `acting` marks a request that changes something on the Mac.
     @discardableResult
-    func send<Value: Encodable>(_ value: Value, to name: String) -> Bool {
-        guard supports(name), let link, let payload = try? JSONEncoder().encode(value),
+    func send<Value: Encodable>(_ value: Value, to name: String, acting: Bool = false) -> Bool {
+        guard supports(name), !acting || acceptsInput(), let link, let payload = try? JSONEncoder().encode(value),
               CompanionMessage.validFeature(name, payload) else { return false }
         link.send(.feature(name: name, payload: payload))
         return true
     }
+
+    let screenCover = ScreenCoverModel()
+    let microphoneSetup = MicrophoneSetupModel()
 
     private static let audioStopFeature = "audio-stop"
     private static let focusFeature = "focus-display"
@@ -211,6 +217,8 @@ final class ViewerCompanion: ObservableObject {
             self.viewOnly = blocked
             if blocked, self.sharingMicrophone { self.setMicrophone(false, useAsDefault: false) }
         }
+        screenCover.bind(to: self)
+        microphoneSetup.bind(to: self)
         audio.onInterruption = { [weak self] reason in
             guard let self else { return }
             let microphoneOnly = self.sharingMicrophone && !self.listening
@@ -330,6 +338,7 @@ final class ViewerCompanion: ObservableObject {
         guard let address else { return }
         let account = CompanionKey.viewerAccount(address: address)
         forgetCopies(account) // Needs the key that goes next.
+        ViewReferenceStore.shared.forget(address: address, name: macName)
         if CompanionKey.remove(account: account) {
             verifiedHosts.remove(account)
             stop()
@@ -449,12 +458,14 @@ final class ViewerCompanion: ObservableObject {
         guard ready else { return }
         guard enabled else {
             audio.stopListening()
+            AudioDesk.shared.release(.listening, by: self)
             listening = false
             updateClickMute()
             link?.send(.listen(enabled: false, quiet: false))
             return
         }
         do { try listen(quiet: quiet) }
+        catch ListeningRefusal.recording { show(String(localized: "Mac audio is off while recording, so it isn’t picked up.")) }
         catch ListeningRefusal.inUse { show(String(localized: "Another app is still using audio.")) }
         catch { show(String(localized: "Couldn’t start audio playback.")) }
     }
@@ -466,7 +477,14 @@ final class ViewerCompanion: ObservableObject {
     }
 
     private func listen(quiet: Bool, avoidingSpeaker: Bool = false) throws {
-        try audio.startListening(avoidingSpeaker: avoidingSpeaker)
+        guard AudioDesk.shared.claim(.listening, by: self, stop: { [weak self] in self?.stopMedia() }) else {
+            throw ListeningRefusal.recording
+        }
+        do { try audio.startListening(avoidingSpeaker: avoidingSpeaker) } catch {
+            // Sound that already plays keeps its claim.
+            if !listening { AudioDesk.shared.release(.listening, by: self) }
+            throw error
+        }
         listening = true
         self.quiet = quiet
         dismissResume()
@@ -474,7 +492,7 @@ final class ViewerCompanion: ObservableObject {
         link?.send(.listen(enabled: true, quiet: quiet))
     }
 
-    enum ResumeProblem { case waiting, inUse, failed }
+    enum ResumeProblem { case waiting, recording, inUse, failed }
 
     /// Sound that stopped by itself, until the person resumes or dismisses it.
     @Published private(set) var resume: ListeningResume?
@@ -512,6 +530,7 @@ final class ViewerCompanion: ObservableObject {
         if avoidingSpeaker, audio.route.speaker { return false }
         do { try listen(quiet: quiet, avoidingSpeaker: avoidingSpeaker) }
         catch ListeningRefusal.speaker { return false }
+        catch ListeningRefusal.recording { resumeProblem = .recording; return true }
         catch ListeningRefusal.inUse { resumeProblem = .inUse; return true }
         catch { resumeProblem = .failed; return true }
         if quiet != wanted { show(String(localized: "Quiet on Mac isn’t available. Sound also plays on the Mac.")) }
@@ -521,6 +540,12 @@ final class ViewerCompanion: ObservableObject {
     func setMicrophone(_ enabled: Bool, useAsDefault: Bool) {
         guard ready else { return }
         openingMicrophone?.cancel()
+        // Claim before the permission prompt, so a recording can't slip in.
+        if !enabled { AudioDesk.shared.release(.microphone, by: self) }
+        else if !AudioDesk.shared.claim(.microphone, by: self, stop: { [weak self] in self?.stopMedia() }) {
+            show(String(localized: "Stop recording or dictating before you share the microphone."))
+            return
+        }
         sharingMicrophone = enabled
         updateClickMute()
         guard enabled else {
@@ -577,6 +602,8 @@ final class ViewerCompanion: ObservableObject {
         openingMicrophone?.cancel()
         openingMicrophone = nil
         audio.stop()
+        AudioDesk.shared.release(.microphone, by: self)
+        AudioDesk.shared.release(.listening, by: self)
         sharingMicrophone = false
         listening = false
         updateClickMute()

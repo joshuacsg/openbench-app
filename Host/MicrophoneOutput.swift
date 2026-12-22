@@ -49,6 +49,18 @@ final class MicrophoneOutput {
         }
     }
 
+    /// Opens and closes one session without audio or a change of input. nil when
+    /// the driver is missing or this instance is already sharing.
+    func probe() -> OSStatus? {
+        guard session == nil, let device = hal.microphone() else { return nil }
+        do {
+            try MicrophoneSession(hal: hal, device: device, useAsDefault: false).close()
+            return noErr
+        } catch MicrophoneError.rejected(let status) {
+            return status
+        } catch { return kAudioHardwareUnspecifiedError }
+    }
+
     /// Raw signed Int16 little-endian mono at 24 kHz, at most 100 ms per call.
     func push(_ pcm: Data) {
         guard let session, !pcm.isEmpty, pcm.count <= 4800, pcm.count.isMultiple(of: 2) else { return }

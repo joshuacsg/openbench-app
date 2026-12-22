@@ -128,6 +128,7 @@ private enum FrameDelivery {
         try await StreamSession().exerciseUncovering(red)
         for sendsClock in [true, false] { try await StreamSession().exerciseReturn(red, sendsClock: sendsClock) }
         print("Frame delivery and Watch snapshot checks passed")
+        try await StreamSession().exerciseCurrentPicture(red: red, blue: blue)
     }
 }
 
@@ -287,6 +288,97 @@ private extension StreamSession {
         precondition(disconnected == nil && pendingID == nil && elapsed < .seconds(1),
                      "Disconnected session relied on the two-second image timeout")
         print("Pending request returned nil after disconnect in \(elapsed)")
+    }
+    var pendingPicture: UUID? { output.withLock { $0.picture?.id } }
+
+    func requestPicture() async throws -> Task<CGImage?, Never> {
+        let previous = pendingPicture
+        let task = Task { await currentPicture() }
+        try await waitFor("picture registration") { pendingPicture != nil && pendingPicture != previous }
+        return task
+    }
+
+    func exerciseCurrentPicture(red: Picture, blue: Picture) async throws {
+        // A real loopback socket, to count what the Mac would be asked for.
+        let requests = OSAllocatedUnfairLock(initialState: 0)
+        let listener = try NWListener(using: .udp, on: .any)
+        listener.newConnectionHandler = { peer in
+            @Sendable func next() {
+                peer.receiveMessage { data, _, _, error in
+                    if let data, data.first == 2, data.dropFirst() == ControlMessage.requestKeyframe.toJSON()! {
+                        requests.withLock { $0 += 1 }
+                    }
+                    if error == nil { next() }
+                }
+            }
+            peer.start(queue: .global())
+            next()
+        }
+        listener.start(queue: .global())
+        defer { listener.cancel() }
+        try await waitFor("listener") { listener.port != nil && listener.port != .any }
+        let conn = NWConnection(host: "127.0.0.1", port: listener.port!, using: .udp)
+        conn.start(queue: .global())
+        try await waitFor("loopback") { conn.state == .ready }
+        pixelConnection = conn
+        state = .connected
+        installDecoderOutput(for: conn)
+        pipeline.withLock { $0.start(conn, owner: self) }
+        func expectNone(_ reason: String, _ task: Task<CGImage?, Never>, within limit: Duration = .seconds(1)) async {
+            let start = ContinuousClock.now
+            let image = await task.value
+            precondition(image == nil && pendingPicture == nil && ContinuousClock.now - start < limit, reason)
+        }
+
+        await expectNone("Connected without a picture yet", Task { await currentPicture() })
+        thumbnailEnabled = true
+        await deliver(red, id: 1)
+        try await waitFor("first picture") { videoReady && thumbnail != nil }
+        thumbnailEnabled = false
+        try await Task.sleep(for: .milliseconds(100))
+        precondition(requests.withLock { $0 } == 0, "Refused calls must not disturb the stream")
+
+        let task = try await requestPicture()
+        try await waitFor("keyframe request") { requests.withLock { $0 } == 1 }
+        await deliver(blue, id: 2)
+        guard let image = await task.value else { fatalError("No current picture") }
+        precondition(image.width == 640 && image.height == 360, "Not the full stream size")
+        let pixel = NSBitmapImageRep(cgImage: image).colorAt(x: 320, y: 180)!.usingColorSpace(.sRGB)!
+        precondition(pixel.blueComponent - pixel.redComponent > 0.6, "Old picture returned: \(pixel)")
+        expectColor(thumbnail!.cgImage, blue: false) // the cached one is still red
+        try await Task.sleep(for: .milliseconds(100))
+        precondition(requests.withLock { $0 } == 1, "One picture must cost one request")
+
+        await expectNone("No video must end in two seconds", try await requestPicture(), within: .milliseconds(2_600))
+        let first = try await requestPicture(), second = try await requestPicture()
+        let replaced = await first.value
+        precondition(replaced == nil && pendingPicture != nil)
+        resetDecodePipeline()
+        await expectNone("A display change must end the request", second)
+        await expectNone("No picture of the new display yet", Task { await currentPicture() })
+        await deliver(red, id: 3)
+        try await waitFor("picture after reset") { videoReady }
+        isDecodePaused = true
+        await expectNone("Paused video", Task { await currentPicture() })
+        isDecodePaused = false
+        await deliver(red, id: 4)
+        try await waitFor("picture after pause") { videoReady }
+        // A Mac that has not confirmed its certificate gives nothing to keep,
+        // not even when the person chose to watch it anyway.
+        let asked = requests.withLock { $0 }
+        identity.connect(required: true, fingerprint: "synthetic")
+        await expectNone("Unconfirmed Mac", Task { await currentPicture() })
+        identity.apply(.unreachable(.link), for: "synthetic")
+        viewWithoutVerifying()
+        precondition(pictureReady && !videoReady, "Not a view-only session")
+        await expectNone("Only watching", Task { await currentPicture() })
+        identity.apply(.verified, for: "synthetic")
+        try await Task.sleep(for: .milliseconds(100))
+        precondition(videoReady && requests.withLock { $0 } == asked, "A refused picture reached the Mac")
+        let last = try await requestPicture()
+        disconnect()
+        await expectNone("Disconnected", last)
+        print("currentPicture: one keyframe request, full-size new frame, nil when stale, switching, paused, unconfirmed or gone")
     }
 }
 

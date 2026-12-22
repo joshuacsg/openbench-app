@@ -10,6 +10,8 @@ struct CompanionSettings: View {
     let identity: HostIdentity
     var sharingEndsAt: Date? = nil
     let check: RemoteCheckSource
+    let files: MacFiles
+    let metered: Bool
 
     @EnvironmentObject private var recorder: FailureRecorder
     @Environment(\.dismiss) private var dismiss
@@ -41,6 +43,8 @@ struct CompanionSettings: View {
                 }
                 if companion.state != .unpaired && companion.state != .missingCertificate { remoteCheck }
                 if companion.ready {
+                    SharedJobLink(model: files.job, fetcher: files.fetcher, mac: name, metered: metered, close: { dismiss() })
+                        .disabled(companion.viewOnly)
                     workspace
                     app
                     sound
@@ -147,6 +151,7 @@ struct CompanionSettings: View {
                     }
                     .disabled(request == nil || monitorAttached || companion.viewOnly)
                 }
+                if companion.status.displayID != nil { ScreenCoverRow(model: companion.screenCover) }
             } else {
                 Text("This Mac doesn’t support virtual displays.")
             }
@@ -234,8 +239,7 @@ struct CompanionSettings: View {
                     HStack { ProgressView(); Text("Starting microphone…") }
                 }
             } else {
-                Text("Install the optional FastPort Microphone driver on your Mac, then reconnect.")
-                    .foregroundStyle(.secondary)
+                MicrophoneSetupNote(model: companion.microphoneSetup)
             }
         } header: {
             Text("Microphone")

@@ -271,6 +271,8 @@ struct SendToMacMenu: View {
     let paste: () -> Void
     let stage: (PastePreviewItem) -> Void
     let prepareCamera: () -> Void
+    /// Set only while the paired Mac answers requests for a file.
+    var fetch: (() -> Void)?
     @State private var selection: PhotosPickerItem?
     @State private var photos = false
     @State private var source = MediaSource.library
@@ -302,6 +304,10 @@ struct SendToMacMenu: View {
                         camera = true
                     }
                 } label: { Label("Camera", systemImage: "camera") }
+            }
+            if let fetch {
+                Divider()
+                Button(action: fetch) { Label("Get file from Mac", systemImage: "arrow.down.doc") }
             }
         } label: {
             Group {

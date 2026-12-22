@@ -255,14 +255,18 @@ struct ViewerSettings: View {
     @AppStorage(ViewerPrivacy.key) private var protection = false
     @State private var search = ""
     @State private var practice = false
+    @ObservedObject private var savedView = ViewReferenceStore.shared
+    @ObservedObject private var narration = NarrationRecorder.shared
 
     private enum Row: CaseIterable {
-        case protection, icons, watch, gestures, guide, report, notes
+        case protection, icons, takes, savedView, watch, gestures, guide, report, notes
 
         var keywords: String {
             switch self {
             case .protection: String(localized: "Viewer protection") + " Face ID Touch ID"
             case .icons: String(localized: "App icon")
+            case .takes: String(localized: "Takes") + " " + String(localized: "Record narration")
+            case .savedView: String(localized: "Delete saved view")
             case .watch: String(localized: "Allow Apple Watch controls")
             case .gestures: String(localized: "Practice gestures")
             case .report: String(localized: "Support report")
@@ -281,6 +285,8 @@ struct ViewerSettings: View {
         let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
         return Set(Row.allCases.filter {
             ($0 != .icons || UIApplication.shared.supportsAlternateIcons) &&
+            ($0 != .takes || !narration.takes.isEmpty) &&
+            ($0 != .savedView || savedView.current != nil) &&
             (term.isEmpty || $0.keywords.localizedStandardContains(term))
         })
     }
@@ -301,6 +307,24 @@ struct ViewerSettings: View {
                                 Label("App icon", systemImage: "app.dashed")
                             }
                         }
+                    }
+                }
+                if rows.contains(.takes) {
+                    Section {
+                        NavigationLink {
+                            NarrationTakesView()
+                        } label: {
+                            Label("Takes", systemImage: "waveform")
+                        }
+                    }
+                }
+                if rows.contains(.savedView), let saved = savedView.current {
+                    Section {
+                        Button(role: .destructive) { savedView.delete() } label: {
+                            Label("Delete saved view", systemImage: "trash")
+                        }
+                    } footer: {
+                        Text("One picture of \(saved.name) from \(saved.saved.formatted(date: .omitted, time: .shortened)) is kept on this device. It is deleted after 8 hours.")
                     }
                 }
                 if rows.contains(.watch) {
@@ -346,6 +370,7 @@ struct ViewerSettings: View {
             .overlay {
                 if rows.isEmpty { ContentUnavailableView.search(text: search) }
             }
+            .onAppear { savedView.refresh() }
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always))
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)

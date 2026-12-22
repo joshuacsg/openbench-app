@@ -1,0 +1,200 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// A take leaves the app as a WAV copy. The original is only read.
+extension NarrationTake: Transferable {
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .wav) { take in
+            let folder = URL.temporaryDirectory.appending(path: "SharedTakes", directoryHint: .isDirectory)
+            // Earlier copies have been handed over by now.
+            try? FileManager.default.removeItem(at: folder)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let copy = folder.appending(path: take.fileName)
+            try take.exportWAV(to: copy)
+            return SentTransferredFile(copy)
+        }
+    }
+
+    var fileName: String {
+        "Narration \(date.formatted(.verbatim("\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits).\(second: .twoDigits)", timeZone: .current, calendar: .init(identifier: .gregorian)))).wav"
+    }
+}
+
+/// Floats over the stream and the host list, so Stop stays in reach when the
+/// controls are collapsed or the session has closed.
+struct NarrationOverlay: ViewModifier {
+    @ObservedObject private var recorder = NarrationRecorder.shared
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .bottom) {
+                if recorder.isOnScreen {
+                    NarrationPanel(recorder: recorder).padding(12)
+                }
+            }
+            // Locking the viewer removes this view and its Stop button.
+            .onDisappear { recorder.stop(.locked) }
+    }
+}
+
+struct NarrationPanel: View {
+    @ObservedObject var recorder: NarrationRecorder
+    @State private var confirmingDiscard = false
+    @State private var showsTakes = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            switch recorder.phase {
+            case .idle, .starting: ready
+            case .recording: recording
+            case .review(let take): review(take)
+            }
+            if let notice = recorder.notice {
+                Text(notice).font(.footnote).fixedSize(horizontal: false, vertical: true)
+            }
+            if recorder.deniedMicrophone, let url = URL(string: UIApplication.openSettingsURLString) {
+                Link("Open Settings", destination: url).font(.footnote.weight(.semibold))
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: 420, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
+        .environment(\.colorScheme, .dark)
+        .foregroundStyle(.white)
+        .sheet(isPresented: $showsTakes) {
+            NavigationStack {
+                NarrationTakesView()
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showsTakes = false } } }
+            }
+        }
+    }
+
+    private var ready: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Record narration").font(.headline)
+                Spacer()
+                Button { recorder.close() } label: {
+                    Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
+            }
+            Text("Takes stay on this device until you delete them.")
+                .font(.footnote).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button { recorder.start() } label: { Label("Record", systemImage: "record.circle") }
+                    .buttonStyle(.borderedProminent).tint(.red)
+                    .disabled(recorder.phase == .starting)
+                Spacer()
+                if !recorder.takes.isEmpty {
+                    Button("Takes") { showsTakes = true }.buttonStyle(.bordered)
+                }
+            }
+        }
+    }
+
+    private var recording: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Circle().fill(.red).frame(width: 10, height: 10).accessibilityHidden(true)
+                    Text(verbatim: NarrationRecorder.clock(recorder.elapsed)).font(.headline).monospacedDigit()
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Recording")
+                .accessibilityValue(NarrationRecorder.clock(recorder.elapsed))
+                Capsule().fill(.white.opacity(0.2)).frame(height: 6)
+                    .overlay(alignment: .leading) {
+                        GeometryReader { geo in
+                            Capsule().fill(recorder.level > 0.98 ? .red : .green)
+                                .frame(width: geo.size.width * CGFloat(recorder.level))
+                        }
+                    }
+                    .accessibilityHidden(true)
+            }
+            Button { recorder.stop() } label: {
+                Label("Stop", systemImage: "stop.fill").font(.headline).frame(minHeight: 32)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.red)
+        }
+    }
+
+    private func review(_ take: NarrationTake) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: NarrationRecorder.clock(Int(take.duration))).font(.headline).monospacedDigit()
+            ViewThatFits(in: .horizontal) {
+                HStack { reviewButtons(take) }
+                VStack(alignment: .leading) { reviewButtons(take) }
+            }
+        }
+        .confirmationDialog("Discard this take?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
+            Button("Discard", role: .destructive) { recorder.delete(take) }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    @ViewBuilder private func reviewButtons(_ take: NarrationTake) -> some View {
+        PlayTakeButton(recorder: recorder, take: take).buttonStyle(.bordered)
+        Button("Keep") { recorder.keep() }.buttonStyle(.borderedProminent)
+        Button("Discard", role: .destructive) { confirmingDiscard = true }.buttonStyle(.bordered)
+    }
+}
+
+private struct PlayTakeButton: View {
+    @ObservedObject var recorder: NarrationRecorder
+    let take: NarrationTake
+
+    var body: some View {
+        let playing = recorder.playing == take.url
+        Button { recorder.togglePlayback(take) } label: {
+            Label(playing ? "Stop" : "Play", systemImage: playing ? "stop.fill" : "play.fill")
+        }
+    }
+}
+
+struct NarrationTakesView: View {
+    @ObservedObject private var recorder = NarrationRecorder.shared
+    @State private var deleting: NarrationTake?
+
+    var body: some View {
+        List {
+            if let notice = recorder.notice { Text(notice).font(.footnote) }
+            ForEach(recorder.takes) { take in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(take.date.formatted(date: .abbreviated, time: .shortened)).font(.headline)
+                    HStack(spacing: 6) {
+                        if take.recovered { Text("Recovered take") }
+                        Text(verbatim: NarrationRecorder.clock(Int(take.duration)))
+                        Text(Int64(take.bytes), format: .byteCount(style: .file))
+                    }
+                    .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                    HStack(spacing: 20) {
+                        PlayTakeButton(recorder: recorder, take: take)
+                        ShareLink(item: take, preview: SharePreview(take.fileName))
+                        Spacer()
+                        Button(role: .destructive) { deleting = take } label: { Label("Remove", systemImage: "trash") }
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: 44)
+                }
+            }
+        }
+        .overlay {
+            if recorder.takes.isEmpty { ContentUnavailableView("No takes", systemImage: "waveform") }
+        }
+        .navigationTitle("Takes")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { recorder.refresh() }
+        .onDisappear { recorder.stopPlaying() }
+        .confirmationDialog("Discard this take?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { take in
+            Button("Discard", role: .destructive) { recorder.delete(take) }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+}

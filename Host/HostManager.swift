@@ -69,6 +69,9 @@ final class HostManager: ObservableObject {
     @Published private(set) var exitingProcesses = Set<ObjectIdentifier>()
     private var process: Process?
     private var outputPipe: Pipe?
+    /// Raw engine log text with color codes removed, for optional features.
+    var engineOutputObservers: [(String) -> Void] = []
+    var engineProcessID: Int32? { process?.processIdentifier }
 
     // MARK: - Quality / performance settings (persisted)
 
@@ -511,6 +514,7 @@ final class HostManager: ObservableObject {
         let text = lines.joined(separator: "\n") + "\n"
         print("[flux-host] \(text)", terminator: "")
         Self.appendToLog(text)
+        for observer in engineOutputObservers { observer(text) }
         lines.forEach(parseOutput)
     }
 

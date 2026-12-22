@@ -15,6 +15,7 @@ protocol RemoteCheckLink: AnyObject {
 #if os(iOS) || COMPANION_SESSION_TEST
 extension ViewerCompanion: RemoteCheckLink {
     var closed: Bool { state == .unpaired }
+    func send<Value: Encodable>(_ value: Value, to name: String) -> Bool { send(value, to: name, acting: false) }
 }
 #endif
 

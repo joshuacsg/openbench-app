@@ -16,7 +16,9 @@ export TMPDIR="$work"
 files=(Host/HostCompanion.swift iOS/ViewerCompanion.swift iOS/CommandPalette.swift
        iOS/ViewerAudio.swift Shared/CompanionLink.swift Tests/CompanionSessionTests.swift)
 # Sources the session needs that are newer than build 29.
-newer=(Shared/HostIdentity.swift)
+newer=(Shared/HostIdentity.swift Shared/ScreenCoverMessage.swift Shared/MicrophoneSetupMessage.swift
+       iOS/AudioDesk.swift iOS/ScreenCoverControl.swift iOS/MicrophoneSetupNote.swift
+       Host/ScreenCover.swift Host/ScreenCoverFeature.swift Host/MicrophoneSetup.swift)
 snapshot() { # commit folder
     mkdir -p "$2"
     local present=("${files[@]}")

@@ -29,13 +29,16 @@ if grep -En 'Companion(Link\.(port|parameters)|Key)|UserDefaults|^import (AppKit
     exit 1
 fi
 echo '#sourceLocation(file: "Tests/CompanionSessionTests.swift", line: 1)' >> "$session"
-cat Tests/CompanionSessionTests.swift >> "$session"
+cat Tests/CompanionSessionTests.swift Tests/CompanionFiles.swift >> "$session"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     -module-cache-path "$work/cache" -parse-as-library -D COMPANION_SESSION_TEST \
-    Shared/{CompanionLink,HostIdentity,InputLease,SharingEndMessage,ReviewedInputWire,PendingSubmission,ClipboardUndoWire,ViewerAuth}.swift \
-    Shared/{ConnectionRoute,FailureStage,RemoteCheck}.swift \
-    iOS/{CommandPalette,ViewerAudio,WorkspaceStart,SharingEnd,ViewerReviewedInput,ViewerClipboardUndo,RemoteCheckModel}.swift \
+    Shared/{CompanionLink,FileTransfer,HostIdentity,InputLease,SharingEndMessage,ScreenCoverMessage,MicrophoneSetupMessage}.swift \
+    Shared/{ReviewedInputWire,PendingSubmission,ClipboardUndoWire,ViewerAuth,ConnectionRoute,FailureStage,RemoteCheck}.swift \
+    iOS/{CommandPalette,ViewerAudio,WorkspaceStart,SharingEnd,FileSaver,FileFetchView,SharedJobView,MacFiles}.swift \
+    iOS/{AudioDesk,ScreenCoverControl,MicrophoneSetupNote,ViewerReviewedInput,ViewerClipboardUndo,RemoteCheckModel}.swift \
     Host/{AudioStopFeature,FocusDisplayFeature,SharingDeadline,HostSharingDeadline,LocalOwner,InputLeaseHost}.swift \
+    Host/{FileInbox,FileOutbox,FinderSelection,SharedJob,HostFileControls,HostJobControls}.swift \
+    Host/{ScreenCover,ScreenCoverFeature,MicrophoneSetup}.swift \
     Host/{ReviewedInput,ClipboardUndo,MacClipboardBridge,HostViewOnly,EngineControl,RemoteCheckDesk}.swift \
     "$session" -o "$work/check"
 "$work/check" "$work/fixture.pem"

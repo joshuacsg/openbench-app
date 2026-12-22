@@ -28,6 +28,7 @@ struct ExternalDisplayMenu: View, Equatable {
         var iPadDisplayID: UInt32?
         var iPadMode: ExternalDisplayController.IPadMode
         var rotation: ExternalDisplayController.MonitorRotation
+        var canHold: Bool
 
         @MainActor init(_ controller: ExternalDisplayController) {
             status = controller.status
@@ -38,6 +39,7 @@ struct ExternalDisplayMenu: View, Equatable {
             iPadDisplayID = controller.iPadDisplayID
             iPadMode = controller.iPadMode
             rotation = controller.monitorRotation
+            canHold = controller.room.canHold
         }
     }
 
@@ -61,6 +63,16 @@ struct ExternalDisplayMenu: View, Equatable {
                         controller.retry()
                     } label: {
                         Label("Retry", systemImage: "arrow.clockwise")
+                    }
+                }
+            }
+
+            if state.canHold {
+                Section {
+                    Button {
+                        controller.room.hold()
+                    } label: {
+                        Label("Hold picture", systemImage: "pause.rectangle")
                     }
                 }
             }
@@ -201,13 +213,22 @@ struct ExternalTrackpadSurface: View {
     var profile: ViewerProfile
     var surfaces: NSHashTable<InputCaptureView>
     var showKeyboard: Bool
+    var holdBarInset: CGFloat = 0
 
     @StateObject private var keyboard = DockedKeyboardTracker()
 
     var body: some View {
         GeometryReader { geo in
-            surface
-                .frame(height: surfaceHeight(in: geo.frame(in: .global)))
+            let height = surfaceHeight(in: geo.frame(in: .global))
+            RoomHoldPad(held: controller.room.state.engaged, barInset: holdBarInset) {
+                RoomHoldBar(controller: controller)
+            } preview: {
+                // Nobody can steer a screen that only shows a held picture.
+                RoomPreview(controller: controller, abovePad: true)
+            } pad: {
+                surface
+            }
+                .frame(height: height)
                 .frame(maxHeight: .infinity, alignment: .top)
         }
     }

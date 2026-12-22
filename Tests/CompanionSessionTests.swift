@@ -62,6 +62,14 @@ final class KeyClicks {
     var isMuted = false
 }
 
+/// Records what a forgotten pairing asks to delete. The real store is on disk.
+@MainActor
+final class ViewReferenceStore {
+    static let shared = ViewReferenceStore()
+    var forgotten: [[String]] = []
+    func forget(address: String, name: String) { forgotten.append([address, name]) }
+}
+
 @MainActor
 final class InputManager {
     var events: [String] = []
@@ -121,6 +129,7 @@ final class MicrophoneOutput {
     func stop() { active = false }
     var previousInputRestored: Bool? { starts.last == true ? !active : nil }
     let isDefaultInput = false
+    func probe() -> OSStatus? { noErr }
 }
 
 enum MacAudioStop: String, Codable {
@@ -231,6 +240,27 @@ private final class CheckSurface: RemoteCheckSurface {
     func place(on displayID: UInt32) -> RemoteCheckRegion? { region }
 }
 
+/// Stands in for the Mac's screens. No window exists in this test.
+@MainActor
+private final class SessionScreens: ScreenCoverSystem {
+    let screens = [CoverScreen(id: 1, frame: CGRect(x: 0, y: 0, width: 1440, height: 900)),
+                   CoverScreen(id: 71, frame: CGRect(x: 1440, y: 0, width: 1280, height: 800))]
+    let canWatchKeys = true
+    let keysArrive = true
+    var covers: [UInt32] = []
+    var press: ((Int64?) -> Void)?
+    func isMirrored(_ display: UInt32) -> Bool { false }
+    func watch(engine: Int32?, input: @escaping (Int64?) -> Void,
+               interrupted: @escaping (ScreenCoverReason) -> Void, tick: @escaping @MainActor () -> Void) -> Bool {
+        press = input
+        return true
+    }
+    func stopWatching() { press = nil }
+    func cover(_ screen: CoverScreen) -> Bool { covers.append(screen.id); return true }
+    func explain(keys: Bool) {}
+    func removeCovers() { covers = [] }
+}
+
 private struct Failure: Error, CustomStringConvertible {
     let description: String
 }
@@ -242,6 +272,11 @@ private final class CompanionSessionTests {
     let viewer = ViewerCompanion()
     let sample = SampleFeature()
     let engine = EngineControl(defaults: VolatileDefaults())
+    let screens = SessionScreens()
+    var coverTime = ContinuousClock.now
+    lazy var cover = ScreenCoverFeature(
+        cover: ScreenCoverController(system: screens, allowed: true, now: { [unowned self] in coverTime }, save: { _ in }),
+        temporary: { 71 }, virtual: { [] }, engine: { nil })
     var macFocus: UInt32?
     var focusReads = 0
     /// In memory. The shared one writes the app's own defaults.
@@ -277,7 +312,7 @@ private final class CompanionSessionTests {
 
     static func main() async {
         // Independent of the main actor, so a stalled callback cannot hang CI.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 110) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + 330) {
             FileHandle.standardError.write(Data("Companion session watchdog expired\n".utf8))
             exit(2)
         }
@@ -312,6 +347,10 @@ private final class CompanionSessionTests {
         host.register(sample)
         host.register(lease)
         host.register(HostViewOnly(engine: engine, companion: host))
+        host.register(cover)
+        try installDriver()
+        let setup = MicrophoneSetup(driver: driver, resources: nil, output: MicrophoneOutput(), open: { _ in })
+        host.register(MicrophoneSetupFeature(setup: setup, interval: .milliseconds(100)) { [host] in host.setMicrophoneAvailable($0) })
         let audioStop = AudioStopFeature()
         host.register(audioStop)
         host.onAudioStop = { audioStop.report(MacAudioStop($0)) }
@@ -322,6 +361,7 @@ private final class CompanionSessionTests {
         })
         desk.surface = checkSurface
         host.register(desk)
+        try installFiles()
         viewer.verifiedHosts = verified
         viewer.onIdentity = { [unowned self] in verdicts.append($0); asked.append($1) }
         try await pair()
@@ -331,11 +371,14 @@ private final class CompanionSessionTests {
         try await busyIdentity()
         try await reviewedTyping()
         try await remoteCheck()
+        try await files()
         try await copyText()
         try await undoCopy()
         try await actions()
         try await adaptive()
         try await viewOnly()
+        try await covers()
+        try await microphoneSetup()
         try await media()
         try await stopsOnTheMac()
         try await endTime()
@@ -350,6 +393,7 @@ private final class CompanionSessionTests {
         try await workspaceStart()
         try await olderViewer()
         try await terminate()
+        try filesRevoked()
         try await lostDevice()
     }
 
@@ -1310,6 +1354,94 @@ private final class CompanionSessionTests {
         try await wait("notice lifted") { !viewer.viewOnly && !host.blocksControl }
     }
 
+    func darken() async throws {
+        try await wait("cover capability") { viewer.screenCover.state?.ready == true }
+        viewer.screenCover.setDark(true)
+        try await wait("covers") { viewer.screenCover.state?.dark == true && !viewer.screenCover.pending }
+        try check(screens.covers == [1], "wrong screen covered")
+    }
+
+    func covers() async throws {
+        try await wait("cover state") { viewer.screenCover.state != nil }
+        viewer.screenCover.setDark(true)
+        try await wait("refusal") { viewer.screenCover.state?.reason == "notShowing" }
+        try check(screens.covers.isEmpty && viewer.screenCover.state?.dark == false, "covered before the picture moved")
+        cover.engineOutput("INFO viewer{id=4}: stream: encoder starting display_id=Some(71) fps=30\n")
+        try await darken()
+
+        screens.press?(0) // Someone at the Mac.
+        try check(screens.covers.isEmpty, "local exit waited for the viewer")
+        try await wait("local exit notice") { viewer.screenCover.state?.reason == "local" }
+        viewer.screenCover.setDark(true)
+        try await wait("waiting time") { viewer.screenCover.state?.reason == "wait" }
+        coverTime += .seconds(31)
+        try await darken()
+
+        // Darkening is an action. Taking the covers off is always allowed.
+        viewer.acceptsInput = { false }
+        viewer.screenCover.setDark(false)
+        try await wait("covers off without input") { viewer.screenCover.state?.dark == false && screens.covers.isEmpty }
+        viewer.screenCover.setDark(true)
+        try await Task.sleep(for: .milliseconds(200))
+        try check(screens.covers.isEmpty && !viewer.screenCover.pending, "darkened for a viewer that may not act")
+        viewer.acceptsInput = { true }
+        try await darken()
+
+        viewer.pause()
+        try await wait("covers after pause", timeout: .milliseconds(500)) { screens.covers.isEmpty }
+        try check(viewer.screenCover.state == nil, "viewer still claims dark screens")
+        try await attach()
+        try await darken()
+        viewer.stop()
+        try await wait("covers after disconnect", timeout: .milliseconds(500)) { screens.covers.isEmpty }
+        try await wait("viewer disconnect") { host.idle }
+        try await silentPeer()
+        try await attach()
+        try check(screens.covers.isEmpty, "covers returned by themselves")
+    }
+
+    /// A phone that vanishes without closing its connection. No forced close:
+    /// the host has to notice the missing heartbeats itself.
+    func silentPeer() async throws {
+        guard let key = MemoryKey.load(account: MemoryKey.viewerAccount(address: Loopback.address)) else {
+            throw Failure(description: "no pairing")
+        }
+        let peer = NWConnection(host: .init(Loopback.address), port: Loopback.port, using: Loopback.parameters(key: key))
+        defer { peer.cancel() }
+        peer.start(queue: .main)
+        try await wait("silent peer") { peer.state == .ready }
+        let request = try JSONEncoder().encode(ScreenCoverRequest(dark: true))
+        for message in [CompanionMessage.attach(fingerprint: fingerprint),
+                        .feature(name: CompanionMessage.featureHello, payload: Data()),
+                        .feature(name: ScreenCoverMessage.name, payload: request)] {
+            peer.send(content: message.frame(), completion: .idempotent)
+        }
+        try await wait("covers for the silent peer") { screens.covers == [1] }
+        let last = ContinuousClock.now
+        try await wait("missing heartbeats", timeout: .seconds(12)) { screens.covers.isEmpty }
+        try check(last.duration(to: .now) > .seconds(7), "restored for another reason")
+        try await wait("silent peer removed") { host.idle }
+    }
+
+    var driver: URL { certificate.deletingLastPathComponent().appendingPathComponent("FastPortMicrophone.driver") }
+
+    func installDriver() throws {
+        let contents = driver.appendingPathComponent("Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleShortVersionString": "1.0"], format: .xml, options: 0)
+            .write(to: contents.appendingPathComponent("Info.plist"))
+    }
+
+    func microphoneSetup() async throws {
+        try await wait("driver state") { viewer.microphoneSetup.state == .untested && viewer.status.supportsMicrophone }
+        try FileManager.default.removeItem(at: driver)
+        try await wait("missing driver") { viewer.microphoneSetup.state == .missing && !viewer.status.supportsMicrophone }
+        try installDriver()
+        try await wait("driver is back") { viewer.microphoneSetup.state == .untested && viewer.status.supportsMicrophone }
+        try check(host.sink.starts.isEmpty && host.sink.received.isEmpty && viewer.device.starts == 0 &&
+                  !viewer.sharingMicrophone && !viewer.status.microphone, "a driver change started the microphone")
+    }
+
     func startWorkspace() async throws {
         try await wait("resize cooldown") { host.canResize }
         viewer.resizeNow(landscape, starting: true)
@@ -1328,6 +1460,7 @@ private final class CompanionSessionTests {
                   viewer.device.emit != nil && host.source.emit != nil && host.sink.active &&
                   host.sink.starts.last == true && viewer.status.quiet == viewer.status.supportsQuiet &&
                   host.source.quiet == viewer.status.quiet && KeyClicks.shared.isMuted, "audio controls")
+        try check(AudioDesk.shared.active == [.listening, .microphone], "audio in use without a claim")
     }
 
     func checkSilent() throws {
@@ -1337,6 +1470,7 @@ private final class CompanionSessionTests {
         }
         try check(!viewer.listening && !viewer.sharingMicrophone && !viewer.device.playing &&
                   viewer.device.emit == nil && !KeyClicks.shared.isMuted, "viewer still recording or playing")
+        try check(AudioDesk.shared.active.isEmpty, "a finished use still holds the audio desk")
         try check(!host.sink.active && host.source.emit == nil && !host.source.quiet, "host still routing audio")
     }
 
@@ -1357,8 +1491,62 @@ private final class CompanionSessionTests {
         }
         try check(viewer.device.emit == nil && !host.sink.active && !viewer.status.defaultInput &&
                   viewer.listening && KeyClicks.shared.isMuted, "microphone loss affected playback")
+        try check(AudioDesk.shared.active == [.listening], "a lost microphone still holds the audio desk")
         host.source.onInterruption?(SourceFailure.route)
         try await wait("source interruption") { !viewer.listening && !viewer.status.listening }
+        try checkSilent()
+        try await recording()
+    }
+
+    /// A recording on this device keeps the Mac's audio off, and dictation stops playback.
+    func recording() async throws {
+        let desk = AudioDesk.shared, starts = viewer.device.starts
+        try check(desk.claim(.narration, by: self, stop: {}), "nothing else was using audio")
+        viewer.notice = nil
+        viewer.setListening(true, quiet: false)
+        try check(!viewer.listening && !viewer.device.playing && viewer.notice != nil, "played over a recording")
+        viewer.notice = nil
+        viewer.setMicrophone(true, useAsDefault: false)
+        try check(!viewer.sharingMicrophone && viewer.notice != nil, "opened the microphone over a recording")
+        try await Task.sleep(for: .milliseconds(200))
+        try check(viewer.device.starts == starts && host.source.emit == nil && !viewer.status.listening,
+                  "a refused start reached the microphone or the Mac")
+        desk.release(.narration, by: self)
+        try checkSilent()
+
+        viewer.setListening(true, quiet: false)
+        try await wait("listening after the recording") { viewer.status.listening }
+        try check(desk.claim(.dictation, by: self, stop: {}) && !viewer.listening && !viewer.device.playing,
+                  "dictation left the Mac playing")
+        try check(viewer.resume == nil, "dictation left a card")
+        try await wait("Mac told to stop") { !viewer.status.listening && host.source.emit == nil }
+        viewer.setListening(true, quiet: false)
+        try check(!viewer.listening && desk.active == [.dictation], "played over dictation")
+        desk.release(.dictation, by: self)
+        try checkSilent()
+
+        // Sound that stopped by itself waits on its card until the recording is over.
+        viewer.setListening(true, quiet: false)
+        try await wait("listening before a call") { viewer.status.listening }
+        viewer.device.onInterruption?(.interruption)
+        try check(viewer.resume?.reason == .interruption && desk.active.isEmpty, "a call kept the audio desk")
+        try await wait("Mac told about the call") { !viewer.status.listening }
+        try check(desk.claim(.narration, by: self, stop: {}), "the card kept the audio desk")
+        let sent = packets()
+        try check(viewer.resumeListening() && viewer.resumeProblem == .recording && viewer.resume != nil &&
+                  !viewer.listening && !viewer.device.playing, "resumed over a recording")
+        try check(sent().isEmpty && desk.active == [.narration], "a refused resume reached the Mac")
+        desk.release(.narration, by: self)
+        // Sound that fails to start leaves the desk free for a recording.
+        viewer.device.refusal = .inUse
+        try check(viewer.resumeListening() && viewer.resumeProblem == .inUse && desk.active.isEmpty,
+                  "a failed start still holds the audio desk")
+        viewer.device.refusal = nil
+        try check(viewer.resumeListening() && viewer.listening && viewer.resume == nil && desk.active == [.listening],
+                  "resume after the recording")
+        try await wait("listening after the card") { viewer.status.listening }
+        viewer.setListening(false, quiet: false)
+        try await wait("stopped by hand") { !viewer.status.listening && host.source.emit == nil }
         try checkSilent()
     }
 
@@ -1747,7 +1935,16 @@ private final class CompanionSessionTests {
         macFocus = 2
         host.source.onInterruption?(SourceFailure.route)
         try await wait("older viewer issue") { received.contains(.issue(.audioUnavailable)) }
+        // Changes on the Mac that a newer viewer hears about at once.
+        try FileManager.default.removeItem(at: driver)
+        cover.engineOutput("INFO viewer{id=4}: stream: SetActiveDisplay display_id=Some(1)\n")
+        try await Task.sleep(for: .milliseconds(250))
+        cover.engineOutput("INFO viewer{id=4}: stream: encoder starting display_id=Some(71) fps=30\n")
+        // Nor may it darken a screen, since it could not be told about it.
+        old.send(.feature(name: ScreenCoverMessage.name, payload: try JSONEncoder().encode(ScreenCoverRequest(dark: true))))
         try await Task.sleep(for: .milliseconds(150))
+        try check(screens.covers.isEmpty, "covered for a viewer that never said hello")
+        try installDriver()
         let features = received.filter { if case .feature = $0 { true } else { false } }
         try check(features.isEmpty && old.ready, "sent a feature nobody asked for: \(features)")
         old.close()
@@ -1799,15 +1996,20 @@ private final class CompanionSessionTests {
         let restores = displays.restores
         try await startWorkspace()
         try await startAudio()
+        try await darken()
         NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
         try await wait("host termination") { host.stopped && viewer.state == .offline }
         try checkCleared(.offline)
+        try check(screens.covers.isEmpty, "covers survived termination")
         try check(displays.restores == restores + 1, "termination did not restore exactly once")
         try check(remembered == [MemoryKey.viewerAccount(address: Loopback.address)], "verified address forgotten early")
         var forgot = false
         viewer.onForget = { forgot = true }
+        viewer.macName = "Studio"
         viewer.forget()
         try check(forgot && remembered.isEmpty && !viewer.requiresIdentity(Loopback.address), "forget kept the check")
+        try check(ViewReferenceStore.shared.forgotten == [[Loopback.address, "Studio"]],
+                  "a forgotten pairing kept its remembered view")
         host.revoke()
         try checkCleared(.unpaired)
         try check(!host.enabled && MemoryDefaults.standard.values.isEmpty &&

@@ -38,6 +38,7 @@ import CoreVideo
 import CoreImage
 import ImageIO
 import Security
+import VideoToolbox
 import CryptoKit
 #if canImport(UIKit)
 import UIKit
@@ -287,6 +288,49 @@ public final class StreamSession: ObservableObject {
             return state.snapshot
         }
         pending?.reply.finish()
+        endPicture()
+    }
+
+    private struct PictureRequest {
+        let id = UUID()
+        let reply: AsyncStream<CGImage>.Continuation
+    }
+
+    private func endPicture(_ id: UUID? = nil) {
+        output.withLock { state -> PictureRequest? in
+            guard let request = state.picture, id == nil || request.id == id else { return nil }
+            state.picture = nil
+            return request
+        }?.reply.finish()
+    }
+
+    /// One picture at stream size, decoded after this call. A still Mac sends
+    /// no video by itself, so ask for a keyframe. Nil within two seconds when
+    /// nothing current arrives, and always while input is refused.
+    func currentPicture() async -> CGImage? {
+        guard let connection = pixelConnection, !isBackgrounded, !Task.isCancelled,
+              videoReady else { return nil }
+        endPicture()
+        let (stream, reply) = AsyncStream<CGImage>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let request = PictureRequest(reply: reply)
+        output.withLock { $0.picture = request }
+        sendControl(.requestKeyframe)
+        let timeout = Task {
+            try? await Task.sleep(for: .seconds(2))
+            reply.finish()
+        }
+        defer {
+            timeout.cancel()
+            endPicture(request.id)
+        }
+        let generation = output.withLock { $0.generation }
+        for await image in stream {
+            guard pixelConnection === connection, !isBackgrounded, !Task.isCancelled,
+                  output.withLock({ $0.generation }) == generation,
+                  videoReady else { return nil }
+            return image
+        }
+        return nil
     }
 
 #if canImport(UIKit)
@@ -332,6 +376,7 @@ public final class StreamSession: ObservableObject {
         var handler: ((CVPixelBuffer, UInt64) -> Void)?
         var thumbnailEnabled = false
         var snapshot: SnapshotRequest?
+        var picture: PictureRequest?
         var lastThumbnailTime: CFAbsoluteTime = 0
         var canvas: CGSize = .zero
         var count = 0
@@ -506,6 +551,18 @@ public final class StreamSession: ObservableObject {
                 let size = CGSize(width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb))
                 guard let frame = output.withLockUnchecked({ $0.record(size, captureUs: ts, on: conn) }) else { return }
                 let generation = frame.generation
+                if let request = output.withLock({ state in
+                    defer { state.picture = nil }
+                    return state.picture
+                }) {
+                    nonisolated(unsafe) let pb = pb
+                    Task.detached(priority: .userInitiated) {
+                        var image: CGImage?
+                        VTCreateCGImageFromCVPixelBuffer(pb, options: nil, imageOut: &image)
+                        if let image { request.reply.yield(image) }
+                        request.reply.finish()
+                    }
+                }
                 if frame.resize {
                     // It may reach the glass before the main actor gets here.
                     let decoded = ProcessInfo.processInfo.systemUptime

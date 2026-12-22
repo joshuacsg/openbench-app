@@ -41,7 +41,12 @@ struct HostCompanionControls: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if companion.enabled, let undo = clipboard.undo { ClipboardUndoControls(undo: undo) }
+            if companion.enabled {
+                if let undo = clipboard.undo { ClipboardUndoControls(undo: undo) }
+                HostAccessOptions()
+                ScreenCoverControls(cover: HostFeatures.screenCover)
+                MicrophoneSetupButton(setup: HostFeatures.microphoneSetup, sharing: companion.status.microphone)
+            }
             if !streaming {
                 Button {
                     pairing = true

@@ -145,8 +145,8 @@ final class EngineControl: ObservableObject {
                 process.standardOutput = output
                 process.standardError = FileHandle.nullDevice
                 guard (try? process.run()) != nil else { continuation.resume(returning: nil); return }
-                let id = process.processIdentifier
-                let limit = DispatchWorkItem { kill(id, SIGKILL) }
+                // Still running means not reaped, so the id can't have been reused.
+                let limit = DispatchWorkItem { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
                 DispatchQueue.global().asyncAfter(deadline: .now() + 5, execute: limit)
                 let text = output.fileHandleForReading.readDataToEndOfFile()
                 process.waitUntilExit()

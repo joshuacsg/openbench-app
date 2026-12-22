@@ -76,6 +76,7 @@ struct MinimapView: View {
     let onZoomChanged: (CGFloat) -> Void
     @Binding var isVisible: Bool
     @ObservedObject var assist: InputAssist
+    var recall: ViewRecall?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var left = false
@@ -115,6 +116,7 @@ struct MinimapView: View {
                             .accessibilityLabel("Fit entire display")
                             .disabled(viewportScale <= 1.01)
                         }
+                        if let recall { ViewRecallMenu(recall: recall) }
                         Button { isVisible = false } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .frame(width: 44, height: 44).contentShape(Rectangle())

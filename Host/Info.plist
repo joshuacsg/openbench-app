@@ -23,6 +23,8 @@
 	<string>Local network access lets viewers discover and connect to this Mac.</string>
 	<key>NSScreenCaptureUsageDescription</key>
 	<string>This app captures your Mac’s screen to stream it live to connected viewers.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>When you allow it, the paired viewer can request the one file you selected in Finder.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Share this Mac’s audio with the paired viewer when you enable listening.</string>
 </dict>

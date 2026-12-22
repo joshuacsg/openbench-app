@@ -112,7 +112,10 @@ final class ExternalDisplayController: ObservableObject {
 
     /// Persisted the same way as iPadMode.
     @Published var monitorRotation: MonitorRotation {
-        didSet { UserDefaults.standard.set(monitorRotation.rawValue, forKey: Self.rotationKey) }
+        didSet {
+            UserDefaults.standard.set(monitorRotation.rawValue, forKey: Self.rotationKey)
+            room.handle(.rotated)
+        }
     }
     private static let rotationKey = "externalDisplay.rotation"
 
@@ -134,6 +137,8 @@ final class ExternalDisplayController: ObservableObject {
     /// The monitor's own connection to the host. Long-lived; connected
     /// and disconnected as the monitor / iPad session come and go.
     let monitorSession = StreamSession()
+    /// Holds one picture on the monitor while the iPad stays live.
+    let room: RoomHoldModel
     private let controlRepeater = ControlMessageRepeater()
 
     /// The display the iPad session is showing — the monitor defaults
@@ -180,6 +185,7 @@ final class ExternalDisplayController: ObservableObject {
         arrangement = UserDefaults.standard.data(forKey: Self.arrangementKey)
             .flatMap { try? JSONDecoder().decode(DisplayArrangement.self, from: $0) }
             ?? DisplayArrangement()
+        room = RoomHoldModel(session: monitorSession)
         // Without a distinct SNI, Network.framework would fold this
         // session into the iPad session's QUIC connection (same process,
         // endpoint and parameters) instead of opening a second viewer.
@@ -194,6 +200,9 @@ final class ExternalDisplayController: ObservableObject {
         // Views observe only the controller; surface the monitor
         // session's stats/state changes through it.
         monitorSession.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+        room.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
 
@@ -308,7 +317,8 @@ final class ExternalDisplayController: ObservableObject {
     /// Link handed to the iPad's input view so its trackpad cursor can
     /// cross onto the monitor (Second screen mode only).
     var secondScreenLink: InputCaptureView.TrackpadLink? {
-        guard let sizes = arrangedSizes else { return nil }
+        // Nobody can see a pointer on a held monitor.
+        guard !room.state.engaged, let sizes = arrangedSizes else { return nil }
         let rects = arrangement.rects(iPad: sizes.iPad, monitor: sizes.monitor)
         return .init(localRect: rects.iPad, remoteRect: rects.monitor,
                      remoteCanvasSize: monitorSession.canvasSize)
@@ -347,13 +357,16 @@ final class ExternalDisplayController: ObservableObject {
             .sink { [weak self] _ in self?.reconcile() }
             .store(in: &primaryCancellables)
         reconcile()
+        room.handle(.sessionEnded)
     }
 
     func detachPrimary(_ session: StreamSession) {
         guard primary === session else { return }
         primaryCancellables.removeAll()
         primary = nil
+        // Stop the monitor's stream before its hold ends with the session.
         reconcile()
+        room.handle(.sessionEnded)
     }
 
     // MARK: - Monitor scene lifecycle (called by ExternalDisplaySceneDelegate)
@@ -361,17 +374,20 @@ final class ExternalDisplayController: ObservableObject {
     func monitorSceneDidConnect(foreground: Bool) {
         sceneAttached = true
         sceneForeground = foreground
+        room.handle(.displayReturned)
         updateMonitorConnected()
     }
 
     func monitorSceneForegroundChanged(_ foreground: Bool) {
         sceneForeground = foreground
+        room.handle(foreground ? .foreground : .background)
         updateMonitorConnected()
     }
 
     func monitorSceneDidDisconnect() {
         sceneAttached = false
         sceneForeground = false
+        room.handle(.displayRemoved)
         updateMonitorConnected()
     }
 
@@ -443,7 +459,10 @@ final class ExternalDisplayController: ObservableObject {
     }
 
     private func monitorStateChanged(_ state: StreamSession.ConnectionState) {
-        if state != .connected { controlRepeater.cancelAll() }
+        if state != .connected {
+            controlRepeater.cancelAll()
+            room.handle(.streamLost)
+        }
         // Ignore stale deliveries after we've already stood down.
         guard !isParked, isActive,
               monitorSession.state != .disconnected else { return }

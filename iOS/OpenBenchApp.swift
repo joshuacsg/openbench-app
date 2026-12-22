@@ -33,6 +33,8 @@ final class FastPortAppDelegate: NSObject, UIApplicationDelegate {
         ViewerAuth.pairedKey = { ViewerPairings.saved.proofKey(CompanionKey.viewerAccount(address: $0)) }
         ViewerAuth.pairedKeys = { ViewerPairings.saved.proofKeys() }
         ViewerAuth.foundMac = { ViewerPairings.saved.learn($1, at: CompanionKey.viewerAccount(address: $0)) }
+        // Opening the store deletes a remembered view that has expired.
+        _ = ViewReferenceStore.shared
         return true
     }
 

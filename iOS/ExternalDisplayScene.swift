@@ -122,18 +122,21 @@ struct ExternalDisplayView: View {
             Color.black.ignoresSafeArea()
 
             rotated {
-                if session.state == .connected {
-                    MetalVideoView(session: session)
-                    cursorOverlay
-                    if !session.identity.showsPicture {
-                        Color.black
+                if controller.room.state.roomDrawsVideo {
+                    if session.state == .connected {
+                        MetalVideoView(session: session, onRenderer: controller.room.roomRenderer)
+                        MonitorCursorOverlay(controller: controller)
+                        if !session.identity.showsPicture {
+                            Color.black
+                            idleScreen
+                        } else if let hold = session.inputHold {
+                            staleNotice(hold)
+                        }
+                    } else {
                         idleScreen
-                    } else if let hold = session.inputHold {
-                        heldPicture(hold)
                     }
-                } else {
-                    idleScreen
                 }
+                heldPicture
             }
         }
         .statusBarHidden()
@@ -158,7 +161,7 @@ struct ExternalDisplayView: View {
     }
 
     /// The monitor takes no touches. Resume is on the device in hand.
-    private func heldPicture(_ hold: StreamSession.InputHold) -> some View {
+    private func staleNotice(_ hold: StreamSession.InputHold) -> some View {
         ZStack(alignment: .bottom) {
             Color.black.opacity(hold == .waiting ? 0.55 : 0)
             Text(hold == .ready ? "Picture is current. Check it, then resume."
@@ -172,24 +175,15 @@ struct ExternalDisplayView: View {
         .ignoresSafeArea()
     }
 
-    /// Software cursor at the trackpad's authoritative position, mapped
-    /// from canvas pixels into the aspect-fitted video rect.
-    private var cursorOverlay: some View {
-        GeometryReader { geo in
-            if controller.monitorShowsCursor,
-               let cursor = controller.monitorCursor,
-               session.canvasSize.width > 0, session.canvasSize.height > 0 {
-                let canvas = session.canvasSize
-                let scale = min(geo.size.width / canvas.width, geo.size.height / canvas.height)
-                let originX = (geo.size.width - canvas.width * scale) / 2
-                let originY = (geo.size.height - canvas.height * scale) / 2
-                CursorCrosshair()
-                    .frame(width: 24, height: 24)
-                    .position(x: originX + cursor.x * scale, y: originY + cursor.y * scale)
+    /// Opaque, because during a confirmed resume the video already draws
+    /// underneath and may have another shape.
+    @ViewBuilder private var heldPicture: some View {
+        if controller.room.state.engaged {
+            Color.black
+            if controller.room.state.output == .image, let picture = controller.room.picture {
+                Image(decorative: picture, scale: 1).resizable().scaledToFit()
             }
         }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
     }
 
     private var idleScreen: some View {
@@ -219,5 +213,29 @@ struct ExternalDisplayView: View {
             return "The host has reached its viewer limit.\nDisconnect another viewer, then retry from the iPad."
         case .wrongMac: return String(localized: "This isn’t your paired Mac.")
         }
+    }
+}
+
+/// Software cursor at the trackpad's authoritative position, mapped from
+/// canvas pixels into the aspect-fitted video rect.
+struct MonitorCursorOverlay: View {
+    @ObservedObject var controller: ExternalDisplayController
+
+    var body: some View {
+        GeometryReader { geo in
+            let canvas = controller.monitorSession.canvasSize
+            if controller.monitorShowsCursor,
+               let cursor = controller.monitorCursor,
+               canvas.width > 0, canvas.height > 0 {
+                let scale = min(geo.size.width / canvas.width, geo.size.height / canvas.height)
+                let originX = (geo.size.width - canvas.width * scale) / 2
+                let originY = (geo.size.height - canvas.height * scale) / 2
+                CursorCrosshair()
+                    .frame(width: 24, height: 24)
+                    .position(x: originX + cursor.x * scale, y: originY + cursor.y * scale)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 }
