@@ -475,7 +475,9 @@ private extension StreamSession {
         precondition(mac.input.last!.contains("after") && !mac.input.contains { $0.contains("rm ") || $0.contains("secret") })
 
         // Behind a sheet the picture never reaches the glass. Decoding still counts.
-        isPictureCovered = true
+        var covered = true
+        isPictureCovered = { covered }
+        try await Task.sleep(for: .milliseconds(100))
         glass.withLock { $0 = false }
         for _ in 0..<12 {
             manager.textInput("x")
@@ -483,7 +485,7 @@ private extension StreamSession {
             precondition(acceptsNewInput, "A sheet over the picture was taken for a freeze")
         }
         glass.withLock { $0 = true }
-        isPictureCovered = false
+        covered = false
         try await Task.sleep(for: .milliseconds(700))
         precondition(acceptsNewInput)
 

@@ -97,6 +97,11 @@
 		2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 272CE6A158C36727F7E76480 /* HostFeatures.swift */; };
 		C2C8C206B2031E8693FE8EC9 /* PictureFreshness.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A1DC3B812DD674C6ABC69AF /* PictureFreshness.swift */; };
 		A6AF8617FD8BE2EF51737454 /* PictureFreshness.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A1DC3B812DD674C6ABC69AF /* PictureFreshness.swift */; };
+		45FC281AC2E8039AE19FC17A /* PictureHoldCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16BBEAEDF62F67BFC35E21EC /* PictureHoldCard.swift */; };
+		5C45D571F549A137D761F8FB /* PictureHoldCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16BBEAEDF62F67BFC35E21EC /* PictureHoldCard.swift */; };
+		587858FDDEB5F2AF01DBA88F /* InputLease.swift in Sources */ = {isa = PBXBuildFile; fileRef = 414A8FF2BD039653E2E6781A /* InputLease.swift */; };
+		7CBFD4DC83272B63D5484DD5 /* InputLease.swift in Sources */ = {isa = PBXBuildFile; fileRef = 414A8FF2BD039653E2E6781A /* InputLease.swift */; };
+		743BDCA89C07835FA1D58890 /* InputLeaseHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC4A8B7137E1307AADDFBE2E /* InputLeaseHost.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -221,6 +226,9 @@
 		097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "MacHost/InfoPlist.xcstrings"; sourceTree = "<group>"; };
 		272CE6A158C36727F7E76480 /* HostFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostFeatures.swift"; sourceTree = SOURCE_ROOT; };
 		2A1DC3B812DD674C6ABC69AF /* PictureFreshness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/PictureFreshness.swift"; sourceTree = SOURCE_ROOT; };
+		16BBEAEDF62F67BFC35E21EC /* PictureHoldCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/Views/PictureHoldCard.swift"; sourceTree = SOURCE_ROOT; };
+		414A8FF2BD039653E2E6781A /* InputLease.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/InputLease.swift"; sourceTree = SOURCE_ROOT; };
+		AC4A8B7137E1307AADDFBE2E /* InputLeaseHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/InputLeaseHost.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -279,6 +287,7 @@
 				3B13B9A1194BDA9357982944 /* VirtualDisplayManager.swift */,
 				9393574903D9F46F93991D82 /* CGVirtualDisplayPrivate.h */,
 				272CE6A158C36727F7E76480 /* HostFeatures.swift */,
+				AC4A8B7137E1307AADDFBE2E /* InputLeaseHost.swift */,
 			);
 			path = Host;
 			sourceTree = "<group>";
@@ -294,6 +303,7 @@
 				BB0000FA57704700000000E1 /* DisplaySidebarView.swift */,
 				F57422E6B4E8129A70A3A3FD /* PasteModalView.swift */,
 				2812EE95D69353BD67BC641D /* TrustPromptView.swift */,
+				16BBEAEDF62F67BFC35E21EC /* PictureHoldCard.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -340,6 +350,7 @@
 				830648C7ACFC659CA3F4F211 /* VideoDecoder.swift */,
 				35409DEB19C4CE01406E4BCD /* Views */,
 				2A1DC3B812DD674C6ABC69AF /* PictureFreshness.swift */,
+				414A8FF2BD039653E2E6781A /* InputLease.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -606,6 +617,8 @@
 				CAFECE000000000000000015 /* ViewerIntent.swift in Sources */,
 				CAFECE000000000000000018 /* RemoteProtocol.swift in Sources */,
 				C2C8C206B2031E8693FE8EC9 /* PictureFreshness.swift in Sources */,
+				45FC281AC2E8039AE19FC17A /* PictureHoldCard.swift in Sources */,
+				587858FDDEB5F2AF01DBA88F /* InputLease.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -627,6 +640,8 @@
 				4A51599B65F9B27906A59E12 /* VirtualDisplay.swift in Sources */,
 				DCA747CD47B7D686717B58D4 /* VirtualDisplayManager.swift in Sources */,
 				2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */,
+				7CBFD4DC83272B63D5484DD5 /* InputLease.swift in Sources */,
+				743BDCA89C07835FA1D58890 /* InputLeaseHost.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -655,6 +670,7 @@
 				B747E2E7EF3CF5A33C2E6714 /* TrustPromptView.swift in Sources */,
 				41776C115DA30269166664E5 /* VideoDecoder.swift in Sources */,
 				A6AF8617FD8BE2EF51737454 /* PictureFreshness.swift in Sources */,
+				5C45D571F549A137D761F8FB /* PictureHoldCard.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

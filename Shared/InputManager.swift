@@ -292,6 +292,9 @@ public final class InputManager: ObservableObject {
     /// Keys likewise, with the modifiers they were pressed with.
     private(set) var keysDown: [String: UInt16] = [:]
 
+    /// A pen stroke is a held left button that travels its own way.
+    var penDown = false
+
     /// Let go of every held button and key once.
     public func releaseHeld() {
         for button in buttonsDown { mouseButton(button, pressed: false) }

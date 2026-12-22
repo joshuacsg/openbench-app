@@ -125,6 +125,7 @@ struct ExternalDisplayView: View {
                 if session.state == .connected {
                     MetalVideoView(session: session)
                     cursorOverlay
+                    if let hold = session.inputHold { heldPicture(hold) }
                 } else {
                     idleScreen
                 }
@@ -147,6 +148,20 @@ struct ExternalDisplayView: View {
                 .frame(width: size.width, height: size.height)
                 .rotationEffect(.degrees(rotation.degrees))
                 .position(x: geo.size.width / 2, y: geo.size.height / 2)
+        }
+        .ignoresSafeArea()
+    }
+
+    /// The monitor takes no touches. Resume is on the device in hand.
+    private func heldPicture(_ hold: StreamSession.InputHold) -> some View {
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(hold == .ready ? 0 : 0.55)
+            Text(hold == .ready ? "Picture is current. Check it, then resume." : "Picture paused. Input stopped.")
+                .font(.system(.title2, design: .rounded, weight: .medium))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 24).padding(.vertical, 14)
+                .background(.black.opacity(0.7), in: Capsule())
+                .padding(40)
         }
         .ignoresSafeArea()
     }

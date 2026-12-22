@@ -553,6 +553,9 @@ struct StreamView: View {
     @StateObject private var inputManager = InputManager()
     @StateObject private var clipboardManager = ClipboardManager()
     @State private var controlRepeater = ControlMessageRepeater()
+#if canImport(UIKit)
+    @State private var inputLease = InputLeaseSender()
+#endif
 
     /// Currently selected display ID (nil = Unified / host decides).
     @State private var selectedDisplayID: UInt32? = nil
@@ -718,7 +721,7 @@ struct StreamView: View {
             .onChange(of: adaptiveRequest) { _, next in companion.resize(next) }
             .onChange(of: companion.status.textFocused) { _, focused in
                 guard focused, profile.autoKeyboard, !showKeys, !presentingControls,
-                      viewerPhase == .active, pillSession.videoReady else { return }
+                      viewerPhase == .active, pillSession.acceptsNewInput else { return }
                 showKeyboard = true
             }
             .onChange(of: showPasteModal) { _, open in
@@ -753,7 +756,7 @@ struct StreamView: View {
                     inputManager: inputManager,
                     profile: profile,
                     surfaces: inputSurfaces,
-                    showKeyboard: showKeyboard && pillSession.videoReady
+                    showKeyboard: showKeyboard && pillSession.acceptsNewInput
                 )
                 .padding(.horizontal, 8)
                 .padding(.top, topInset)
@@ -939,8 +942,9 @@ struct StreamView: View {
 
             // Apple Pencil → dedicated pen flow (pressure + tilt at
             // 240 Hz, isolated from pixel traffic).
-            inputManager.sendStylus = { [weak session, weak external] sample in
+            inputManager.sendStylus = { [weak session, weak external, weak inputManager] sample in
                 guard let session else { return }
+                inputManager?.penDown = sample.phase == 1 || sample.phase == 2
                 (external?.inputSession(primary: session) ?? session).sendStylusSample(sample)
             }
 #else
@@ -991,6 +995,15 @@ struct StreamView: View {
 
             // Incoming ClipboardSync from host → write to local clipboard.
 #if canImport(UIKit)
+            inputLease.start(held: { [weak inputManager, weak companion] in
+                guard let inputManager, companion?.acceptsInput() == true else { return InputLease() }
+                return InputLease(buttons: inputManager.buttonsDown.union(inputManager.penDown ? [0] : []).sorted(),
+                                  keys: inputManager.keysDown.keys.sorted())
+            }, send: { [weak companion] in companion?.send($0, to: InputLease.feature) ?? false })
+            companion.acceptsInput = { [weak session, weak external] in
+                guard let session else { return false }
+                return (external?.inputSession(primary: session) ?? session).acceptsNewInput
+            }
             let preferences = $profile
             companion.clipboard.receive = { [weak clipboardManager] text in
                 guard UIApplication.shared.applicationState == .active,
@@ -1016,6 +1029,7 @@ struct StreamView: View {
             cancelAttachmentSend()
             cancelInput()
             companion.clipboard.receive = nil
+            inputLease.stop()
             companion.stop()
             CompanionBridge.shared.removeSession(watchSessionID)
             external.detachPrimary(session)
@@ -1032,7 +1046,7 @@ struct StreamView: View {
     }
 
     private var canTransfer: Bool {
-        session.state == .connected && pillSession.videoReady
+        session.state == .connected && pillSession.acceptsNewInput
     }
 
     private var streamingView: some View {
@@ -1083,8 +1097,22 @@ struct StreamView: View {
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: pendingPasteItems.count)
 #endif
-        .allowsHitTesting(pillSession.videoReady)
-        .accessibilityHidden(!pillSession.videoReady)
+        .allowsHitTesting(pillSession.videoReady && heldSession == nil)
+        .accessibilityHidden(!pillSession.videoReady || heldSession != nil)
+        // The gate is shut by now. Then let go of what was held.
+        .onChange(of: heldSession == nil) { _, free in
+            if !free { releaseInput() }
+        }
+        .overlay {
+            if pillSession.videoReady, let held = heldSession {
+                PictureHoldCard(session: held, onMonitor: held !== session, close: disconnectViewer) {
+                    // Whatever was pressed over the frozen picture stays unsent.
+                    releaseInput()
+                    held.resumeInput()
+                }
+                .transition(.opacity)
+            }
+        }
         .overlay {
             if !pillSession.videoReady {
                 ZStack {
@@ -1097,6 +1125,25 @@ struct StreamView: View {
         // overlays the stream instead of squeezing the video into the
         // space above it.
         .ignoresSafeArea(.keyboard)
+    }
+
+    /// The frozen session that stopped input: where input goes, or what is shown.
+    private var heldSession: StreamSession? {
+#if canImport(UIKit)
+        [external.inputSession(primary: session), pillSession].first { $0.inputHold != nil }
+#else
+        session.inputHold == nil ? nil : session
+#endif
+    }
+
+    /// Release buttons, keys, gestures, a pen stroke and drag lock, and drop
+    /// work that would act on the Mac.
+    private func releaseInput() {
+#if canImport(UIKit)
+        cancelAttachmentSend()
+        cancelInput()
+#endif
+        inputManager.releaseHeld()
     }
 
     private func restoreDisplay(_ displays: [DisplayInfo]) {
@@ -1178,7 +1225,7 @@ struct StreamView: View {
                 canvasSize: session.canvasSize,
                 profile: profile,
                 surfaces: inputSurfaces,
-                showKeyboard: showKeyboard && session.videoReady,
+                showKeyboard: showKeyboard && session.acceptsNewInput,
                 trackpadMode: trackpadMode,
                 trackpadGestures: session.trackpadGestures,
                 viewportScale: viewportScale,
@@ -1275,7 +1322,7 @@ struct StreamView: View {
 
     private var watchRegistration: WatchRegistration {
         let available = viewerPhase == .active && !presentingControls && pendingPasteItems.isEmpty && session.trustPrompt == nil
-        return WatchRegistration(connected: pillSession.videoReady && available,
+        return WatchRegistration(connected: pillSession.acceptsNewInput && available,
                                  enabled: watchEnabled, monitor: monitorDrivesInput,
                                  preview: watchEnabled && watchPreviewEnabled)
     }
@@ -1293,7 +1340,7 @@ struct StreamView: View {
         CompanionBridge.shared.setSession(watchSessionID, connected: registration.connected,
             allowed: registration.enabled ? Set(WatchAction.allCases) : [],
             preview: capture) { [weak target, weak inputManager] action in
-            guard let inputManager, target?.videoReady == true,
+            guard let inputManager, target?.acceptsNewInput == true,
                   UserDefaults.standard.bool(forKey: "watch.controls") else { return false }
             switch action {
             case .previousSlide: inputManager.tapHostAction("ArrowLeft")
@@ -1654,7 +1701,7 @@ struct StreamView: View {
         ViewerCommandBar(hostKey: ViewerProfile.key(for: host),
                          bundleID: companion.status.bundleID, appName: companion.status.appName,
                          menuPaths: companion.menuPaths,
-                         connected: viewerPhase == .active && pillSession.videoReady,
+                         connected: viewerPhase == .active && pillSession.acceptsNewInput,
                          input: inputManager, isPresented: $showCommands,
                          refresh: companion.requestCommands, runMenu: companion.runMenu)
 
@@ -1964,9 +2011,13 @@ struct MetalVideoView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> MetalHostView {
         let view = MetalHostView()
-        session.onDecodedFrame = { [weak renderer = view.renderer] pb, _ in
-            renderer?.enqueue(pb)
+        session.onDecodedFrame = { [weak renderer = view.renderer] pb, captureUs in
+            renderer?.enqueue(pb, captureUs: captureUs)
         }
+        view.renderer?.onPresented = { [weak session] captureUs, time in
+            session?.picturePresented(captureUs: captureUs, at: time)
+        }
+        session.isPictureCovered = { [weak view] in view?.isCovered ?? true }
         return view
     }
 
@@ -1974,6 +2025,8 @@ struct MetalVideoView: UIViewRepresentable {
 
     class MetalHostView: UIView {
         var renderer: MetalRenderer?
+        /// Under a sheet, or out of the window behind a full-screen one.
+        var isCovered: Bool { window?.rootViewController.map { $0.presentedViewController != nil } ?? true }
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -2028,9 +2081,13 @@ struct MetalVideoView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> MetalHostView {
         let view = MetalHostView()
-        session.onDecodedFrame = { [weak renderer = view.renderer] pb, _ in
-            renderer?.enqueue(pb)
+        session.onDecodedFrame = { [weak renderer = view.renderer] pb, captureUs in
+            renderer?.enqueue(pb, captureUs: captureUs)
         }
+        view.renderer?.onPresented = { [weak session] captureUs, time in
+            session?.picturePresented(captureUs: captureUs, at: time)
+        }
+        session.isPictureCovered = { [weak view] in view?.isCovered ?? true }
         return view
     }
 
@@ -2038,6 +2095,8 @@ struct MetalVideoView: NSViewRepresentable {
 
     class MetalHostView: NSView {
         var renderer: MetalRenderer?
+        /// Minimized, on another Space or fully behind other windows.
+        var isCovered: Bool { window.map { !$0.occlusionState.contains(.visible) } ?? true }
 
         override init(frame: CGRect) {
             super.init(frame: frame)

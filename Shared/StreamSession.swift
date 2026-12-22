@@ -188,16 +188,10 @@ public final class StreamSession: ObservableObject {
     private var hostClock = HostClock()
     private var freshnessTimer: Timer?
 
-    /// Something else covers the picture (a sheet, another window), so it may
-    /// never reach the glass. A decoded frame has to do until it is visible.
-    public var isPictureCovered = false {
-        didSet {
-            guard isPictureCovered != oldValue else { return }
-            let covered = isPictureCovered
-            output.withLock { $0.covered = covered }
-            if !covered { freshness.input(at: ProcessInfo.processInfo.systemUptime) }
-        }
-    }
+    /// Whether a sheet or another window covers the picture, so it may never
+    /// reach the glass. A decoded frame has to do until it is visible again.
+    var isPictureCovered: (() -> Bool)?
+    private var pictureCovered = false
 
     /// True once any connection has reached `.ready`; gates the
     /// reconnect-only decode-pipeline reset. See RFC-0009 #2.
@@ -583,6 +577,12 @@ public final class StreamSession: ObservableObject {
 
     private func checkFreshness(at now: TimeInterval) {
         guard freshness.isChecking else { return }
+        let covered = isPictureCovered?() ?? false
+        if covered != pictureCovered {
+            pictureCovered = covered
+            output.withLock { $0.covered = covered }
+            if !covered { freshness.input(at: now) }
+        }
         let presented = output.withLock { state in
             defer { state.presented = nil }
             return state.presented
