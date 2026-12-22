@@ -40,6 +40,8 @@ private enum PointerNudgeTests {
         testSteps()
         testRegions()
         testClick()
+        testTapAfterNudge()
+        testPencilPosition()
         await testRepeat()
         testInterruption()
         print("Pointer nudge checks passed")
@@ -134,7 +136,10 @@ private enum PointerNudgeTests {
         }
         for _ in 0..<200 { nudge.step(.left) }
         precondition(map.apply(moves().last!) == origin && moves().count == 401)
+        var acts = 0
+        nudge.willAct = { acts += 1 }
         for _ in 0..<20 { nudge.step(.up) }
+        precondition(acts == 20, "Every move first stops a page that still glides")
         precondition(map.apply(moves().last!) == origin &- SIMD2(0, 20) && !input.holdsButton)
 
         // A move from any surface is the next starting point.
@@ -181,18 +186,74 @@ private enum PointerNudgeTests {
         let log = Log()
         nudge.step(.right)
         let target = input.lastMove!
+        var stopped = false
         // Observe one click through the same route.
         let send = input.sendControl!
         input.sendControl = { log.messages.append($0); send($0) }
         input.mouseMove(x: target.x, y: target.y)
         log.messages.removeAll()
+        nudge.willAct = { precondition(log.messages.isEmpty, "The glide ends before the click"); stopped = true }
         nudge.click()
+        precondition(stopped)
         input.cancelPendingControls()
         precondition(log.text == ["move \(target.x),\(target.y)", "move \(target.x),\(target.y)", "down 0", "up 0"])
         input.mouseButton(0, pressed: true)
         log.messages.removeAll()
         nudge.click()
         precondition(log.messages.isEmpty, "A held item is dropped by its owner, never clicked")
+    }
+
+    /// Tapping a trackpad surface clicks where the arrows left the pointer. The
+    /// plain way through view points loses pixels to truncation, and with them
+    /// whole Mac points.
+    static func testTapAfterNudge() {
+        let panes = [CGSize(width: 374, height: 442), CGSize(width: 374, height: 177), CGSize(width: 1024, height: 884)]
+        var lost = 0
+        for (canvas, points, scale) in [((1920, 1248), (1470, 956), 2.0), ((1920, 1080), (1920, 1080), 1.0)] {
+            let step = step(canvas, points: points, scale: scale)!
+            let map = EngineMap([((0, 0, Int32(canvas.0), Int32(canvas.1)), UInt32(Double(points.0) * scale),
+                                  UInt32(Double(points.1) * scale), 0, 0, scale)])
+            for pane in panes {
+                for (zoom, offset) in [(1.0, CGPoint.zero), (2.7, CGPoint(x: 31.4, y: -17.7))] {
+                    let view = TouchViewport(bounds: CGRect(origin: .zero, size: pane), zoomed: zoom, offset, canvas)
+                    let later = TouchViewport(bounds: CGRect(origin: .zero, size: pane), zoomed: zoom * 1.3, .zero, canvas)
+                    for x in 0..<points.0 {
+                        let y = x % points.1
+                        let pixel = CGPoint(x: step.x.pixel(for: x), y: step.y.pixel(for: y))
+                        var placed = PlacedPixel()
+                        let cursor = placed.place(pixel, in: view)
+                        let sent = placed.canvasPoint(cursor, in: view)
+                        precondition(sent == pixel && map.apply(SIMD2(Int32(sent.x), Int32(sent.y))) == [Int32(x), Int32(y)])
+                        // Zooming moves the cursor with the picture.
+                        precondition(placed.canvasPoint(later.viewPoint(view.canvasPoint(cursor)), in: later) == pixel)
+                        let plain = view.canvasPoint(cursor)
+                        if map.apply(SIMD2(Int32(plain.x), Int32(plain.y))) != [Int32(x), Int32(y)] { lost += 1 }
+                    }
+                }
+            }
+        }
+        precondition(lost > 1000, "The plain way must fail, or this proves nothing: \(lost)")
+        let view = TouchViewport(bounds: CGRect(x: 0, y: 0, width: 374, height: 442), zoomed: 1, .zero, (1920, 1248))
+        var placed = PlacedPixel()
+        var cursor = placed.place(CGPoint(x: 960, y: 624), in: view)
+        cursor.x += 0.5
+        precondition(placed.canvasPoint(cursor, in: view) == view.canvasPoint(cursor), "A slide ends it")
+        print("  \(lost) taps would have missed without the kept pixel")
+    }
+
+    /// The Pencil moves the Mac pointer too, so the arrows continue from there.
+    static func testPencilPosition() {
+        let (nudge, input, moves) = opened(canvas: (1920, 1080), points: (1920, 1080), scale: 1)
+        var sent = 0
+        input.sendStylus = { _ in sent += 1 }
+        func sample(_ x: Float, _ y: Float, phase: UInt8, predicted: Bool = false) {
+            input.stylus(StylusSampleData(strokeId: 1, seq: 0, phase: phase, x: x, y: y, pressure: 0.5, tiltX: 0, tiltY: 0,
+                                          predicted: predicted, timestampUs: 0))
+        }
+        sample(300.8, 200.2, phase: 1)
+        sample(900, 900, phase: 2, predicted: true)
+        precondition(input.lastMove == [301, 200] && sent == 2, "Predictions do not move the Mac pointer")
+        precondition(nudge.step(.right) && moves().last! == [302, 200])
     }
 
     static func testRepeat() async {
@@ -231,6 +292,12 @@ private enum PointerNudgeTests {
         precondition(input.lastMove == nil, "A new route starts without a position")
         nudge.open(on: input, center: [1, 1])
         precondition(!nudge.isOpen, "Nothing to nudge without a connection")
+    }
+}
+
+private extension TouchViewport {
+    init(bounds: CGRect, zoomed zoom: Double, _ offset: CGPoint, _ canvas: (Int, Int)) {
+        self.init(bounds: bounds, canvas: CGSize(width: canvas.0, height: canvas.1), zoom: zoom, offset: offset)
     }
 }
 

@@ -13,6 +13,8 @@ private enum ThumbControlTests {
         testWholeUnits()
         testGeometry()
         testPadPlacement()
+        testPadLayout()
+        testMinimapCorner()
         print("Thumb control checks passed")
     }
 
@@ -139,6 +141,87 @@ private enum ThumbControlTests {
         }
         precondition(ThumbControlGeometry(pane: panes[4], edge: .left) == nil)
         precondition(ThumbControlGeometry(pane: panes[5], edge: .right) == nil)
+    }
+
+    private static func insets(_ pane: CGSize, _ edge: ThumbEdge) -> (left: CGFloat, right: CGFloat) {
+        guard ThumbControlGeometry(pane: pane, edge: edge) != nil else { return (12, 12) }
+        return edge == .left ? (80, 12) : (12, 80)
+    }
+
+    /// Where the overlay puts the pad on its own side.
+    private static func pad(_ layout: NudgePadLayout, _ pane: CGSize, _ edge: ThumbEdge) -> CGRect {
+        let inset = insets(pane, edge)
+        return CGRect(x: edge == .left ? inset.left : pane.width - inset.right - layout.width,
+                      y: pane.height - NudgePadLayout.bottom - layout.height, width: layout.width, height: layout.height)
+    }
+
+    /// Four 44 pt arrows stay in the picture and beside the strip in every
+    /// pane the keys and the separate pad leave.
+    static func testPadLayout() {
+        var seen = [NudgePadLayout]()
+        for width in stride(from: CGFloat(304), through: 1366, by: 10) {
+            for height in stride(from: CGFloat(200), through: 1000, by: 25) {
+                for padHeight: CGFloat? in [nil, 186, 500] {
+                    for keysHeight: CGFloat? in [nil, 244] {
+                        let pane = InputDeckGeometry(size: CGSize(width: width, height: height),
+                                                     padHeight: padHeight, keysHeight: keysHeight).video
+                        for edge in [ThumbEdge.off, .left, .right] {
+                            guard let layout = NudgePadLayout.fitting(pane: pane, insets: insets(pane, edge)) else {
+                                precondition(pane.height < 124 && pane.width < 364, "Not offered at \(pane)")
+                                continue
+                            }
+                            if !seen.contains(layout) { seen.append(layout) }
+                            let frame = pad(layout, pane, edge)
+                            precondition(CGRect(origin: .zero, size: pane).contains(frame), "\(layout) at \(pane)")
+                            if let strip = ThumbControlGeometry(pane: pane, edge: edge) {
+                                precondition(!frame.intersects(strip.strip) && !frame.intersects(strip.button))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        precondition(seen.count == 3)
+        // A 390 pt phone with the Mac keys and the separate pad open.
+        let phone = CGSize(width: 374, height: 177)
+        precondition(NudgePadLayout.row.width > phone.width - 92, "One row does not fit beside the strip")
+        precondition(NudgePadLayout.fitting(pane: phone, insets: insets(phone, .right)) == .twoRows)
+        precondition(NudgePadLayout.fitting(pane: phone, insets: (12, 12)) == .row)
+        precondition(NudgePadLayout.fitting(pane: CGSize(width: 300, height: 100), insets: (12, 12)) == nil)
+    }
+
+    /// The minimap opens lower right, where the strip and the pad also are.
+    static func testMinimapCorner() {
+        let canvas = CGSize(width: 1920, height: 1248)
+        func panel(_ pane: CGSize, _ taken: [CGRect], left: Bool = false, top: Bool = false) -> CGRect {
+            let layout = MinimapLayout(bounds: pane, canvas: canvas)
+            let corner = layout.corner(left: left, top: top, avoiding: taken)
+            let middle = layout.center(left: corner.left, top: corner.top)
+            return CGRect(x: middle.x - layout.panel.width / 2, y: middle.y - layout.panel.height / 2,
+                          width: layout.panel.width, height: layout.panel.height)
+        }
+        let phone = CGSize(width: 374, height: 442)
+        let usual = panel(phone, [])
+        precondition(usual.midX > 187 && usual.midY > 221, "Lower right when nothing is in the way")
+        precondition(panel(phone, [], left: true, top: true).midX < 187)
+        for pane in [phone, CGSize(width: 374, height: 177), CGSize(width: 393, height: 681), CGSize(width: 744, height: 250),
+                     CGSize(width: 1024, height: 884)] {
+            for edge in [ThumbEdge.left, .right] {
+                let strip = ThumbControlGeometry(pane: pane, edge: edge)!
+                let button = CGRect(x: edge == .left ? 24 : pane.width - 24 - 110, y: pane.height - 52, width: 110, height: 44)
+                let layout = NudgePadLayout.fitting(pane: pane, insets: insets(pane, edge))!
+                for nudge in [button, pad(layout, pane, edge)] {
+                    let taken = [strip.strip, strip.button, nudge]
+                    for (left, top) in [(false, false), (true, false), (false, true), (true, true)] {
+                        let map = panel(pane, taken, left: left, top: top)
+                        precondition(CGRect(origin: .zero, size: pane).contains(map))
+                        precondition(!taken.contains { $0.intersects(map) }, "\(map) covers \(taken) in \(pane)")
+                    }
+                }
+            }
+        }
+        let strip = ThumbControlGeometry(pane: phone, edge: .right)!
+        precondition(usual.intersects(strip.strip), "The usual corner would be covered")
     }
 
     static func testPadPlacement() {

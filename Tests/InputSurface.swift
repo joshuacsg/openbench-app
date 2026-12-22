@@ -35,6 +35,8 @@ final class Rig: ObservableObject {
     @Published var zoom: CGFloat = 1
     @Published var offset = CGPoint.zero
     @Published var displayID: UInt32? = 1
+    @Published var keys = false
+    @Published var minimap = false
     let session = StreamSession()
     let input = InputManager()
     let surfaces = NSHashTable<InputCaptureView>.weakObjects()
@@ -42,6 +44,7 @@ final class Rig: ObservableObject {
     let assist = InputAssist()
     let companion = ViewerCompanion()
     var log: [ControlMessage] = []
+    var pen: [UInt8] = []
 
     init() {
         session.canvasSize = CGSize(width: 1920, height: 1248)
@@ -50,7 +53,10 @@ final class Rig: ObservableObject {
         connect()
     }
 
-    func connect() { input.sendControl = { [weak self] in self?.log.append($0) } }
+    func connect() {
+        input.sendControl = { [weak self] in self?.log.append($0) }
+        input.sendStylus = { [weak self] in self?.pen.append($0.phase) }
+    }
 
     var picture: InputCaptureView { assist.picture! }
     var pad: InputCaptureView? { surfaces.allObjects.first { $0.constrainTrackpadToCanvas && $0.window != nil } }
@@ -68,6 +74,14 @@ final class Rig: ObservableObject {
             if state == "nudge-small-right" { session.canvasSize = CGSize(width: 1280, height: 832) }
             try? await Task.sleep(for: .milliseconds(500))
             assist.nudge.open(on: input, center: [960, 624])
+        case "short-right", "short-small-right", "minimap-right", "minimap-pad-right", "minimap-short-right":
+            profile.oneHand.nudge = true
+            profile.dedicatedPad = !state.hasPrefix("minimap-pad")
+            keys = state.contains("short")
+            minimap = state.hasPrefix("minimap")
+            if state == "short-small-right" { session.canvasSize = CGSize(width: 1280, height: 832) }
+            try? await Task.sleep(for: .milliseconds(500))
+            if state != "minimap-right" { assist.nudge.open(on: input, center: [960, 624]) }
         case "drag-right":
             profile.trackpad = true
             profile.oneHand.cancelDrags = true
@@ -102,7 +116,7 @@ private struct RigView: View {
     var body: some View {
         ZStack {
             Color(white: 0.08).ignoresSafeArea()
-            ViewerWorkspace(profile: $rig.profile, showKeys: false, systemKeyboard: false, session: session,
+            ViewerWorkspace(profile: $rig.profile, showKeys: rig.keys, systemKeyboard: false, session: session,
                             input: rig.input, surfaces: rig.surfaces, cursor: rig.cursor,
                             scale: $rig.zoom, offset: $rig.offset, assist: rig.assist,
                             displayID: rig.displayID, companion: rig.companion) {
@@ -115,6 +129,17 @@ private struct RigView: View {
                         onPointerMoved: { rig.cursor.position = $0 },
                         onViewportChanged: { (rig.zoom, rig.offset) = ($0, $1) })
                     Crosshair(cursor: rig.cursor).allowsHitTesting(false)
+                }
+                .overlay {
+                    if rig.minimap {
+                        GeometryReader { pane in
+                            MinimapView(thumbnail: nil, viewportScale: 2, viewportOffset: .zero, viewBounds: pane.size,
+                                        canvasSize: session.canvasSize, onPanNormalized: { _, _ in }, onZoomChanged: { _ in },
+                                        isVisible: $rig.minimap, assist: rig.assist)
+                        }
+                        .onAppear { rig.assist.minimapOpen = true }
+                        .onDisappear { rig.assist.minimapOpen = false }
+                    }
                 }
             }
             .padding(8)
@@ -178,6 +203,11 @@ private final class FakeTouch: UITouch {
     }
 
     override func location(in view: UIView?) -> CGPoint { point }
+    override func preciseLocation(in view: UIView?) -> CGPoint { point }
+    override func azimuthAngle(in view: UIView?) -> CGFloat { 0 }
+    override var altitudeAngle: CGFloat { .pi / 2 }
+    override var force: CGFloat { 1 }
+    override var maximumPossibleForce: CGFloat { 2 }
     override var phase: UITouch.Phase { state }
     override var timestamp: TimeInterval { time }
     override var type: UITouch.TouchType { kind }
@@ -257,10 +287,13 @@ private struct InputSurfaceChecks {
     private func reset() {
         rig.input.cancelPendingControls()
         rig.log.removeAll()
+        rig.pen.removeAll()
     }
 
-    private func tap(_ view: InputCaptureView, at point: CGPoint = CGPoint(x: 120, y: 200)) {
+    private func tap(_ view: InputCaptureView, at point: CGPoint = CGPoint(x: 120, y: 200),
+                     with kind: UITouch.TouchType = .direct) {
         let finger = FakeTouch(point)
+        finger.kind = kind
         view.touchesBegan([finger], with: nil)
         finger.lift(after: 0.05)
         view.touchesEnded([finger], with: nil)
@@ -311,6 +344,8 @@ private struct InputSurfaceChecks {
         await secondaryClicks()
         await scrollStrip()
         await nudging()
+        await pencil()
+        await shortPicture()
         await dragLock()
         await spotlight()
         await interruption()
@@ -408,6 +443,71 @@ private struct InputSurfaceChecks {
         await wait(150)
         check(!scrolls.dropFirst(stopped).contains { $0.0 == .changed }, "and it stays stopped")
         strip.touchesCancelled([finger], with: nil)
+        // The glide runs on the picture. The separate pad and Click stop it too.
+        await wait(100)
+        reset()
+        drag([180, 150, 110, 60])
+        await wait(100)
+        tap(rig.pad!)
+        var order = rig.log.compactMap { message -> String? in
+            if case .trackpadScroll(_, _, let phase, _, _) = message, phase != .changed { return "\(phase)" }
+            if case .mouseButton(0, true) = message { return "down" }
+            return nil
+        }
+        check(order == ["began", "cancelled", "down"], "a tap on the separate pad stops the glide first: \(order)")
+        var count = scrolls.count
+        await wait(150)
+        check(scrolls.count == count, "and nothing scrolls under the click")
+
+        await wait(400)
+        reset()
+        drag([180, 150, 110, 60])
+        await wait(100)
+        let pair = [FakeTouch(CGPoint(x: 100, y: 40)), FakeTouch(CGPoint(x: 160, y: 40))]
+        rig.pad!.touchesBegan(Set(pair), with: FakeEvent(Set(pair)))
+        for step in 1...6 {
+            pair.forEach { $0.move(to: CGPoint(x: $0.point.x, y: 40 + 12 * CGFloat(step)), after: 0.02) }
+            rig.pad!.touchesMoved(Set(pair), with: FakeEvent(Set(pair)))
+            await wait(20)
+        }
+        let phases = scrolls.map(\.0).drop { $0 != .cancelled }
+        check(phases.first == .cancelled && phases.dropFirst().first == .began
+              && phases.dropFirst(2).allSatisfy { $0 == .changed } && phases.count > 3,
+              "a two-finger scroll on the pad takes the stream over: \(phases.count) events")
+        rig.pad!.touchesCancelled(Set(pair), with: FakeEvent(Set(pair)))
+
+        // The thumb still rests on the strip when two fingers start on the pad.
+        await wait(100)
+        reset()
+        let thumb = FakeTouch(CGPoint(x: 22, y: 150))
+        strip.touchesBegan([thumb], with: nil)
+        thumb.move(to: CGPoint(x: 22, y: 120))
+        strip.touchesMoved([thumb], with: nil)
+        let again = [FakeTouch(CGPoint(x: 100, y: 40)), FakeTouch(CGPoint(x: 160, y: 40))]
+        rig.pad!.touchesBegan(Set(again), with: FakeEvent(Set(again)))
+        again.forEach { $0.move(to: CGPoint(x: $0.point.x, y: 80), after: 0.05) }
+        rig.pad!.touchesMoved(Set(again), with: FakeEvent(Set(again)))
+        count = scrolls.count
+        thumb.lift(after: 0.2)
+        strip.touchesEnded([thumb], with: nil)
+        order = scrolls.map { "\($0.0)" }
+        check(order == ["began", "cancelled", "began"] && scrolls.count == count,
+              "the strip hands the stream to the pad: \(order)")
+        rig.pad!.touchesCancelled(Set(again), with: FakeEvent(Set(again)))
+
+        await wait(100)
+        rig.profile.oneHand.nudge = true
+        await wait(200)
+        rig.assist.nudge.open(on: rig.input, center: [960, 624])
+        reset()
+        drag([180, 150, 110, 60])
+        await wait(100)
+        rig.assist.nudge.click()
+        check(scrolls.last?.0 == .cancelled && downs == ["down 0"], "Click on the nudge pad stops the glide")
+        rig.assist.nudge.close()
+        rig.profile.oneHand.nudge = false
+        await wait(200)
+
         reset()
         strip.accessibilityIncrement()
         check(scrolls.first.map { $0.0 == .began && $0.1 == -120 } == true && scrolls.last?.0 == .ended,
@@ -473,6 +573,25 @@ private struct InputSurfaceChecks {
         reset()
         tap(rig.picture)
         check(downs == ["down 0"], "a trackpad surface still taps to click with the pad open")
+        for zoom in [CGFloat(1), 2.3] {
+            (rig.zoom, rig.offset) = (zoom, .zero)
+            await wait(150)
+            for surface in [rig.picture, rig.pad!] {
+                var missed = 0
+                for step in 0..<60 {
+                    nudge.step(step % 3 == 0 ? .down : .left)
+                    let aimed = moves.last!
+                    reset()
+                    tap(surface)
+                    if moves.contains(where: { $0 != aimed }) || downs != ["down 0"] { missed += 1 }
+                    reset()
+                    nudge.step(step.isMultiple(of: 2) ? .up : .right)
+                }
+                check(missed == 0, "60 taps after a nudge press the nudged pixel at zoom \(zoom): \(missed) missed")
+            }
+        }
+        (rig.zoom, rig.offset) = (1, .zero)
+        await wait(150)
         nudge.close()
         rig.profile.trackpad = false
         await wait(200)
@@ -485,6 +604,85 @@ private struct InputSurfaceChecks {
         check(!nudge.isOpen && nudge.availability == .tooSmall, "a smaller picture closes the pad and disables the arrows")
         rig.session.canvasSize = CGSize(width: 1920, height: 1248)
         await wait(200)
+    }
+
+    private func pencil() async {
+        rig.assist.nudge.close()
+        for trackpad in [false, true] {
+            rig.profile.trackpad = trackpad
+            await wait(200)
+            reset()
+            tap(rig.picture, with: .pencil)
+            check(rig.pen == [1, 3] && presses.isEmpty, "the Pencil draws when nothing is armed")
+            reset()
+            rig.assist.toggleSecondary()
+            tap(rig.picture, with: .pencil)
+            check(rig.pen.isEmpty && downs == ["down 1"] && !rig.assist.secondary.armed, "an armed Pencil tap is a right-click")
+            reset()
+            rig.assist.toggleSecondary()
+            let pencil = FakeTouch(CGPoint(x: 100, y: 200))
+            pencil.kind = .pencil
+            rig.picture.touchesBegan([pencil], with: nil)
+            pencil.move(to: CGPoint(x: 140, y: 200))
+            rig.picture.touchesMoved([pencil], with: nil)
+            check(rig.pen.isEmpty && moves.count == 2, "a Pencil slip only aims")
+            rig.cancelInput()
+            pencil.lift()
+            rig.picture.touchesEnded([pencil], with: nil)
+            check(rig.pen.isEmpty && presses.isEmpty, "and cancelling it sends no stroke")
+        }
+        rig.profile.trackpad = false
+        rig.profile.oneHand.nudge = true
+        await wait(200)
+        reset()
+        tap(rig.picture, at: CGPoint(x: 90, y: 200), with: .pencil)
+        rig.assist.nudge.open(on: rig.input, center: [0, 0])
+        check(moves.isEmpty && rig.input.lastMove.map { $0.x > 0 } == true, "the pad opens where the Pencil left the pointer")
+        reset()
+        tap(rig.picture, at: CGPoint(x: 200, y: 230), with: .pencil)
+        check(rig.pen.isEmpty && presses.isEmpty && !moves.isEmpty, "the Pencil only aims while the nudge pad is open")
+        let aimed = moves.last!
+        reset()
+        rig.assist.nudge.step(.down)
+        check(moves.last.map { $0.x - aimed.x <= 1 && aimed.x - $0.x <= 1 && (0...3).contains($0.y - aimed.y) } == true,
+              "and the arrows continue from there")
+        rig.assist.nudge.close()
+    }
+
+    /// The Mac keys and the separate pad leave a phone a short picture.
+    private func shortPicture() async {
+        rig.profile.trackpad = true
+        rig.keys = true
+        await wait(400)
+        rig.assist.nudge.open(on: rig.input, center: [960, 624])
+        await wait(400)
+        func arrows(_ view: UIView) -> [UIView] { (view is NudgeArrowButton ? [view] : []) + view.subviews.flatMap(arrows) }
+        let pane = rig.picture.convert(rig.picture.bounds, to: nil)
+        let frames = rig.picture.window.map(arrows)?.map { $0.convert($0.bounds, to: nil) } ?? []
+        let strip = strip().map { $0.convert($0.bounds, to: nil) }
+        check(pane.height < 270 && strip != nil, "the picture is short and keeps the strip: \(pane.size)")
+        check(frames.count == 4 && frames.allSatisfy { pane.insetBy(dx: -0.5, dy: -0.5).contains($0) && $0.width >= 44 && $0.height >= 44
+                  && !$0.intersects(strip ?? .zero) }, "four whole arrows are in it: \(frames.map(\.origin))")
+        rig.assist.nudge.close()
+        for (keys, open) in [(true, false), (true, true), (false, false), (false, true)] {
+            rig.keys = keys
+            rig.minimap = true
+            await wait(400)
+            if open { rig.assist.nudge.open(on: rig.input, center: [960, 624]) }
+            await wait(400)
+            let size = rig.picture.bounds.size
+            let layout = MinimapLayout(bounds: size, canvas: rig.session.canvasSize)
+            let corner = layout.corner(left: false, top: false, avoiding: rig.assist.occupied)
+            let middle = layout.center(left: corner.left, top: corner.top)
+            let map = CGRect(x: middle.x - layout.panel.width / 2, y: middle.y - layout.panel.height / 2,
+                             width: layout.panel.width, height: layout.panel.height)
+            check(rig.assist.occupied.count == 3 && !rig.assist.occupied.contains { $0.intersects(map) },
+                  "the minimap is clear at \(size), pad \(open ? "open" : "closed"): \(map) \(rig.assist.occupied.last ?? .zero)")
+            rig.assist.nudge.close()
+        }
+        rig.minimap = false
+        rig.keys = false
+        await wait(300)
     }
 
     private func dragLock() async {

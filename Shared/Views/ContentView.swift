@@ -1237,8 +1237,11 @@ struct StreamView: View {
                         viewportOffset = minimapOffset(for: proposed, scale: newScale)
                         viewportScale = newScale
                     },
-                    isVisible: $showMinimap
+                    isVisible: $showMinimap,
+                    assist: assist
                 )
+                .onAppear { assist.minimapOpen = true }
+                .onDisappear { assist.minimapOpen = false }
                 .transition(.opacity)
             }
         }

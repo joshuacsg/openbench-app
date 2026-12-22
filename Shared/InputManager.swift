@@ -303,6 +303,15 @@ public final class InputManager: ObservableObject {
         sendControl?(.mouseMove(x: x, y: y, absolute: true))
     }
 
+    /// The Mac moves its pointer with the Pencil, but not with predictions.
+    func stylus(_ sample: StylusSampleData) {
+        guard let sendStylus else { return }
+        if !sample.predicted, sendControl != nil, sample.x.isFinite, sample.y.isFinite {
+            lastMove = SIMD2(Int32(sample.x.rounded()), Int32(sample.y.rounded()))
+        }
+        sendStylus(sample)
+    }
+
     /// Buttons we believe are currently held on the host.
     private var buttonsDown = Set<UInt8>()
     var holdsButton: Bool { !buttonsDown.isEmpty }

@@ -4,4 +4,6 @@ iOS/ViewerCompanion.swift
 iOS/ViewerProfile.swift
 iOS/TouchInputManager.swift
 iOS/OneHandControls.swift
+iOS/ViewerInputDeck.swift
+Shared/Views/MinimapView.swift
 Tests/ThumbControlTests.swift

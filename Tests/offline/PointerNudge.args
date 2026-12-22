@@ -1,3 +1,4 @@
 Shared/InputManager.swift
+iOS/TouchInputManager.swift
 iOS/PointerNudge.swift
 Tests/PointerNudgeTests.swift

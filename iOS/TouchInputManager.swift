@@ -320,6 +320,26 @@ struct TouchViewport {
     }
 }
 
+/// A nudge leaves the pointer on a whole canvas pixel. The way to a view point
+/// and back rounds, and the wire truncates, so keep that pixel for as long as
+/// the cursor still shows it.
+struct PlacedPixel {
+    private var pixel: CGPoint?
+
+    /// The view point to draw the cursor at.
+    mutating func place(_ pixel: CGPoint, in viewport: TouchViewport) -> CGPoint {
+        self.pixel = pixel
+        return viewport.viewPoint(pixel)
+    }
+
+    /// Where a click at this view point belongs, unclamped.
+    func canvasPoint(_ cursor: CGPoint, in viewport: TouchViewport) -> CGPoint {
+        let point = viewport.canvasPoint(cursor)
+        guard let pixel, abs(point.x - pixel.x) < 0.01, abs(point.y - pixel.y) < 0.01 else { return point }
+        return pixel
+    }
+}
+
 #if canImport(UIKit)
 import UIKit
 
@@ -469,14 +489,22 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         _ = startMomentum(velocity, phased: false)
     }
 
+    /// The picture, the separate pad and the strip feed one scroll stream. A
+    /// glide left on another surface would move the page under a click, and
+    /// its last event would end the scroll that starts here.
+    private func stopGlides() {
+        stopMomentum()
+        assist?.stopGlides()
+    }
+
     /// The strip scrolls whatever is under the Mac pointer, like a finger on
-    /// the page. It shares this view's glide, so any touch here or on the
-    /// strip stops it and `cancelInput()` ends it.
+    /// the page. It shares the picture's glide, so a touch on any surface or
+    /// on the strip stops it and `cancelInput()` ends it.
     func thumbScroll(_ dy: CGFloat, phase: TrackpadPhase, velocity: CGFloat = 0) {
         guard let inputManager, linkedCursor == nil else { return }
         switch phase {
         case .began:
-            stopMomentum()
+            stopGlides()
             thumbScrolling = true
             if trackpadGestures {
                 inputManager.trackpadScroll(dx: 0, dy: Double(dy), phase: .began)
@@ -507,14 +535,14 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         }
     }
 
-    func stopThumbGlide() { stopMomentum() }
+    func stopGlide() { stopMomentum() }
 
     private func sendThumbUnits(_ dy: CGFloat) {
         let units = thumbUnits?.take(Double(dy) * 0.5) ?? 0
         if units != 0 { inputManager?.scroll(dx: 0, dy: units) }
     }
 
-    private func cancelThumbScroll() {
+    func cancelThumbScroll() {
         guard thumbScrolling else { return }
         thumbScrolling = false
         thumbUnits = nil
@@ -778,6 +806,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     // absolute move to the tracked position.
     private var trackpadCursor: CGPoint = .zero
     private var trackpadCursorInitialized = false
+    private var placed = PlacedPixel()
     private var drag = TouchDragState()
     private var holdWork: DispatchWorkItem?
     private var lockBorder: UIView?
@@ -792,7 +821,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         cancelHold()
         let wasLocked = drag.locked
         drag.cancel()
-        if let pencil = primaryTouch, pencil.type == .pencil {
+        if let pencil = primaryTouch, pencil.type == .pencil, !aim.active {
             sendStylusSample(pencil, phase: 4)
         }
         primaryTouch = nil
@@ -894,14 +923,14 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     // MARK: - Touch → Mouse
 
     public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        stopMomentum()
+        stopGlides()
         guard let touch = touches.first(where: { $0.type == .pencil }) ?? touches.first else { return }
         if primaryTouch?.type == .pencil { return }
         if touch.type == .pencil {
             resetTrackpadGestures()
             returnFromLinkedDisplay()
             primaryTouch = touch
-            handlePencilBegan(touch)
+            if aimsOnly { beginAim(touch) } else { handlePencilBegan(touch) }
             return
         }
 
@@ -938,12 +967,11 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         // Absolute input (touchscreen, mouse) lands on this display.
         returnFromLinkedDisplay()
 
-        let viewPt = touch.location(in: self)
-        if touch.type != .indirectPointer, let assist, assist.secondary.armed || assist.nudge.isOpen {
-            aim.begin(at: viewPt)
-            aimPointer(at: viewPt)
+        if touch.type != .indirectPointer, aimsOnly {
+            beginAim(touch)
             return
         }
+        let viewPt = touch.location(in: self)
         touchDownViewPoint = viewPt
         dragStarted = false
         let indirect = touch.type == .indirectPointer
@@ -961,6 +989,11 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = primaryTouch.flatMap({ touches.contains($0) ? $0 : nil }) ?? touches.first else { return }
 
+        if aim.active, touch === primaryTouch {
+            let point = touch.preciseLocation(in: self)
+            if aim.move(to: point) { aimPointer(at: point) }
+            return
+        }
         if primaryTouch?.type == .pencil || touch.type == .pencil {
             guard touch === primaryTouch else { return }
             handlePencilMoved(touch, event: event)
@@ -997,10 +1030,6 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         }
 
         let viewPt = touch.location(in: self)
-        if aim.active {
-            if aim.move(to: viewPt) { aimPointer(at: viewPt) }
-            return
-        }
         if !dragStarted && touch.type != .indirectPointer {
             guard let start = touchDownViewPoint,
                   hypot(viewPt.x - start.x, viewPt.y - start.y) >= Self.dragSlop else {
@@ -1014,6 +1043,10 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = primaryTouch.flatMap({ touches.contains($0) ? $0 : nil }) ?? touches.first else { return }
 
+        if aim.active, touch === primaryTouch {
+            finishAim(touch)
+            return
+        }
         if primaryTouch?.type == .pencil || touch.type == .pencil {
             guard touch === primaryTouch else { return }
             handlePencilEnded(touch)
@@ -1048,20 +1081,33 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
             return
         }
 
-        if aim.active {
-            let point = touch.location(in: self)
-            let tapped = aim.end(at: point)
-            aimPointer(at: point)
-            // The arm may have been cancelled during this contact.
-            if tapped, let secondary = assist?.secondary, secondary.armed {
-                pointerButton.press(secondary.buttonForTap(), on: inputManager)
-            }
-            cancelContact()
-            return
-        }
-
         if dragStarted || touch.type == .indirectPointer {
             moveAbsoluteTouch(touch, at: touch.location(in: self))
+        }
+        cancelContact()
+    }
+
+    /// A direct contact, finger or Pencil, places the pointer without a button
+    /// while a right-click is armed or the nudge pad waits for its own Click.
+    private var aimsOnly: Bool {
+        guard let assist else { return false }
+        return assist.secondary.armed || (assist.nudge.isOpen && !trackpadMode)
+    }
+
+    private func beginAim(_ touch: UITouch) {
+        let point = touch.preciseLocation(in: self)
+        aim.begin(at: point)
+        aimPointer(at: point)
+    }
+
+    private func finishAim(_ touch: UITouch) {
+        let point = touch.preciseLocation(in: self)
+        let tapped = aim.end(at: point)
+        aimPointer(at: point)
+        primaryTouch = nil // No stroke began, so a Pencil has none to cancel.
+        // The arm may have been cancelled during this contact.
+        if tapped, let secondary = assist?.secondary, secondary.armed {
+            pointerButton.press(secondary.buttonForTap(), on: inputManager)
         }
         cancelContact()
     }
@@ -1132,7 +1178,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
                     continue
                 }
                 stopMomentum()
-                if phase == .began { cancelThumbScroll() }
+                if phase == .began { assist?.picture?.cancelThumbScroll() }
                 inputManager?.trackpadScroll(dx: dx, dy: dy, phase: phase)
             case .gesture(let kind, let phase, let delta, let velocity):
                 stopMomentum()
@@ -1187,7 +1233,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     /// jumping back on the next slide.
     func adoptCursor(canvas point: CGPoint) {
         guard viewport.valid, linkedCursor == nil else { return }
-        trackpadCursor = viewport.viewPoint(point)
+        trackpadCursor = placed.place(point, in: viewport)
         trackpadCursorInitialized = true
         hardwareLocation = nil
     }
@@ -1253,7 +1299,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         if let linkedCursor, let link = trackpadLink {
             return remoteCanvasPoint(linkedCursor, link)
         }
-        return mapToCanvas(trackpadCursor)
+        return clampToCanvas(placed.canvasPoint(trackpadCursor, in: viewport))
     }
 
     /// Arrangement units per canvas pixel of this view's canvas.
@@ -1425,7 +1471,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
 
     /// Two-finger trackpad scroll → MouseScroll.
     @objc private func handleScrollPan(_ gesture: UIPanGestureRecognizer) {
-        stopMomentum()
+        stopGlides()
         guard gesture.isEnabled, primaryTouch?.type != .pencil else { return }
         if gesture.state == .began { cancelContact() }
         let translation = gesture.translation(in: self)
@@ -1521,7 +1567,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
             timestampUs: UInt64(touch.timestamp * 1_000_000)
         )
         sampleSeq += 1
-        inputManager?.sendStylus?(sample)
+        inputManager?.stylus(sample)
     }
 
     // MARK: - Hardware keyboard chords (pressesBegan)
@@ -1769,7 +1815,10 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     }
 
     private func mapToCanvas(_ point: CGPoint) -> CGPoint {
-        let pos = viewport.canvasPoint(point)
+        clampToCanvas(viewport.canvasPoint(point))
+    }
+
+    private func clampToCanvas(_ pos: CGPoint) -> CGPoint {
         guard viewport.valid else { return pos }
         return CGPoint(x: max(0, min(canvasSize.width - 1, pos.x)),
                        y: max(0, min(canvasSize.height - 1, pos.y)))

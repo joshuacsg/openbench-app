@@ -43,6 +43,45 @@ enum NudgePadPlacement {
     }
 }
 
+/// The arrows are 44 pt in every layout. A short picture gets one row, or two
+/// where the strip beside it leaves too little width for one.
+enum NudgePadLayout: Equatable {
+    case tall, row, twoRows
+
+    static let bottom: CGFloat = 8
+    static let padding: CGFloat = 8
+    static let gap: CGFloat = 4
+    static let key: CGFloat = 44
+    /// "Click" and "Done" shrink their text before they get narrower than this.
+    static let button: CGFloat = 64
+
+    /// The narrowest the layout can be.
+    var width: CGFloat {
+        let arrows = 4 * Self.key + 3 * Self.gap
+        return switch self {
+        case .tall: 3 * Self.key + 2 * Self.gap + 2 * Self.padding
+        case .row: arrows + 2 * (Self.gap + Self.button) + 2 * Self.padding
+        case .twoRows: arrows + 2 * Self.padding
+        }
+    }
+
+    var height: CGFloat {
+        switch self {
+        case .tall: 4 * Self.key + 3 * Self.gap + 2 * Self.padding
+        case .row: Self.key + 2 * Self.padding
+        case .twoRows: 2 * Self.key + Self.gap + 2 * Self.padding
+        }
+    }
+
+    /// nil when no layout fits. Then the pad is not offered.
+    static func fitting(pane: CGSize, insets: (left: CGFloat, right: CGFloat)) -> NudgePadLayout? {
+        let layouts: [NudgePadLayout] = pane.height < 270 ? [.row, .twoRows] : [.tall]
+        return layouts.first {
+            $0.width <= pane.width - insets.left - insets.right && $0.height + 2 * bottom <= pane.height
+        }
+    }
+}
+
 #if os(iOS)
 import Combine
 import SwiftUI
@@ -61,9 +100,14 @@ final class InputAssist: ObservableObject {
     @Published private(set) var notice: String?
     /// False when the picture is too short for the strip and its button.
     @Published var thumbControlsFit = true
+    @Published var nudgeFits = true
+    /// Controls that take touches over the picture, for the minimap to avoid.
+    @Published var occupied: [CGRect] = []
+    @Published var minimapOpen = false
     @Published var trackpadGestures = false
 
     weak var picture: InputCaptureView?
+    let surfaces = NSHashTable<InputCaptureView>.weakObjects()
     private weak var lockedSurface: InputCaptureView?
     private var noticeTimer: Task<Void, Never>?
 
@@ -71,6 +115,11 @@ final class InputAssist: ObservableObject {
         dragCancel.onPhase = { [weak self] in self?.lockedSurface?.showCancelDrag($0) }
         dragCancel.release = { [weak self] in self?.lockedSurface?.dropLocked() }
         dragCancel.onOutcome = { [weak self] in self?.show($0.message) }
+        nudge.willAct = { [weak self] in self?.stopGlides() }
+    }
+
+    func stopGlides() {
+        for surface in surfaces.allObjects { surface.stopGlide() }
     }
 
     /// Input stopped or moved to another display.
@@ -152,6 +201,7 @@ extension InputCaptureView {
         spotlightTap = preferences.spotlightTap
         self.assist = assist
         if !constrainTrackpadToCanvas { assist?.picture = self }
+        assist?.surfaces.add(self)
     }
 }
 
@@ -170,7 +220,9 @@ struct OneHandOverlay: View {
     @ObservedObject private var secondary: SecondaryClickArm
     @ObservedObject private var nudge: PointerNudge
     @ObservedObject private var cursor: StreamCursorState
-    @State private var padSize = CGSize(width: 164, height: 216)
+    /// The open pad, or the button that opens it.
+    @State private var nudgeFrame = CGRect.zero
+    @State private var padSize = CGSize(width: 220, height: 204)
     @State private var padOnLeft = false
 
     init(preferences: OneHandPreferences, directTouch: Bool, size: CGSize, canvas: CGSize, zoomed: Bool,
@@ -200,12 +252,17 @@ struct OneHandOverlay: View {
         guard geometry != nil else { return (12, 12) }
         return prefersLeft ? (beside, 12) : (12, beside)
     }
+    private var padLayout: NudgePadLayout? { NudgePadLayout.fitting(pane: size, insets: insets) }
+    private var showsNudge: Bool { preferences.nudge && !assist.pointerElsewhere && padLayout != nil }
+    private var occupied: [CGRect] {
+        (geometry.map { [$0.strip, $0.button] } ?? []) + (showsNudge ? [nudgeFrame] : [])
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear.allowsHitTesting(false)
             if let geometry { thumbControls(geometry) }
-            if preferences.nudge, !assist.pointerElsewhere { nudgeControls }
+            if showsNudge, let padLayout { nudgeControls(padLayout) }
             if let notice = assist.notice {
                 Text(notice)
                     .font(.callout.weight(.medium))
@@ -217,12 +274,18 @@ struct OneHandOverlay: View {
             }
         }
         .frame(width: size.width, height: size.height)
+        .coordinateSpace(.named(Self.space))
         .environment(\.colorScheme, .dark)
         .defersSystemGestures(on: geometry == nil ? [] : (prefersLeft ? .leading : .trailing))
         .onChange(of: preferences.thumbEdge == .off || ThumbControlGeometry(pane: size, edge: preferences.thumbEdge) != nil,
                   initial: true) { _, fits in
             assist.thumbControlsFit = fits
         }
+        .onChange(of: padLayout != nil, initial: true) { _, fits in
+            assist.nudgeFits = fits
+            if !fits { nudge.close() }
+        }
+        .onChange(of: occupied, initial: true) { _, frames in assist.occupied = frames }
         .onChange(of: preferences.thumbEdge) { _, edge in if edge == .off { assist.interrupt() } }
         .onChange(of: preferences.nudge) { _, on in if !on { nudge.close() } }
         .onChange(of: canvas) { assist.interrupt() }
@@ -231,8 +294,16 @@ struct OneHandOverlay: View {
     }
 
     private func placement(current: Bool) -> Bool {
-        NudgePadPlacement.onLeft(pane: size, pad: padSize, inset: insets, bottom: 12, pointer: cursor.position,
-                                 preferred: prefersLeft, current: current)
+        NudgePadPlacement.onLeft(pane: size, pad: padSize, inset: insets, bottom: NudgePadLayout.bottom,
+                                 pointer: cursor.position, preferred: prefersLeft, current: current)
+    }
+
+    private static let space = "one-hand"
+    private func measured(_ view: some View, pad: Bool) -> some View {
+        view.onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frame in
+            nudgeFrame = frame
+            if pad { padSize = frame.size }
+        }
     }
 
     @ViewBuilder private func thumbControls(_ geometry: ThumbControlGeometry) -> some View {
@@ -284,31 +355,31 @@ struct OneHandOverlay: View {
         }
     }
 
-    @ViewBuilder private var nudgeControls: some View {
+    @ViewBuilder private func nudgeControls(_ layout: NudgePadLayout) -> some View {
         if nudge.isOpen {
             VStack(alignment: padOnLeft ? .leading : .trailing, spacing: 8) {
-                if directTouch {
+                // The minimap moves away from the pad, often to where this would be.
+                if directTouch, !assist.minimapOpen, layout.height + 60 <= size.height {
                     Text("Tap to aim, then press Click.")
                         .font(.footnote.weight(.medium)).foregroundStyle(.white)
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         .background(.black.opacity(0.85), in: Capsule())
                         .allowsHitTesting(false)
                 }
-                NudgePad(nudge: nudge, compact: size.height < 270, dragLocked: assist.dragLocked,
-                         drop: assist.drop, applySettings: applySettings)
-                    .onGeometryChange(for: CGSize.self) { $0.size } action: { padSize = $0 }
+                measured(NudgePad(nudge: nudge, layout: layout, dragLocked: assist.dragLocked,
+                                  drop: assist.drop, applySettings: applySettings), pad: true)
             }
-            .padding(.leading, insets.left).padding(.trailing, insets.right).padding(.bottom, 12)
+            .padding(.leading, insets.left).padding(.trailing, insets.right).padding(.bottom, NudgePadLayout.bottom)
             .frame(width: size.width, height: size.height, alignment: padOnLeft ? .bottomLeading : .bottomTrailing)
         } else {
-            Button { nudge.open(on: input, center: center()) } label: {
+            measured(Button { nudge.open(on: input, center: center()) } label: {
                 Label("Nudge", systemImage: "dpad")
                     .font(.subheadline.weight(.medium))
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
                     .background(.ultraThinMaterial, in: Capsule())
                     .contentShape(Capsule())
-            }
+            }, pad: false)
             .buttonStyle(.plain)
             .foregroundStyle(.white)
             // The Fit button owns the lower left corner while zoomed.
@@ -351,7 +422,7 @@ final class ThumbStripView: UIView {
     required init?(coder: NSCoder) { fatalError() }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        assist?.picture?.stopThumbGlide()
+        assist?.stopGlides()
         guard owner == nil, let touch = touches.first else { return }
         owner = touch
         scroll.begin(at: touch.location(in: self).y, time: touch.timestamp)
@@ -401,38 +472,49 @@ final class ThumbStripView: UIView {
 
 private struct NudgePad: View {
     @ObservedObject var nudge: PointerNudge
-    let compact: Bool
+    let layout: NudgePadLayout
     let dragLocked: Bool
     let drop: () -> Void
     let applySettings: (UInt32, UInt32, UInt32) -> Void
 
     var body: some View {
-        VStack(spacing: 8) {
-            if nudge.availability != .ready { explanation }
-            if compact {
-                HStack(spacing: 4) {
-                    ForEach([PointerNudge.Direction.left, .up, .down, .right], id: \.self, content: arrow)
-                    click
-                    done
-                }
-            } else {
-                Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+        VStack(spacing: NudgePadLayout.gap) {
+            switch layout {
+            case .tall:
+                if nudge.availability != .ready { explanation }
+                Grid(horizontalSpacing: NudgePadLayout.gap, verticalSpacing: NudgePadLayout.gap) {
                     GridRow { gap; arrow(.up); gap }
                     GridRow { arrow(.left); gap; arrow(.right) }
                     GridRow { gap; arrow(.down); gap }
                 }
                 HStack(spacing: 8) { click; done }
+            case .row:
+                HStack(spacing: NudgePadLayout.gap) { arrowRow; click; done }
+            case .twoRows:
+                arrowRow
+                HStack(spacing: 8) { click; done }
             }
         }
-        .padding(8)
-        .frame(maxWidth: compact ? nil : 220)
-        .fixedSize(horizontal: compact, vertical: true)
+        .padding(NudgePadLayout.padding)
+        .frame(maxWidth: layout == .tall ? 220 : nil)
+        .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(.white)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
         .accessibilityElement(children: .contain)
     }
 
     private var gap: some View { Color.clear.frame(width: 44, height: 44) }
+
+    /// A short picture has no room for disabled arrows and the reason.
+    @ViewBuilder private var arrowRow: some View {
+        if nudge.availability == .ready {
+            HStack(spacing: NudgePadLayout.gap) {
+                ForEach([PointerNudge.Direction.left, .up, .down, .right], id: \.self, content: arrow)
+            }
+        } else {
+            explanation
+        }
+    }
 
     private func arrow(_ direction: PointerNudge.Direction) -> some View {
         NudgeArrow(direction: direction, nudge: nudge, enabled: nudge.availability == .ready)
@@ -444,7 +526,7 @@ private struct NudgePad: View {
             Text(dragLocked ? "Drop" : "Click")
                 .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
                 .padding(.horizontal, 10)
-                .frame(minWidth: 64, minHeight: 44)
+                .frame(minWidth: NudgePadLayout.button, minHeight: 44)
                 .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
@@ -455,7 +537,7 @@ private struct NudgePad: View {
             Text("Done")
                 .font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.6)
                 .padding(.horizontal, 10)
-                .frame(minWidth: 64, minHeight: 44)
+                .frame(minWidth: NudgePadLayout.button, minHeight: 44)
                 .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
@@ -548,6 +630,9 @@ struct OneHandSettings: View {
                 Text("Not enough room").font(.footnote).foregroundStyle(.secondary)
             }
             Toggle("Precision nudge", isOn: $preferences.nudge)
+            if preferences.nudge, assist?.nudgeFits == false {
+                Text("Not enough room").font(.footnote).foregroundStyle(.secondary)
+            }
         } header: {
             Text("One-handed")
         } footer: {

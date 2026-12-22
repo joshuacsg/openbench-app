@@ -87,6 +87,8 @@ final class PointerNudge: ObservableObject {
     var onMove: ((SIMD2<Int32>) -> Void)?
     /// A step that reached the Mac, for haptics. Not called at an edge.
     var onStep: (() -> Void)?
+    /// About to move or press. A page that still glides must stop first.
+    var willAct: (() -> Void)?
     var sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 
     private var steps: [PointStep] = []
@@ -138,6 +140,7 @@ final class PointerNudge: ObservableObject {
         let dy = direction == .up ? -1 : (direction == .down ? 1 : 0)
         let x = start.step.x.clamp(Double(start.x + dx)), y = start.step.y.clamp(Double(start.y + dy))
         guard x != start.x || y != start.y else { return false }
+        willAct?()
         let target = SIMD2(Int32(start.step.x.pixel(for: x)), Int32(start.step.y.pixel(for: y)))
         send(target)
         retained = (start.step, x, y, target)
@@ -172,6 +175,7 @@ final class PointerNudge: ObservableObject {
     func click() {
         endRepeat()
         guard isOpen, let input, let pixel = input.lastMove, !input.holdsButton else { return }
+        willAct?()
         input.mouseMove(x: pixel.x, y: pixel.y)
         input.mouseMove(x: pixel.x, y: pixel.y)
         input.mouseButton(0, pressed: true)
