@@ -4,7 +4,7 @@ import SwiftUI
 /// Nothing here repeats a request.
 @MainActor
 final class ViewerPower: ObservableObject {
-    enum Outcome: Equatable { case asking, requested, confirmed, failed, refused, tooSoon, notSent, stale, noAnswer }
+    enum Outcome: Equatable { case asking, requested, confirmed, failed, refused, tooSoon, notSent, stale, viewOnly, noAnswer }
 
     struct Report: Equatable {
         let action: PowerAction
@@ -27,6 +27,9 @@ final class ViewerPower: ObservableObject {
     private var hiding: Task<Void, Never>?
 
     var busy: Bool { current != nil }
+    /// The answer stays readable where the request was made, also after the link
+    /// or the last consent is gone.
+    var hasSection: Bool { !allowed.isEmpty || report != nil }
 
     /// A Mac reports after 35 seconds that it stayed awake.
     init(patience: Duration = .seconds(5), sleepLimit: Duration = .seconds(45)) {
@@ -47,7 +50,7 @@ final class ViewerPower: ObservableObject {
 
     func perform(_ action: PowerAction) {
         guard current == nil, allowed.contains(action), let companion else { return }
-        guard companion.acceptsInput() else { show(action, .stale); return }
+        if let reason = refusal(companion) { show(action, reason); return }
         let id = UUID()
         current = (id, action, false)
         show(action, .asking)
@@ -56,6 +59,12 @@ final class ViewerPower: ObservableObject {
             return
         }
         expect(id, within: patience, else: .notSent)
+    }
+
+    /// View only refuses input as well, but trying again can't help then.
+    private func refusal(_ companion: ViewerCompanion) -> Outcome? {
+        if companion.viewOnly { return .viewOnly }
+        return companion.acceptsInput() ? nil : .stale
     }
 
     /// Returns true if this loss is the sleep that was asked for.
@@ -79,7 +88,7 @@ final class ViewerPower: ObservableObject {
         case .ticket(let id, let ticket):
             // A ticket that comes after `patience` finds nobody waiting.
             guard let current, current.id == id, !current.ran, let companion else { return }
-            guard companion.acceptsInput() else { finish(.stale); return }
+            if let reason = refusal(companion) { finish(reason); return }
             guard companion.send(PowerWire.Request.run(id: id, ticket: ticket), to: PowerWire.feature) else {
                 finish(.notSent)
                 return
@@ -105,15 +114,18 @@ final class ViewerPower: ObservableObject {
     private func detached() {
         allowed = []
         guard let current else { return }
-        // Going to sleep ends the link too. The stream's end settles it.
-        if sleepUntil != nil { timer?.cancel(); self.current = nil } else { finish(current.ran ? .noAnswer : .notSent) }
+        // Going to sleep ends the link too. The stream's end settles it, or the
+        // time limit does.
+        if sleepUntil == nil { finish(current.ran ? .noAnswer : .notSent) }
     }
 
     private func expect(_ id: UUID, within limit: Duration, else outcome: Outcome) {
         timer?.cancel()
         timer = Task { [weak self] in
             do { try await Task.sleep(for: limit) } catch { return }
-            if self?.current?.id == id { self?.finish(outcome) }
+            guard let self, current?.id == id else { return }
+            // A Mac that just went to View only ignores the request.
+            finish(outcome == .notSent && companion?.viewOnly == true ? .viewOnly : outcome)
         }
     }
 
@@ -156,6 +168,7 @@ extension ViewerPower.Report {
         case (.tooSoon, _): String(localized: "Not sent. Wait a few seconds, then try again.")
         case (.notSent, _): String(localized: "Not sent. The Mac couldn’t be reached in time.")
         case (.stale, _): String(localized: "Not sent. The picture was out of date. Try again.")
+        case (.viewOnly, _): String(localized: "View only. The Mac’s owner turned off remote input.")
         }
     }
 

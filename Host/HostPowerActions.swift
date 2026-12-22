@@ -84,6 +84,8 @@ final class HostPowerActions: ObservableObject, HostFeature {
         runner.dropTicket()
     }
 
+    func controlBlocked() { runner.block() }
+
     func receive(_ payload: Data) {
         guard let emit, let request = try? JSONDecoder().decode(PowerWire.Request.self, from: payload) else { return }
         let allowed: PowerRunner.Allowed = { [weak self] in self?.consents ?? [] }

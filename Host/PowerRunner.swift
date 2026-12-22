@@ -9,7 +9,8 @@ protocol PowerSystem: AnyObject {
     var isLocked: Bool { get }
     func lock() -> Bool
     func sleep() -> Bool
-    /// Grows only while the Mac sleeps.
+    /// Grows while the Mac sleeps. Awake, it still moves by a clock tick or more
+    /// between two readings.
     var timeAsleep: Duration { get }
 }
 
@@ -26,6 +27,8 @@ final class PowerRunner {
         var beforeSleep: Duration = .milliseconds(250)
         /// macOS gives apps up to 30 seconds before it sleeps.
         var fallingAsleep: Duration = .seconds(35)
+        /// Less than this is the clocks, not sleep.
+        var asleep: Duration = .seconds(1)
         var look: Duration = .milliseconds(100)
     }
 
@@ -42,6 +45,7 @@ final class PowerRunner {
     /// Survives a reconnect, so dropping the link doesn't reset the pace.
     private var last: ContinuousClock.Instant?
     private var running: Task<Void, Never>?
+    private var blocks = 0
 
     init(system: any PowerSystem, limits: Limits = Limits(), now: @escaping () -> ContinuousClock.Instant = { .now }) {
         (self.system, self.limits, self.now) = (system, limits, now)
@@ -79,6 +83,12 @@ final class PowerRunner {
     /// The viewer left. What already started goes on, and nothing new can.
     func dropTicket() { ticket = nil }
 
+    /// View only was switched on. A sleep that macOS wasn't asked for yet is off.
+    func block() {
+        ticket = nil
+        blocks += 1
+    }
+
     private func refusal(_ action: PowerAction, _ allowed: Allowed) -> PowerWire.State? {
         guard possible(allowed()).contains(action) else { return .refused }
         if let last, last.duration(to: now()) < limits.between { return .tooSoon }
@@ -100,15 +110,16 @@ final class PowerRunner {
     private func sleep(_ id: UUID, _ allowed: @escaping Allowed, _ answer: @escaping Answer) {
         beforeSleep()
         answer(.state(id: id, state: .requested))
+        let blocks = blocks
         running = Task { [weak self, limits] in
             do { try await Task.sleep(for: limits.beforeSleep) } catch { return }
             guard let self else { return }
-            guard allowed().contains(.sleep) else { answer(.state(id: id, state: .refused)); return }
+            guard allowed().contains(.sleep), blocks == self.blocks else { answer(.state(id: id, state: .refused)); return }
             let before = self.system.timeAsleep
             guard self.system.sleep() else { answer(.state(id: id, state: .failed)); return }
             // Accepting the request doesn't mean that the Mac goes to sleep.
             let slept = await Self.wait(limits.fallingAsleep, limits.look) { [weak self] in
-                self.map { $0.system.timeAsleep > before } ?? true
+                self.map { $0.system.timeAsleep - before > limits.asleep } ?? true
             }
             if slept == false { answer(.state(id: id, state: .failed)) }
         }

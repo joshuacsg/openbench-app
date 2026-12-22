@@ -9,7 +9,14 @@ final class FakePowerSystem: PowerSystem {
     var accepts = true
     var locks = 0
     var sleeps = 0
-    var timeAsleep = Duration.zero
+    var slept = Duration.zero
+    private var readings = 0
+    /// The real one compares two clocks that are read one after the other, so it
+    /// also moves while the Mac is awake. This one gains a tick every time.
+    var timeAsleep: Duration {
+        readings += 1
+        return slept + .nanoseconds(readings * 41)
+    }
     var calls: Int { locks + sleeps }
 
     func lock() -> Bool {
@@ -20,7 +27,7 @@ final class FakePowerSystem: PowerSystem {
 
     func sleep() -> Bool {
         sleeps += 1
-        if accepts, obeys { timeAsleep += .seconds(60) }
+        if accepts, obeys { slept += .seconds(60) }
         return accepts
     }
 }

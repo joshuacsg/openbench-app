@@ -46,8 +46,8 @@ struct CompanionSettings: View {
                     app
                     sound
                     mic
-                    if let power { PowerSection(power: power) }
                 }
+                if let power { PowerSection(power: power, viewOnly: companion.viewOnly) }
                 if companion.state != .unpaired && companion.state != .missingCertificate {
                     Section {
                         Button("Forget pairing", role: .destructive) { confirmingForget = true }

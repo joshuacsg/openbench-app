@@ -235,6 +235,22 @@ struct HostPowerActionsTests {
                 precondition(mac.state == .failed && mac.system.sleeps == 1, "stayed awake, or a retry")
             }
         }
+        // The real clocks, read on this Mac while it is awake.
+        let real = MacPowerSystem()
+        let readings = (0..<10_000).map { _ in real.timeAsleep }
+        precondition(readings.max()! - readings.min()! < PowerRunner.Limits().asleep, "an awake Mac looks asleep")
+        // View only goes on while a ticket is out, and just before the Mac sleeps.
+        await bench(.lock, .sleep) { mac in
+            let ticket = mac.ticket(.lock)!
+            mac.sut.controlBlocked()
+            mac.run(ticket)
+            precondition(mac.state == .expired && mac.system.calls == 0, "a ticket outlived View only")
+            mac.run(mac.ticket(.sleep)!)
+            precondition(mac.state == .requested)
+            mac.sut.controlBlocked()
+            await mac.settle()
+            precondition(mac.state == .refused && mac.system.calls == 0, "slept in View only")
+        }
     }
 
     /// The key press, built and inspected but never posted.

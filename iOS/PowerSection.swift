@@ -2,19 +2,20 @@ import SwiftUI
 
 struct PowerSection: View {
     @ObservedObject var power: ViewerPower
+    let viewOnly: Bool
 
     var body: some View {
-        // The Mac lists only what its owner turned on.
-        if !power.allowed.isEmpty {
+        if power.hasSection {
             Section {
+                // The Mac lists only what its owner turned on.
                 if power.allowed.contains(.lock) {
                     PowerButton(title: "Lock Mac", symbol: "lock", question: "Lock this Mac? FastPort can’t unlock it for you.",
-                                busy: power.busy) { power.perform(.lock) }
+                                disabled: power.busy || viewOnly) { power.perform(.lock) }
                 }
                 if power.allowed.contains(.sleep) {
                     PowerButton(title: "Sleep Mac", symbol: "moon.zzz",
                                 question: "Put this Mac to sleep? The stream will end and FastPort can’t wake it.",
-                                busy: power.busy) { power.perform(.sleep) }
+                                disabled: power.busy || viewOnly) { power.perform(.sleep) }
                 }
                 if let report = power.report {
                     Label(report.message, systemImage: report.symbol).font(.callout)
@@ -22,7 +23,11 @@ struct PowerSection: View {
             } header: {
                 Text("Lock and sleep")
             } footer: {
-                Text("You may need to be at this Mac to unlock or wake it.")
+                if viewOnly {
+                    Text("View only. The Mac’s owner turned off remote input.")
+                } else {
+                    Text("You may need to be at this Mac to unlock or wake it.")
+                }
             }
         }
     }
@@ -32,13 +37,13 @@ private struct PowerButton: View {
     let title: LocalizedStringKey
     let symbol: String
     let question: LocalizedStringKey
-    let busy: Bool
+    let disabled: Bool
     let confirmed: () -> Void
     @State private var asking = false
 
     var body: some View {
         Button { asking = true } label: { Label(title, systemImage: symbol) }
-            .disabled(busy)
+            .disabled(disabled)
             .confirmationDialog(question, isPresented: $asking, titleVisibility: .visible) {
                 Button(title, role: .destructive, action: confirmed)
                 Button("Cancel", role: .cancel) {}
@@ -72,8 +77,8 @@ private struct PowerNotice: ViewModifier {
                     notice(String(localized: "The Mac was asked to sleep."), "moon.zzz")
                 } else if let banner = power.banner, !sheet {
                     notice(banner, power.report?.symbol ?? "lock.fill")
-                        // The companion's own notice sits in the same place.
-                        .padding(.bottom, companion.notice == nil ? 0 : 64)
+                        // The companion's own notices sit in the same place.
+                        .padding(.bottom, companion.notice == nil && !companion.viewOnly ? 0 : 64)
                 }
             }
     }

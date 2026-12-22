@@ -545,6 +545,7 @@ private final class CompanionSessionTests {
         try await wait("requested") { outcomes.last == .requested }
         viewer.pause()
         try check(outcomes.last == .noAnswer && !phone.busy && phone.allowed.isEmpty, "lost link \(outcomes)")
+        try check(phone.hasSection, "the warning went away with the buttons")
         try await Task.sleep(for: .milliseconds(400))
         try await again()
         try await wait("offered again") { phone.allowed == [.lock] }
@@ -558,19 +559,74 @@ private final class CompanionSessionTests {
         try await wait("awake") { !phone.busy }
         try check(outcomes.last == .failed && mac.sleeps == 1 && !phone.streamLost() && !phone.slept, "awake \(outcomes)")
 
-        try await startWorkspace()
-        try await startAudio()
+        // The link goes, the stream stays, and nobody says what happened.
         mac.obeys = true
         powerClock += .seconds(10)
         phone.perform(.sleep)
-        try await wait("asleep") { mac.sleeps == 2 }
+        try await wait("sleep requested") { outcomes.last == .requested }
+        viewer.pause()
+        try check(phone.hasSection && outcomes.last == .requested, "lost link after sleep \(outcomes)")
+        try await wait("no word") { !phone.busy }
+        try check(outcomes.last == .noAnswer && !phone.streamLost(), "kept saying requested \(outcomes)")
+        try await again()
+        try await wait("offered again") { phone.allowed == [.lock, .sleep] }
+
+        // View only has its own words, because trying again can't help.
+        viewer.acceptsInput = { [unowned self] in !viewer.viewOnly } // As StreamSession.admitInput() does.
+        powerClock += .seconds(10)
+        let calls = mac.calls
+        engine.viewOnly = true
+        try await wait("view only") { viewer.viewOnly }
+        let packets = asked
+        phone.perform(.lock)
+        try check(outcomes.last == .viewOnly && !phone.busy, "view only \(outcomes)")
+        // A viewer that ignores the notice gets nothing either.
+        viewer.send(PowerWire.Request.ask(id: UUID(), action: .lock), to: PowerWire.feature)
+        try await wait("refused by the Mac") { asked == packets + 1 }
+        engine.viewOnly = false
+        try await wait("view only lifted") { !viewer.viewOnly }
+        // Switched on while the first or the second step is on its way.
+        for (step, outcome) in [(1, ViewerPower.Outcome.viewOnly), (2, .noAnswer)] {
+            var steps = 0
+            viewer.acceptsInput = { [unowned self] in
+                steps += 1
+                if steps == step { engine.viewOnly = true }
+                return true
+            }
+            phone.perform(.lock)
+            try await wait("no lock in view only") { !phone.busy }
+            try check(steps == step && mac.calls == calls && outcomes.last == outcome, "step \(step) in view only \(outcomes)")
+            engine.viewOnly = false
+            try await wait("view only lifted") { !viewer.viewOnly }
+        }
+
+        // The owner takes back the last consent after the question was asked.
+        actions.withdraw(.sleep)
+        try await wait("one left") { phone.allowed == [.lock] }
+        var last = [true]
+        viewer.acceptsInput = { [unowned self] in
+            if last.popLast() == true { DispatchQueue.main.async { self.powerActions?.withdraw(.lock) } }
+            return true
+        }
+        phone.perform(.lock)
+        try await wait("refused") { !phone.busy && phone.allowed.isEmpty }
+        try check(outcomes.last == .refused && phone.hasSection && mac.calls == calls, "refusal hidden \(outcomes)")
+        viewer.acceptsInput = { true }
+        for action in PowerAction.allCases { await actions.allow(action) }
+        try await wait("both offered") { phone.allowed == [.lock, .sleep] }
+
+        try await startWorkspace()
+        try await startAudio()
+        powerClock += .seconds(10)
+        phone.perform(.sleep)
+        try await wait("asleep") { mac.sleeps == 3 }
         try check(outcomes.last == .requested && !displays.isAdaptive, "sleep \(outcomes)")
         try checkSilent()
         viewer.pause()
         try check(phone.streamLost() && phone.slept && phone.report == nil, "loss without its reason")
         try check(!phone.streamLost(), "a second loss was called sleep")
         phone.streamStarted()
-        try check(!phone.slept && mac.calls == 4, "unexpected calls")
+        try check(!phone.slept && mac.calls == 5, "unexpected calls")
 
         await actions.allow(.lock)
         try await wait("paused host") { !host.connected }
