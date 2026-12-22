@@ -24,7 +24,6 @@ struct PowerSection: View {
             } footer: {
                 Text("You may need to be at this Mac to unlock or wake it.")
             }
-            .onAppear { power.refresh() }
         }
     }
 }
@@ -56,6 +55,7 @@ private struct PowerNotice: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear { power.use(companion) }
+            .onChange(of: sheet) { _, open in if open { power.refresh() } }
             .onChange(of: session.state) { _, state in
                 switch state {
                 case .failed:
