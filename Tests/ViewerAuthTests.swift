@@ -18,6 +18,8 @@ private enum ViewerAuthTests {
         try await refused()
         try await revoked()
         try await notRequired()
+        try await penWithoutAnswer()
+        try await moved()
         try await impostor()
         print("Viewer authentication checks passed")
     }
@@ -148,6 +150,68 @@ private enum ViewerAuthTests {
         precondition(session.state == .connected && !session.hostProvedPairing)
         try await exercise(session, engine, attachment: true)
         print("Passed: an engine that doesn't ask for proof still works, and isn't called verified")
+    }
+
+    /// Pressure and tilt don't wait for an answer that never comes.
+    static func penWithoutAnswer() async throws {
+        let engine = try await Engine(requiring: nil)
+        defer { engine.stop() }
+        ViewerAuth.pairedKey = { _ in paired }
+        var slowest = Duration.zero
+        for _ in 0..<5 {
+            let session = engine.dial()
+            try await until("no picture") { session.videoReady }
+            let picture = ContinuousClock.now
+            try await until("the pen waits for an answer") { session.penOpen || ContinuousClock.now - picture > .seconds(1) }
+            precondition(session.penOpen && session.awaitsAnswer, "pen opened only after giving up")
+            slowest = max(slowest, ContinuousClock.now - picture)
+            engine.lines.removeAll()
+            try await until("no pen in \(engine.lines)") {
+                session.sendStylusSample(pen(2, 1))
+                return engine.has("harness pen")
+            }
+            precondition(!engine.has("harness hid"), "a pen sample went as a mouse event")
+
+            // An answer that arrives after the first picture still counts.
+            session.deliver(answer: session.hostProof)
+            precondition(session.hostProvedPairing && !session.penOpen && session.provesPen)
+            session.disconnect()
+        }
+        print("Passed: with no answer the pen was ready at most \(slowest) after the picture, 5 of 5")
+    }
+
+    /// The Mac has a new address, so its key is saved under another one.
+    static func moved() async throws {
+        let engine = try await Engine(requiring: paired)
+        defer { engine.stop() }
+        let mac = CompanionKey(Data(repeating: 42, count: 32))!, other = CompanionKey(Data(repeating: 43, count: 32))!
+        var saved = ["other": other, "mac": mac]
+        let pairings = ViewerPairings(accounts: { ["other", "mac", "127.0.0.1"] }, load: { saved[$0] },
+                                      save: { saved[$1] = $0; return true }, remove: { saved.removeValue(forKey: $0) != nil })
+        ViewerAuth.pairedKey = { pairings.proofKey($0) }
+        ViewerAuth.pairedKeys = { pairings.proofKeys() }
+        ViewerAuth.foundMac = { pairings.learn($1, at: $0) }
+        defer { (ViewerAuth.pairedKeys, ViewerAuth.foundMac) = ({ [] }, { _, _ in }) }
+
+        let away = engine.dial()
+        try await until("not verified at a new address: \(away.state)") { away.videoReady && away.penVerified }
+        precondition(away.hostProvedPairing && saved["127.0.0.1"] == mac, "the new address wasn't kept")
+        away.disconnect()
+
+        // Another Mac's key at this address is tried first, and kept.
+        saved["127.0.0.1"] = other
+        let swapped = engine.dial()
+        try await until("not verified past another Mac's key: \(swapped.state) \(swapped.summary)") { swapped.videoReady && swapped.penVerified }
+        precondition(saved["127.0.0.1"] == other && saved["mac"] == mac)
+        swapped.disconnect()
+
+        // No saved key fits: refused once each, then the same message as ever.
+        saved = ["other": other]
+        let lost = engine.dial()
+        try await until("not refused: \(lost.state)", within: .seconds(12)) { failure(lost) != nil }
+        precondition(failure(lost)?.hasPrefix("This Mac only accepts paired viewers.") == true && lost.retryDate == nil)
+        precondition(lost.stats.framesReceived == 0 && saved == ["other": other])
+        print("Passed: a paired Mac was recognized at an address it wasn't paired at, and no key was replaced")
     }
 
     /// Something that answers without the key: noise, nothing, or the viewer's
@@ -281,6 +345,16 @@ private extension StreamSession {
         ViewerAuth.proof(key: ViewerAuth.pairedKey("")!, role: .viewer, channel: .pixel,
                          exporter: ViewerAuth.exporter(of: pixelConnection!)!)
     }
+    var hostProof: Data {
+        ViewerAuth.proof(key: ViewerAuth.pairedKey("")!, role: .host, channel: .pixel,
+                         exporter: ViewerAuth.exporter(of: pixelConnection!)!)
+    }
+    var summary: String {
+        "picture \(videoReady), video \(String(describing: pixelProof?.outcome)), pen \(String(describing: penProof?.outcome)), retries \(retryAttempt)"
+    }
+    var penOpen: Bool { penReady }
+    var awaitsAnswer: Bool { pixelProof != nil && pixelProof?.outcome == nil }
+    var provesPen: Bool { penProof != nil }
     var penVerified: Bool { penReady && penProof?.outcome == .verified }
     func deliver(answer: Data) { pixelProof!.receive(answer) }
 }

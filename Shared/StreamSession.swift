@@ -66,6 +66,12 @@ public final class StreamSession: ObservableObject {
     @Published private(set) var hostProvedPairing = false
     private var pixelProof: ViewerProof?
     private var penProof: ViewerProof?
+    /// This Mac turned down a connection. Only then is it offered the keys of
+    /// Macs paired at other addresses.
+    private var wantsProof = false
+    private var refusedKeys: Set<Data> = []
+    /// The Mac sent something other than an answer to the proof.
+    private var heardFromMac = false
 
     @Published public var stats = StreamStats()
     @Published public var rttMs: Int? = nil
@@ -407,6 +413,7 @@ public final class StreamSession: ObservableObject {
                               output.withLock({ $0.generation == generation }) else { return }
                         self.canvasSize = size
                         if !self.hasVideoFrame { self.hasVideoFrame = true }
+                        self.macSpoke()
                     }
                 }
 #if canImport(UIKit)
@@ -559,6 +566,7 @@ public final class StreamSession: ObservableObject {
         guard conn === pixelConnection else { return }
         // Retrying can't help until this device is paired.
         let refused = ViewerAuth.wasRefused(conn)
+        if refused, tryAnotherPairing() { return }
         let retry = retry && !refused
         let message = refused ? String(localized: "This Mac only accepts paired viewers. Pair this device in FastPort Host, then connect again.") : message
         let hadPendingTrust = awaitingTrust
@@ -685,6 +693,7 @@ public final class StreamSession: ObservableObject {
             reconnectDelay = 0.5
             retryAttempt = 0
             resolvedEndpoint = nil
+            forgetRefusals()
         }
         state = .connecting
         guard !isBackgrounded else { return }
@@ -755,7 +764,9 @@ public final class StreamSession: ObservableObject {
             startFpsCounter(on: conn)
             startPingLoop(on: conn)
             startReceivePipeline(on: conn)
-            startPenConnection()
+            // A refused connection would abandon the pen's handshake, and the
+            // engine makes the next one wait for up to 10 s.
+            if pixelProof == nil { startPenConnection() }
             if case .hostPort(let h, let p)? = resolvedEndpoint {
                 onResolvedEndpoint?("\(h)", p.rawValue)
             }
@@ -836,6 +847,7 @@ public final class StreamSession: ObservableObject {
         penProof?.cancel()
         penProof = nil
         hostProvedPairing = false
+        heardFromMac = false
         let completion = pendingTrustCompletion
         pendingTrustCompletion = nil
         clearPrompt()
@@ -843,11 +855,14 @@ public final class StreamSession: ObservableObject {
     }
 
     private func provePairing(on conn: NWConnection) {
-        guard let address = remoteHostIP, let key = ViewerAuth.pairedKey(address) else { return }
+        guard let key = nextKey() else { return }
         pixelProof = ViewerProof(key: key, connection: conn, channel: .pixel) { [weak self, weak conn] outcome in
             guard let self, let conn, conn === self.pixelConnection else { return }
             switch outcome {
             case .verified:
+                if let address = self.remoteHostIP, ViewerAuth.pairedKey(address) != key {
+                    ViewerAuth.foundMac(address, key)
+                }
                 self.hostProvedPairing = true
                 self.openPen()
             case .unanswered:
@@ -858,15 +873,50 @@ public final class StreamSession: ObservableObject {
         }
     }
 
+    private func nextKey() -> Data? {
+        guard let address = remoteHostIP else { return nil }
+        if let key = ViewerAuth.pairedKey(address), !refusedKeys.contains(key) { return key }
+        return wantsProof ? ViewerAuth.pairedKeys().first { !refusedKeys.contains($0) } : nil
+    }
+
+    /// Dials again with the next key. Each refusal rules one out, so it ends.
+    private func tryAnotherPairing() -> Bool {
+        if let key = nextKey() { refusedKeys.insert(key) }
+        wantsProof = true
+        guard nextKey() != nil, lastEndpoint != nil, !isBackgrounded, !awaitingTrust else {
+            forgetRefusals()
+            return false
+        }
+        reconnect()
+        return true
+    }
+
+    private func forgetRefusals() {
+        wantsProof = false
+        refusedKeys = []
+    }
+
+    /// A Mac that wants a proof says nothing until it has answered one, so
+    /// anything else means that the pen needn't wait for an answer.
+    private func macSpoke() {
+        guard !heardFromMac else { return }
+        heardFromMac = true
+        openPen()
+    }
+
     /// The pen follows the video connection: it proves itself only to a Mac
     /// that asked for a proof there.
     private func openPen() {
+        guard let pixelProof else { penReady = penConnection?.state == .ready; return }
+        if penConnection == nil, heardFromMac || pixelProof.outcome != nil { startPenConnection() }
         guard let conn = penConnection, conn.state == .ready, penProof == nil else { return }
-        guard let pixelProof else { penReady = true; return }
         switch pixelProof.outcome {
-        case nil, .impostor: return
+        case .impostor: return
+        case nil: penReady = heardFromMac
         case .unanswered: penReady = true
         case .verified:
+            // The answer can arrive after the first picture.
+            penReady = false
             penProof = ViewerProof(key: pixelProof.key, connection: conn, channel: .pen) { [weak self, weak conn] outcome in
                 guard let self, let conn, conn === self.penConnection else { return }
                 self.penReady = outcome == .verified
@@ -1051,6 +1101,10 @@ public final class StreamSession: ObservableObject {
     /// the Pencil always draws something.
     public func sendStylusSample(_ sample: StylusSampleData) {
         guard !hostBlocksInput, videoReady || sample.phase == 3 || sample.phase == 4 else { return }
+        // A stroke is input as well, whichever way it travels.
+        if !sample.predicted, sample.phase < 3 {
+            onViewerInput?(.mouseMove(x: Int32(sample.x), y: Int32(sample.y), absolute: true))
+        }
         if penReady, let conn = penConnection {
             conn.send(content: sample.encodeWire(), completion: .idempotent)
             return
@@ -1084,8 +1138,12 @@ public final class StreamSession: ObservableObject {
         }
     }
 
+    /// Every accepted input, before it is sent. Must not send anything itself.
+    var onViewerInput: ((ControlMessage) -> Void)?
+
     func sendViewerInput(_ message: ControlMessage) {
         guard acceptsViewerInput(message) else { return }
+        onViewerInput?(message)
         sendControl(message)
     }
 
@@ -1606,6 +1664,7 @@ public final class StreamSession: ObservableObject {
                     return DisplayInfo(id: id, name: d["name"] as? String ?? "", width: w, height: h)
                 }
                 publish { session in
+                    session.macSpoke()
                     session.trackpadGestures = gestures
                     if cw > 0 && ch > 0 {
                         session.canvasSize = CGSize(width: cw, height: ch)

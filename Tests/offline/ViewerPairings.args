@@ -1,0 +1,4 @@
+Shared/CompanionLink.swift
+Shared/ViewerAuth.swift
+iOS/ViewerPairings.swift
+Tests/ViewerPairingsTests.swift

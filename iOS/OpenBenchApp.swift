@@ -28,10 +28,9 @@ final class FastPortAppDelegate: NSObject, UIApplicationDelegate {
         // notifications (see ExternalDisplayScene.swift for why).
         ExternalDisplaySceneMonitor.shared.start()
         // Every session, including the external monitor's, finds its key here.
-        ViewerAuth.pairedKey = { address in
-            CompanionKey.load(account: CompanionKey.viewerAccount(address: address))
-                .map { ViewerAuth.key(pairing: $0.data) }
-        }
+        ViewerAuth.pairedKey = { ViewerPairings.saved.proofKey(CompanionKey.viewerAccount(address: $0)) }
+        ViewerAuth.pairedKeys = { ViewerPairings.saved.proofKeys() }
+        ViewerAuth.foundMac = { ViewerPairings.saved.learn($1, at: CompanionKey.viewerAccount(address: $0)) }
         return true
     }
 
@@ -171,6 +170,7 @@ struct ViewerProtectionButton: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Use Face ID, Touch ID or your device passcode to open the viewer. With protection on, leaving the app disconnects your session. Your Mac remains signed in.")
+                + Text(verbatim: "\n\n") + Text("This protects FastPort on this device. It doesn’t unlock your Mac.")
         }
     }
 }

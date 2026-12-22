@@ -96,12 +96,15 @@ private enum PairingSave: Sendable {
     @MainActor
     static func commit(key: CompanionKey, ip: PairingAddress, name: String, replace: Bool) async -> Self {
         guard !name.contains(key.data.base64EncodedString()), !name.contains("FP1|") else { return .privateName }
+        // A new key replaces the old one at every address of the same Mac.
+        let copies = replace ? ViewerPairings.saved.copies(of: ip.account) : []
         let result = await Task.detached { () -> Self in
             guard !CompanionKey.isViewerBroadcast(ip.host) else { return .broadcast }
             if !replace, CompanionKey.load(account: ip.account) != nil { return .confirmReplacement }
             return key.save(account: ip.account) ? .saved : .failed
         }.value
         if result == .saved {
+            for account in copies { _ = key.save(account: account) }
             SavedHostsStore.shared.add(name: ip.host, host: ip.host, pixelPort: 9000, penPort: 9001,
                                        nickname: name, connected: false)
             SavedHostsStore.shared.refresh()

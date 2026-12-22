@@ -119,6 +119,11 @@ enum CompanionMessage: Codable, Equatable, Sendable {
     static let maximumSize = 128 * 1024
     static let maximumFeaturePayload = 64 * 1024
 
+    /// The viewer's first feature packet in each attachment. Build 29 and older
+    /// viewers close the link on any feature packet and never send this, so the
+    /// Mac must stay silent until it arrives.
+    static let featureHello = "features.v1"
+
     static func validFeature(_ name: String, _ payload: Data) -> Bool {
         (1...40).contains(name.utf8.count) && payload.count <= maximumFeaturePayload
             && name.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 46 }

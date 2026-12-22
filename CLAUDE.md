@@ -30,6 +30,9 @@ do not collide:
 - Optional host capabilities: implement `HostFeature`, register it in
   `Host/HostFeatures.swift`, and send with `ViewerCompanion.send(_:to:)`.
   Never add a `CompanionMessage` case. Older hosts close the link on one.
+  The Mac may send only after `attached`, which waits for the viewer's hello,
+  because build 29 viewers close the link on any feature packet.
+  `Scripts/test-companion-compat.sh` checks both directions.
 
 `docs/specs/` has one spec per backlog ID. `Scripts/spec-matrix.py` rebuilds
 the status table from the spec headers.

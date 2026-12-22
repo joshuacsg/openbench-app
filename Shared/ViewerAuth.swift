@@ -81,6 +81,10 @@ enum ViewerAuth {
 
     /// Finds the derived key for a paired address. Set by apps that can pair.
     @MainActor static var pairedKey: (_ address: String) -> Data? = { _ in nil }
+    /// Derived keys for every paired Mac, because a Mac's address can change.
+    @MainActor static var pairedKeys: () -> [Data] = { [] }
+    /// The Mac at this address proved a key that was saved for another one.
+    @MainActor static var foundMac: (_ address: String, _ key: Data) -> Void = { _, _ in }
 }
 
 /// One connection's proof, repeated until the Mac answers with its own.
