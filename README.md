@@ -2,7 +2,7 @@
 
 FastPort is the native Apple viewer and Mac menu bar host for [OpenBench](https://github.com/joshuacsg/openbench), built on [flux](https://github.com/joshuacsg/flux).
 
-[Illustrated viewer guide](docs/viewer-guide.md) · [Nimvo feature reference and implementation map](docs/nimvo-reference.md) · [Verification and device checklist](docs/viewer-verification.md)
+[Illustrated viewer guide](docs/viewer-guide.md) · [Product backlog](docs/fastport-product-backlog.md) · [Nimvo feature reference and implementation map](docs/nimvo-reference.md) · [Verification and device checklist](docs/viewer-verification.md)
 
 ## Build
 

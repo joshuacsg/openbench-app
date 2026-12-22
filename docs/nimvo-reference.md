@@ -1,5 +1,7 @@
 # Nimvo feature and interface reference
 
+The [FastPort product backlog](fastport-product-backlog.md) tracks the 22 open comparison items and 29 additional proposals separately.
+
 Reviewed 16 December 2026 against [Nimvo](https://nimvo.cwb.sh/) 1.9 and Companion 0.25.2. Evidence comes from public demos, guides and [App Store version history](https://apps.apple.com/us/app/nimvo-remote-control/id6826649334). Performance, privacy and reliability are developer claims. The demos span releases and may show older controls.
 
 ## What to learn from Nimvo
