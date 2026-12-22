@@ -48,6 +48,7 @@ private enum InputRoutingTests {
         taps()
         glides()
         pencil()
+        overlay()
         print("Input routing checks passed")
     }
 
@@ -136,6 +137,32 @@ private enum InputRoutingTests {
         for step in 1...4 {
             fingers.forEach { $0.move(by: 14, after: 0.02 * Double(step)) }
             pad.touchesMoved(Set(fingers), with: FakeEvent(Set(fingers)))
+        }
+    }
+
+    /// The real overlay measures itself. The pad stays in the picture and off
+    /// the strip, also in what a phone keeps above the Mac keys and the pad.
+    private static func overlay() {
+        for size in [CGSize(width: 374, height: 177), CGSize(width: 374, height: 442), CGSize(width: 744, height: 250)] {
+            for edge in [ThumbEdge.left, .right] {
+                var preferences = OneHandPreferences()
+                (preferences.thumbEdge, preferences.nudge) = (edge, true)
+                let renderer = ImageRenderer(content: OneHandOverlay(
+                    preferences: preferences, directTouch: true, size: size, canvas: picture.canvasSize, zoomed: false,
+                    input: input, assist: assist, cursor: StreamCursorState(), applySettings: { _, _, _ in },
+                    center: { [960, 624] }))
+                for open in [false, true] {
+                    if open { assist.nudge.open(on: input, center: [960, 624]) }
+                    _ = renderer.uiImage
+                    RunLoop.main.run(until: .now + 0.1)
+                    _ = renderer.uiImage
+                    let taken = assist.occupied
+                    precondition(taken.count == 3 && (!open || taken[2].width >= 204), "\(size) \(edge): \(taken)")
+                    precondition(CGRect(origin: .zero, size: size).contains(taken[2])
+                                 && !taken[2].intersects(taken[0]) && !taken[2].intersects(taken[1]), "\(size) \(edge): \(taken)")
+                }
+                assist.nudge.close()
+            }
         }
     }
 

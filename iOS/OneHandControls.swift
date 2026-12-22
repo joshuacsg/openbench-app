@@ -49,6 +49,8 @@ enum NudgePadLayout: Equatable {
     case tall, row, twoRows
 
     static let bottom: CGFloat = 8
+    /// Below this the strip and its button reach down beside the corners.
+    static let short: CGFloat = 270
     static let padding: CGFloat = 8
     static let gap: CGFloat = 4
     static let key: CGFloat = 44
@@ -75,7 +77,7 @@ enum NudgePadLayout: Equatable {
 
     /// nil when no layout fits. Then the pad is not offered.
     static func fitting(pane: CGSize, insets: (left: CGFloat, right: CGFloat)) -> NudgePadLayout? {
-        let layouts: [NudgePadLayout] = pane.height < 270 ? [.row, .twoRows] : [.tall]
+        let layouts: [NudgePadLayout] = pane.height < short ? [.row, .twoRows] : [.tall]
         return layouts.first {
             $0.width <= pane.width - insets.left - insets.right && $0.height + 2 * bottom <= pane.height
         }
@@ -384,7 +386,8 @@ struct OneHandOverlay: View {
             .foregroundStyle(.white)
             // The Fit button owns the lower left corner while zoomed.
             .padding(.bottom, prefersLeft && zoomed ? 52 : 8)
-            .padding(.horizontal, ThumbControlGeometry.inset)
+            .padding(.leading, max(ThumbControlGeometry.inset, size.height < NudgePadLayout.short ? insets.left : 0))
+            .padding(.trailing, max(ThumbControlGeometry.inset, size.height < NudgePadLayout.short ? insets.right : 0))
             .frame(width: size.width, height: size.height, alignment: prefersLeft ? .bottomLeading : .bottomTrailing)
         }
     }

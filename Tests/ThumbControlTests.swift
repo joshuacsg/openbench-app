@@ -208,7 +208,8 @@ private enum ThumbControlTests {
                      CGSize(width: 1024, height: 884)] {
             for edge in [ThumbEdge.left, .right] {
                 let strip = ThumbControlGeometry(pane: pane, edge: edge)!
-                let button = CGRect(x: edge == .left ? 24 : pane.width - 24 - 110, y: pane.height - 52, width: 110, height: 44)
+                let side: CGFloat = pane.height < NudgePadLayout.short ? 80 : 24
+                let button = CGRect(x: edge == .left ? side : pane.width - side - 110, y: pane.height - 52, width: 110, height: 44)
                 let layout = NudgePadLayout.fitting(pane: pane, insets: insets(pane, edge))!
                 for nudge in [button, pad(layout, pane, edge)] {
                     let taken = [strip.strip, strip.button, nudge]
