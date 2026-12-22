@@ -80,6 +80,8 @@ final class ViewerCompanion: ObservableObject {
     private var lastRequest: AdaptiveRequest?
     private var issueTimer: Task<Void, Never>?
     var ready: Bool { state == .ready }
+    /// Pairing is per address, so this also tells two paired Macs apart.
+    var peerAddress: String? { address }
 
     init() {
         audio.onInterruption = { [weak self] _ in
@@ -360,7 +362,7 @@ final class ViewerCompanion: ObservableObject {
         }
     }
 
-    private func show(_ text: String) {
+    func show(_ text: String) {
         notice = text
         UIAccessibility.post(notification: .announcement, argument: text)
         issueTimer?.cancel()

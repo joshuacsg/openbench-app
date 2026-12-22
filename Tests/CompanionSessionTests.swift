@@ -246,6 +246,7 @@ private final class CompanionSessionTests {
         host.register(sample)
         try await pair()
         try await features()
+        try await reviewedTyping()
         try await copyText()
         try await actions()
         try await adaptive()
@@ -281,6 +282,98 @@ private final class CompanionSessionTests {
         viewer.channel?.send(.feature(name: SampleFeature.name, payload: Data("{\"value\":6}".utf8)))
         try await attach()
         try check(sample.attaches == 2 && sample.received == [Sample(value: 4)], "paused host accepted a feature")
+    }
+
+    func reviewedTyping() async throws {
+        let reviewed = ViewerReviewedInput(patience: .seconds(4))
+        reviewed.use(viewer)
+        defer { reviewed.sessionEnded(); viewer.onFeature(ReviewedInput.feature, nil) }
+        var states: [PendingSubmission.State] = []
+
+        // An older host never lists it, so it must never see a packet for it.
+        var packets = 0
+        let deliver = host.peer?.onMessage
+        host.peer?.onMessage = { if case .feature = $0 { packets += 1 }; deliver?($0) }
+        reviewed.findTarget(accept: true)
+        reviewed.send("too early", returnKey: true) { states.append($0) }
+        viewer.moveWindow(to: 7) // Ordered fence.
+        try await wait("fence") { MacCommands.moves == [7] }
+        try check(!reviewed.supported && packets == 0 && reviewed.destination == .none && states.isEmpty &&
+                  reviewed.pending.item == nil, "older host received reviewed input")
+        MacCommands.moves = []
+        host.peer?.onMessage = deliver
+
+        var runs = 0, chunks: [String] = [], returns = 0
+        var focus = "field", onPost: (() -> Void)?, onReturn: (() -> Void)?
+        let typer = ReviewedTyper<String>(check: { focus == $0 ? nil : .changed }, post: { chunk, _ in
+            if chunks.isEmpty { runs += 1 }
+            chunks.append(chunk)
+            onPost?()
+            return true
+        }, pressReturn: { _ in returns += 1; onReturn?(); return true }, pause: { [self] _ in
+            // Hold the next chunk until the host has seen the cut.
+            while viewer.channel == nil, host.connected { try? await Task.sleep(for: .milliseconds(2)) }
+            await Task.yield()
+        })
+        host.register(ReviewedInputFeature<String>(typer: typer) { .success((focus, "TextEdit", "Notes.txt")) })
+        viewer.pause()
+        try await wait("pause before the new feature") { !host.connected }
+        try await attach()
+
+        func target() async throws {
+            reviewed.findTarget(accept: true)
+            try await wait("bound target") { if case .bound = reviewed.destination { true } else { false } }
+            chunks = []; returns = 0; runs = 0; states = []
+        }
+        let draft = String(repeating: "0123456789", count: 9)
+        try await target()
+        guard case .bound(let bound) = reviewed.destination, bound.label == "TextEdit: Notes.txt" else {
+            throw Failure(description: "target label")
+        }
+        reviewed.send(draft, returnKey: true) { states.append($0) }
+        try await wait("typed draft") { states.count == 1 }
+        let complete = ReviewedInput.Result(outcome: .typedWithReturn, typed: 90, total: 90)
+        try check(states == [.known(complete)] && chunks.joined() == draft && returns == 1, "typed text")
+
+        try await target()
+        focus = "other"
+        reviewed.send(draft, returnKey: true) { states.append($0) }
+        try await wait("refused draft") { states.count == 1 }
+        try check(states == [.known(.init(outcome: .refused(.changed), typed: 0, total: 90))] && chunks.isEmpty &&
+                  returns == 0 && reviewed.pending.item?.text == draft, "changed target")
+        reviewed.findTarget(accept: false)
+        try await wait("proposed target") { if case .proposed = reviewed.destination { true } else { false } }
+        reviewed.send(draft, returnKey: true) { states.append($0) }
+        try check(states.count == 1 && !reviewed.sending, "typed into a target nobody accepted")
+
+        // Cut while typing, after the last event, and before the Mac hears of it.
+        try await target()
+        onPost = { [self] in if chunks.count == 2 { viewer.channel?.close() } }
+        reviewed.send(draft, returnKey: true) { states.append($0) }
+        try await wait("cut while typing") { !states.isEmpty }
+        try check(states == [.unknown] && reviewed.pending.item?.text == draft, "interrupted state")
+        try await wait("recovered partial result") {
+            guard case .known(let result) = reviewed.pending.item?.state else { return false }
+            return result.outcome == .stopped && result.typed == chunks.joined().count && result.typed < 90
+        }
+        try check(runs == 1 && returns == 0, "Return or repeat after a cut")
+        onPost = nil
+
+        try await target()
+        onReturn = { [self] in viewer.channel?.close() }
+        reviewed.send(draft, returnKey: true) { states.append($0) }
+        try await wait("recovered complete result") { reviewed.pending.item?.state == .known(complete) }
+        try check(states == [.unknown] && runs == 1 && returns == 1 && chunks.joined() == draft, "typed twice")
+        onReturn = nil
+
+        try await target()
+        host.peer?.close()
+        reviewed.send(draft, returnKey: true) { states.append($0) }
+        try await wait("no record") { reviewed.pending.item?.state == .notReceived }
+        try check(states == [.unknown] && chunks.isEmpty && returns == 0, "lost request")
+        reviewed.sessionEnded()
+        try check(reviewed.pending.item == nil && reviewed.destination == .none, "draft outlived the session")
+        try await wait("settled") { host.connected && viewer.ready }
     }
 
     func copyText() async throws {

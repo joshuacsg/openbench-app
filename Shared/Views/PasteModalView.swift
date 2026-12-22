@@ -106,8 +106,12 @@ struct PasteModalView: View {
     let destination: String
     let initialText: String
     let connected: Bool
-    @Binding var history: [String]
+    /// A draft reopened after an interruption. It needs a new target from the person.
+    var resumed = false
+    @ObservedObject var history: DictationHistory
     @ObservedObject var companion: ViewerCompanion
+    @ObservedObject var reviewed: ViewerReviewedInput
+    /// The older path. The Mac neither checks the destination nor confirms the text.
     let onSend: (String) -> Void
     @State private var copying = false
     @State private var copyFailed = false
@@ -121,6 +125,10 @@ struct PasteModalView: View {
     @State private var didLoad = false
     @State private var confirmNewlines = false
     @State private var appendReturn = false
+    @State private var showHistory = false
+    @State private var confirmReplace = false
+    @State private var confirmUnchecked = false
+    @State private var outcome: String?
 
     private static let languages = SFSpeechRecognizer.supportedLocales().sorted {
         label($0).localizedCaseInsensitiveCompare(label($1)) == .orderedAscending
@@ -139,21 +147,14 @@ struct PasteModalView: View {
                 HStack {
                     Label(destination, systemImage: "desktopcomputer").lineLimit(1)
                     Spacer()
-                    if !history.isEmpty {
-                        Menu {
-                            ForEach(history, id: \.self) { previous in
-                                Button(String(previous.prefix(70))) { voice.draft = previous }
-                            }
-                            Divider()
-                            Button("Clear history", role: .destructive) { history.removeAll() }
-                        } label: {
-                            Label("Session history", systemImage: "clock.arrow.circlepath")
-                                .labelStyle(.iconOnly)
-                        }
-                        .disabled(voice.listening)
+                    Button { showHistory = true } label: {
+                        Label("Dictation history", systemImage: "clock.arrow.circlepath")
+                            .labelStyle(.iconOnly)
                     }
+                    .disabled(voice.listening || voice.requesting)
                 }
                 .font(.subheadline)
+                target
                 TextEditor(text: $voice.draft)
                     .focused($isFocused)
                     .autocorrectionDisabled()
@@ -190,12 +191,18 @@ struct PasteModalView: View {
                 Text(statusMessage)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                // The keyboard leaves no room for it on a small phone.
+                if reviewed.supported, stacked || !isFocused {
+                    Text("The Mac checks the app, window and text field. It can’t tell apart tabs that share one field.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 row {
                     Button("Type") { prepare(returnKey: false) }.buttonStyle(.bordered)
                     if !stacked { Spacer() }
                     Button("Type and Return") { prepare(returnKey: true) }.buttonStyle(.borderedProminent)
                 }
-                .disabled(!connected || voice.draft.isEmpty || !fits || voice.listening || voice.requesting)
+                .disabled(!canSend)
             }
             Group {
                 if stacked {
@@ -204,13 +211,14 @@ struct PasteModalView: View {
                     review
                 }
             }
-            .disabled(copying)
-            .interactiveDismissDisabled(copying)
+            .disabled(copying || reviewed.sending)
+            .interactiveDismissDisabled(copying || reviewed.sending)
             .padding()
+            .privacySensitive()
             .navigationTitle("Review text")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(copying) }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(copying || reviewed.sending) }
                 if companion.ready {
                     ToolbarItem(placement: .confirmationAction) {
                         Button {
@@ -223,7 +231,7 @@ struct PasteModalView: View {
                             if copying { ProgressView() }
                             else { Label("Copy to Mac", systemImage: "doc.on.clipboard") }
                         }
-                        .disabled(copying || !connected || !CompanionClipboard.valid(voice.draft)
+                        .disabled(copying || reviewed.sending || !connected || !CompanionClipboard.valid(voice.draft)
                                   || voice.listening || voice.requesting)
                     }
                 }
@@ -235,8 +243,33 @@ struct PasteModalView: View {
                 Button("Send with line breaks") { send() }
                 Button("Cancel", role: .cancel) {}
             }
+            .confirmationDialog("Replace the unresolved draft?", isPresented: $confirmReplace, titleVisibility: .visible) {
+                Button("Replace", role: .destructive) { send() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                if voice.draft.contains(where: \.isNewline) {
+                    Text("Line breaks press Return on the Mac and may submit commands.")
+                } else {
+                    Text("Check the Mac before sending this again.")
+                }
+            }
+            .confirmationDialog("The Mac can’t check where this text goes. Return is never sent.",
+                                isPresented: $confirmUnchecked, titleVisibility: .visible) {
+                Button("Type without checking") { typeUnchecked() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                if reviewed.pending.unresolved { Text("Check the Mac before sending this again.") }
+            }
+            .sheet(isPresented: $showHistory) {
+                DictationHistoryView(history: history, draftIsEmpty: voice.draft.isEmpty) { voice.draft = $0 }
+            }
             .onAppear {
-                if !didLoad { voice.draft = initialText; didLoad = true }
+                if !didLoad {
+                    voice.draft = initialText
+                    didLoad = true
+                    reviewed.dropTarget()
+                    if reviewed.supported, !resumed { reviewed.findTarget(accept: true) }
+                }
                 isFocused = initialText.isEmpty
             }
             .onChange(of: phase) { _, value in
@@ -245,11 +278,80 @@ struct PasteModalView: View {
             .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
                 if voice.listening { voice.stop() }
             }
+            .onChange(of: reviewed.pending) { _, pending in
+                // A recovered answer arrives long after the tap that caused it.
+                if !reviewed.sending, let message = pending.item?.state.message { announce(message) }
+            }
             .onDisappear { voice.stop() }
         }
     }
 
+    @ViewBuilder private var target: some View {
+        Group {
+            if !reviewed.supported {
+                Label("Destination not checked.", systemImage: "questionmark.circle")
+            } else if reviewed.sending {
+                HStack { ProgressView(); Text("Typing on the Mac…") }
+            } else {
+                switch reviewed.destination {
+                case .bound(let found): Label("Types into \(found.label)", systemImage: "checkmark.shield")
+                case .checking: HStack { ProgressView(); Text("Checking the destination…") }
+                case .proposed(let found):
+                    Label("Types into \(found.label)", systemImage: "text.cursor")
+                    Button("Use this target") { reviewed.useProposedTarget() }.buttonStyle(.bordered)
+                case .none: newTarget
+                case .noAnswer:
+                    Text("The Mac didn’t answer. Try again.")
+                    newTarget
+                case .refused(let refusal):
+                    Text(refusal.message)
+                    newTarget
+                    if refusal == .unsupported {
+                        Button("Type without checking") { confirmUnchecked = true }
+                            .disabled(!canType || voice.draft.contains(where: \.isNewline))
+                        if voice.draft.contains(where: \.isNewline) {
+                            Text("Remove line breaks to type without checking.").foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        .font(.footnote)
+    }
+
+    private var newTarget: some View {
+        Button("Review new target") {
+            outcome = nil
+            reviewed.findTarget(accept: false) { found in
+                if case .proposed(let target) = found { announce(String(localized: "Types into \(target.label)")) }
+                if case .refused(let refusal) = found { announce(refusal.message) }
+            }
+        }
+        .buttonStyle(.bordered)
+        .disabled(!connected)
+    }
+
+    private var canType: Bool {
+        connected && !voice.draft.isEmpty && fits && !voice.listening && !voice.requesting && !reviewed.sending
+    }
+
+    private var canSend: Bool {
+        guard canType else { return false }
+        guard reviewed.supported else { return true }
+        if case .bound = reviewed.destination { return true }
+        return false
+    }
+
+    private func announce(_ text: String) {
+        UIAccessibility.post(notification: .announcement, argument: text)
+    }
+
     private var statusMessage: String {
+        if let outcome { return outcome }
+        if let item = reviewed.pending.item, item.state == .unknown || item.text == voice.draft,
+           let message = item.state.message {
+            return item.state == .unknown ? String(localized: "Delivery unknown") + ". " + message : message
+        }
         if !connected { return String(localized: "Waiting for the Mac to reconnect.") }
         if let warning = voice.warning { return warning }
         if companion.ready, !fits, CompanionClipboard.valid(voice.draft) {
@@ -269,18 +371,63 @@ struct PasteModalView: View {
 
     private func prepare(returnKey: Bool) {
         appendReturn = returnKey
-        if voice.draft.contains(where: \.isNewline) { confirmNewlines = true }
+        outcome = nil
+        if reviewed.pending.unresolved { confirmReplace = true }
+        else if voice.draft.contains(where: \.isNewline) { confirmNewlines = true }
         else { send() }
     }
 
     private func send() {
-        guard connected && fits && !voice.draft.isEmpty else { return }
-        if voice.usedVoice {
-            history.removeAll { $0 == voice.draft }
-            history = Array(([voice.draft] + history).prefix(100))
+        guard canSend else { return }
+        guard reviewed.supported else {
+            sendUnchecked(returnKey: appendReturn)
+            return
         }
-        onSend(voice.draft + (appendReturn ? "\n" : ""))
+        let text = voice.draft
+        reviewed.send(text, returnKey: appendReturn) { state in
+            switch state {
+            case .known(let result):
+                reviewed.discard()
+                let message = result.message(direct: true)
+                announce(message)
+                switch result.outcome {
+                case .typed, .typedWithReturn:
+                    remember(text)
+                    dismiss()
+                case .typedNoReturn:
+                    remember(text)
+                    outcome = message
+                case .stopped, .refused: outcome = message
+                }
+            case .unknown:
+                remember(text)
+            case .notReceived, .sending:
+                outcome = state.message
+            }
+        }
+    }
+
+    private func sendUnchecked(returnKey: Bool) {
+        let text = voice.draft
+        remember(text)
+        onSend(text + (returnKey ? "\n" : ""))
+        reviewed.sentUnchecked(text, returnKey: returnKey)
+        companion.show(String(localized: "Sent. The Mac doesn’t confirm typed text."))
         dismiss()
+    }
+
+    /// Look once more first. The focus may have reached a password field or a
+    /// field the Mac can check since the refusal.
+    private func typeUnchecked() {
+        reviewed.findTarget(accept: false) { found in
+            guard found == .refused(.unsupported), canType, !voice.draft.contains(where: \.isNewline) else { return }
+            sendUnchecked(returnKey: false)
+        }
+    }
+
+    /// Only drafts that used dictation, and only once they may have been typed.
+    private func remember(_ text: String) {
+        if voice.usedVoice { history.record(text) }
     }
 }
 #endif

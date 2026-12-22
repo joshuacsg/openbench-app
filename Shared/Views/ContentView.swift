@@ -635,7 +635,9 @@ struct StreamView: View {
     @State private var watchPreviewEnabled = false
     @Environment(\.scenePhase) private var viewerPhase
     @State private var draftText = ""
-    @State private var dictationHistory: [String] = []
+    @State private var draftResumed = false
+    @StateObject private var dictation = DictationHistory.shared()
+    @StateObject private var reviewed = ViewerReviewedInput()
     @State private var transferFailed = false
     @State private var transferID: UUID?
     @State private var pendingPasteItems: [PastePreviewItem] = []
@@ -725,6 +727,7 @@ struct StreamView: View {
                 if open { companion.stopMedia() }
                 KeyClicks.shared.isMuted = open || companion.listening || companion.sharingMicrophone
             }
+            .overlay(alignment: .top) { deliveryBanner }
             .overlay(alignment: .bottom) {
                 if let notice = companion.notice, !showCompanion {
                     Text(notice)
@@ -739,6 +742,19 @@ struct StreamView: View {
         streamingView
 #endif
     }
+
+#if canImport(UIKit)
+    @ViewBuilder private var deliveryBanner: some View {
+        if let item = reviewed.pending.item, item.state != .sending, !showPasteModal, pillSession.videoReady {
+            DeliveryBanner(state: item.state, open: {
+                draftText = item.text
+                draftResumed = true
+                showPasteModal = true
+            }, discard: reviewed.discard)
+            .padding(.top, topInset + 8)
+        }
+    }
+#endif
 
     private var interactiveCanvas: some View {
         ZStack {
@@ -810,6 +826,7 @@ struct StreamView: View {
                     inputManager.cancelPendingControls()
 #if canImport(UIKit)
                     cancelInput()
+                    reviewed.streamLost()
                     if state == .disconnected { companion.stop() }
                     else { companion.pause() }
 #endif
@@ -992,6 +1009,8 @@ struct StreamView: View {
             // Incoming ClipboardSync from host → write to local clipboard.
 #if canImport(UIKit)
             let preferences = $profile
+            reviewed.use(companion)
+            session.onPong = { [weak reviewed] _ in reviewed?.hostReplied() }
             companion.clipboard.receive = { [weak clipboardManager] text in
                 guard UIApplication.shared.applicationState == .active,
                       preferences.wrappedValue.receiveClipboard,
@@ -1017,6 +1036,8 @@ struct StreamView: View {
             cancelInput()
             companion.clipboard.receive = nil
             companion.stop()
+            session.onPong = nil
+            reviewed.sessionEnded()
             CompanionBridge.shared.removeSession(watchSessionID)
             external.detachPrimary(session)
             session.isDecodePaused = false
@@ -1371,6 +1392,7 @@ struct StreamView: View {
 
         // 3. Show the pasted text for review before sending.
         draftText = pb.string ?? ""
+        draftResumed = false
         showPasteModal = true
     }
 
@@ -1465,8 +1487,8 @@ struct StreamView: View {
     private var pasteModalContent: some View {
 #if canImport(UIKit)
         PasteModalView(destination: host.displayName, initialText: draftText,
-                       connected: canTransfer, history: $dictationHistory,
-                       companion: companion) { text in
+                       connected: canTransfer, resumed: draftResumed, history: dictation,
+                       companion: companion, reviewed: reviewed) { text in
             inputManager.textInput(text)
         }
 #else
@@ -1648,6 +1670,7 @@ struct StreamView: View {
 
         SendToMacMenu(compose: {
             draftText = ""
+            draftResumed = false
             showPasteModal = true
         }, paste: handlePasteToHost, stage: stageAttachment, prepareCamera: companion.stopMedia)
 
