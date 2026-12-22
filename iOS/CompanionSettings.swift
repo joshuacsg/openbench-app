@@ -7,6 +7,7 @@ struct CompanionSettings: View {
     let displays: [DisplayInfo]
     let request: AdaptiveRequest?
     let monitorAttached: Bool
+    let identity: HostIdentity
 
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingForget = false
@@ -22,11 +23,14 @@ struct CompanionSettings: View {
                     } label: {
                         Label("Mac", systemImage: "desktopcomputer")
                     }
+                    if let label = identity.label { Label(label, systemImage: identity.symbol) }
                     connection
                     if let notice = companion.notice {
                         Label(notice, systemImage: "exclamationmark.triangle")
                             .font(.callout).foregroundStyle(.orange)
                     }
+                } footer: {
+                    Text("Verification confirms that you reached the Mac you paired. It doesn’t make streaming over the public internet safe, and the Mac doesn’t check this device.")
                 }
                 if companion.ready {
                     workspace

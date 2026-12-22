@@ -256,8 +256,7 @@ final class HostCompanion: ObservableObject {
             guard let self, let candidate, self.pending.removeValue(forKey: id) === candidate else { return }
             guard self.link == nil else {
                 candidate.send(.issue(.busy))
-                // Keep the candidate alive for just long enough to send the notice.
-                Task { try? await Task.sleep(for: .milliseconds(250)); candidate.close() }
+                self.answerIdentity(of: candidate)
                 return
             }
             self.link = candidate
@@ -271,6 +270,22 @@ final class HostCompanion: ObservableObject {
             if self.link === candidate { self.disconnect() }
         }
         candidate.start()
+    }
+
+    /// A second viewer gets no controls, but it needs to know whether the
+    /// certificate it sees is this Mac's. `busy` went first, so a viewer that
+    /// predates the answer has hung up. One answer, then close.
+    private func answerIdentity(of candidate: CompanionLink) {
+        candidate.onMessage = { [weak self, weak candidate] message in
+            guard case .attach(let asked) = message, let candidate,
+                  let current = self?.attachment.fingerprint,
+                  let payload = try? JSONEncoder().encode(
+                    HostIdentityAnswer(fingerprint: current, matches: asked == current)) else { return }
+            candidate.onMessage = nil
+            candidate.send(.feature(name: HostIdentityAnswer.feature, payload: payload))
+        }
+        // Also what keeps the candidate alive until its notice has been sent.
+        Task { try? await Task.sleep(for: .milliseconds(1200)); candidate.close() }
     }
 
     private func beginUpdates() {
@@ -316,7 +331,9 @@ final class HostCompanion: ObservableObject {
         if case .attach(let fingerprint) = message {
             guard attachment.attach(fingerprint) else {
                 suspend()
-                link?.send(.issue(.differentStream))
+                // Stay silent until the certificate has been read. A viewer
+                // takes a denial to mean that it reached another Mac.
+                if attachment.fingerprint != nil { link?.send(.issue(.differentStream)) }
                 attachment.pause()
                 return
             }

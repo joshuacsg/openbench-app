@@ -8,23 +8,30 @@ if [[ ! -x "$flux" ]]; then
 fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/fastport-echo.XXXXXXXX")
 cleanup() {
-    if [[ -n "${server:-}" ]]; then
+    for server in ${servers[@]+"${servers[@]}"}; do
         kill "$server" 2>/dev/null || true
         wait "$server" 2>/dev/null || true
-    fi
+    done
     rm -rf "$work"
 }
+servers=()
 trap cleanup EXIT
+cat Shared/StreamSession.swift Tests/StreamIdentity.swift > "$work/Session.swift"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" -parse-as-library \
-    Tests/StreamIdentity.swift Shared/{CompanionLink,StreamSession,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
+    "$work/Session.swift" Shared/{CompanionLink,HostIdentity,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
     -o "$work/identity"
 # The benchmark echo command has no display or input hooks. Bind only to loopback.
-"$flux" serve --bind 127.0.0.1:0 --cert-out "$work/echo.pem" >"$work/echo.log" 2>&1 &
-server=$!
-for _ in {1..100}; do
-    port=$(awk -F: '/listening on .*127\.0\.0\.1:/ {print $NF}' "$work/echo.log")
-    if [[ -n "$port" ]]; then break; fi
-    sleep 0.05
+# The second process stands in for another Mac: same engine, own certificate.
+ports=()
+for name in echo other; do
+    "$flux" serve --bind 127.0.0.1:0 --cert-out "$work/$name.pem" >"$work/$name.log" 2>&1 &
+    servers+=($!)
+    for _ in {1..100}; do
+        port=$(awk -F: '/listening on .*127\.0\.0\.1:/ {print $NF}' "$work/$name.log")
+        if [[ -n "$port" ]]; then break; fi
+        sleep 0.05
+    done
+    [[ "$port" =~ ^[0-9]+$ ]] || { echo "Echo server did not start"; exit 1; }
+    ports+=("$port")
 done
-[[ "$port" =~ ^[0-9]+$ ]] || { echo "Echo server did not start"; exit 1; }
-"$work/identity" "$port" "$work/echo.pem"
+"$work/identity" "${ports[0]}" "$work/echo.pem" "${ports[1]}" "$work/other.pem"

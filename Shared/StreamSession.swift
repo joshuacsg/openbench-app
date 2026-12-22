@@ -51,7 +51,20 @@ public final class StreamSession: ObservableObject {
     /// QUIC can be ready before a single picture arrives. A Welcome or a
     /// Pong alone must never expose a previous desktop to input.
     @Published public private(set) var hasVideoFrame = false
-    public var videoReady: Bool { state == .connected && hasVideoFrame && !isDecodePaused }
+    public var videoReady: Bool { pictureReady && identity.allowsInput }
+    /// A picture may also be shown without input, once a person has chosen
+    /// that for a Mac that couldn't be verified.
+    var pictureReady: Bool {
+        state == .connected && hasVideoFrame && !isDecodePaused && identity.showsPicture
+    }
+    /// Held closed until the paired Mac confirms this connection's certificate.
+    /// Every outgoing path below asks it, so no view can forget to.
+    @Published private(set) var identity = HostIdentity()
+    /// Whether an address has a pairing to check against. Set before connect().
+    /// A viewer without pairing (macOS) leaves it nil and is labelled unverified.
+    var requiresIdentity: ((_ address: String?) -> Bool)?
+    /// From the Welcome of a Mac that is not verified yet.
+    private var heldTailscaleAddress: String?
     /// One-based scheduled/in-progress retry. Zero on a fresh dial or ready.
     @Published public private(set) var retryAttempt: Int = 0
     /// Wall-clock deadline for countdown UI, nil unless a retry is scheduled.
@@ -200,7 +213,7 @@ public final class StreamSession: ObservableObject {
     /// display. This does not turn on recurring thumbnail publication.
     func nextFrameJPEG(maxBytes: Int) async -> Data? {
         guard let connection = pixelConnection, state == .connected, !isDecodePaused,
-              !isBackgrounded, maxBytes > 0, !Task.isCancelled else { return nil }
+              identity.showsPicture, !isBackgrounded, maxBytes > 0, !Task.isCancelled else { return nil }
         let (stream, reply) = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let request = SnapshotRequest(reply: reply, maxBytes: maxBytes)
         snapshotGeneration = request.id
@@ -586,7 +599,10 @@ public final class StreamSession: ObservableObject {
         guard lastEndpoint != nil, !isBackgrounded, !awaitingTrust else { return false }
         switch state {
         case .failed: return true
-        case .connected: return !hasVideoFrame && !isDecodePaused
+        case .connected:
+            // Nothing can confirm a connection without a certificate. Redial.
+            if identity.phase == .unreachable(.certificate) { return true }
+            return !hasVideoFrame && !isDecodePaused
         default: return false
         }
     }
@@ -675,6 +691,7 @@ public final class StreamSession: ObservableObject {
             retryAttempt = 0
             resolvedEndpoint = nil
         }
+        identity.dial(retrying: isRetry)
         state = .connecting
         guard !isBackgrounded else { return }
 
@@ -738,7 +755,15 @@ public final class StreamSession: ObservableObject {
                 default: break
                 }
             }
+            if remoteHostIP == nil, case .hostPort(let host, _)? = lastEndpoint {
+                switch host {
+                case .ipv4, .ipv6: remoteHostIP = String(describing: host)
+                default: break
+                }
+            }
             connectedPeerFingerprint = Self.peerFingerprint(on: conn)
+            identity.connect(required: requiresIdentity?(remoteHostIP) ?? false,
+                             fingerprint: connectedPeerFingerprint)
             state = .connected
             startFpsCounter(on: conn)
             startPingLoop(on: conn)
@@ -781,6 +806,41 @@ public final class StreamSession: ObservableObject {
 #endif
     }
 
+    /// The paired link's answer about the certificate on this connection.
+    func identify(_ verdict: HostIdentity.Verdict, for fingerprint: String) {
+        guard state == .connected, let conn = pixelConnection, fingerprint == connectedPeerFingerprint else { return }
+        // A restarted Mac truthfully denies its previous certificate while the
+        // old connection is dying. Silence means that, not an impostor.
+        if verdict == .mismatch, !identity.allowsInput,
+           ProcessInfo.processInfo.systemUptime - pipeline.withLock({ $0.lastReceiveTime }) >= 3 {
+            fail(conn, "Stream stopped responding")
+            return
+        }
+        var next = identity
+        next.apply(verdict, for: fingerprint)
+        // The Mac repeats its confirmation with every status. Only news redraws.
+        guard next != identity else { return }
+        identity = next
+        if identity.phase == .mismatch {
+            fail(conn, String(localized: "This isn’t your paired Mac."), retry: false)
+        } else {
+            releaseHeldAddress()
+        }
+    }
+
+    func viewWithoutVerifying() { identity.viewWithoutVerifying() }
+
+    func forgetIdentity() {
+        identity.forget()
+        releaseHeldAddress()
+    }
+
+    private func releaseHeldAddress() {
+        guard identity.allowsInput, let address = heldTailscaleAddress else { return }
+        heldTailscaleAddress = nil
+        onTailscaleAddress?(address)
+    }
+
     public func disconnect() {
         lastEndpoint = nil
         lastHostName = ""
@@ -819,6 +879,8 @@ public final class StreamSession: ObservableObject {
         penReady = false
         remoteHostIP = nil
         connectedPeerFingerprint = nil
+        heldTailscaleAddress = nil
+        identity.disconnect()
         let completion = pendingTrustCompletion
         pendingTrustCompletion = nil
         clearPrompt()
@@ -860,6 +922,13 @@ public final class StreamSession: ObservableObject {
                 guard let self, let conn, conn === self.penConnection else { return }
                 switch newState {
                 case .ready:
+                    // Both ports of one flux-host process share a leaf.
+                    // Without this one the Pencil draws over the main connection.
+                    guard let leaf = Self.peerFingerprint(on: conn), leaf == self.connectedPeerFingerprint else {
+                        self.penConnection = nil
+                        conn.cancel()
+                        return
+                    }
                     self.penReady = true
                     print("[StreamSession] pen flow connected (:\(self.penPort))")
                 case .failed, .cancelled:
@@ -889,7 +958,7 @@ public final class StreamSession: ObservableObject {
     private var attachment: AttachmentTransfer?
 
     public func sendClipboardBlob(_ blob: ClipboardBlobData, onComplete: ((Bool) -> Void)? = nil) {
-        guard attachment == nil, !isBackgrounded, state == .connected,
+        guard attachment == nil, !isBackgrounded, state == .connected, identity.allowsInput,
               !blob.data.isEmpty, blob.data.count <= ClipboardBlobData.maxBytes,
               blob.filename.utf8.count + blob.uti.utf8.count <= 64 * 1024 - 30,
               let fingerprint = connectedPeerFingerprint,
@@ -914,7 +983,7 @@ public final class StreamSession: ObservableObject {
                     // Both endpoints of one flux-host process share a leaf. Don't
                     // send the file to a replacement process after a host restart.
                     guard Self.peerFingerprint(on: connection) == fingerprint,
-                          self.connectedPeerFingerprint == fingerprint else {
+                          self.connectedPeerFingerprint == fingerprint, self.identity.allowsInput else {
                         self.finishAttachment(connection, success: false)
                         return
                     }
@@ -990,7 +1059,7 @@ public final class StreamSession: ObservableObject {
     /// mouse events (no pressure) when the pen connection is down so
     /// the Pencil always draws something.
     public func sendStylusSample(_ sample: StylusSampleData) {
-        guard videoReady || sample.phase == 3 || sample.phase == 4 else { return }
+        guard identity.allowsInput, videoReady || sample.phase == 3 || sample.phase == 4 else { return }
         if penReady, let conn = penConnection {
             conn.send(content: sample.encodeWire(), completion: .idempotent)
             return
@@ -1013,7 +1082,7 @@ public final class StreamSession: ObservableObject {
     /// overlay. Allow pending releases through, including after display changes.
     func acceptsViewerInput(_ message: ControlMessage) -> Bool {
         if videoReady { return true }
-        guard state == .connected else { return false }
+        guard state == .connected, identity.allowsInput else { return false }
         switch message {
         case .mouseButton(_, false), .keyEvent(_, _, false): return true
         case .trackpadScroll(_, _, let phase, _, _), .trackpadGesture(_, let phase, _, _):
@@ -1035,7 +1104,8 @@ public final class StreamSession: ObservableObject {
     /// Once a dedicated bidirectional QUIC stream is available on the host
     /// side, swap the datagram send below for a stream write.
     public func sendControl(_ message: ControlMessage) {
-        guard let conn = pixelConnection, state == .connected else {
+        guard let conn = pixelConnection, state == .connected,
+              identity.allowsInput || message.configuresOnlyThisViewer else {
             return
         }
         guard let jsonData = message.toJSON() else {
@@ -1566,7 +1636,8 @@ public final class StreamSession: ObservableObject {
                     // without manual entry. Bonjour can't reach the tailnet, so
                     // this Welcome field is the only way the viewer learns it.
                     if let tsIP = address, !tsIP.isEmpty {
-                        session.onTailscaleAddress?(tsIP)
+                        session.heldTailscaleAddress = tsIP
+                        session.releaseHeldAddress()
                     }
                 }
 
@@ -1575,6 +1646,7 @@ public final class StreamSession: ObservableObject {
                       let content = fields["content"] as? [String: Any],
                       let text    = content["Text"] as? String else { return }
                 publish { session in
+                    guard session.identity.allowsInput else { return }
                     session.onClipboardSync?(text)
                 }
 
@@ -1688,6 +1760,18 @@ public final class StreamSession: ObservableObject {
 }
 
 // MARK: - Supporting types
+
+extension ControlMessage {
+    /// Requests about the picture this viewer receives. Everything else, and
+    /// any message added later, waits for the Mac to be verified.
+    var configuresOnlyThisViewer: Bool {
+        switch self {
+        case .ping, .pong, .requestKeyframe, .qualityFeedback, .setActiveDisplay,
+             .setStreamSettings, .requestDisplayThumbnails, .setVideoPaused: true
+        default: false
+        }
+    }
+}
 
 /// A display available on the host, as reported in the Welcome message.
 public struct DisplayInfo: Identifiable, Equatable {

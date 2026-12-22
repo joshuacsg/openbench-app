@@ -85,6 +85,8 @@ final class ExternalDisplayController: ObservableObject {
         case unsupported
         /// The host is at its concurrent-viewer cap (FLUX_MAX_VIEWERS).
         case viewerLimit
+        /// The second connection reached something other than the paired Mac.
+        case wrongMac
         /// Transient failure — the session's own backoff is retrying.
         case failed(String)
     }
@@ -185,6 +187,9 @@ final class ExternalDisplayController: ObservableObject {
         // The user's stream preferences belong to the gear menu; the
         // monitor connection's Welcome must not overwrite them.
         monitorSession.persistsStreamSettings = false
+        // The paired link confirms the iPad's connection. This one is held to
+        // the certificate confirmed there (see confirmMonitor).
+        monitorSession.requiresIdentity = { [weak self] _ in self?.primary?.identity.phase != .unpaired }
 
         // Views observe only the controller; surface the monitor
         // session's stats/state changes through it.
@@ -233,7 +238,7 @@ final class ExternalDisplayController: ObservableObject {
         guard isActive, iPadMode == .trackpad, hasBeenLive else { return false }
         switch status {
         case .connecting, .streaming, .failed: return true
-        case .idle, .unsupported, .viewerLimit: return false
+        case .idle, .unsupported, .viewerLimit, .wrongMac: return false
         }
     }
 
@@ -336,6 +341,11 @@ final class ExternalDisplayController: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.reconcile() }
             .store(in: &primaryCancellables)
+        session.$identity
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.reconcile() }
+            .store(in: &primaryCancellables)
         reconcile()
     }
 
@@ -390,7 +400,7 @@ final class ExternalDisplayController: ObservableObject {
     }
 
     /// The host turned the monitor stream away; stay down until retry.
-    var isParked: Bool { status == .unsupported || status == .viewerLimit }
+    var isParked: Bool { status == .unsupported || status == .viewerLimit || status == .wrongMac }
 
     /// Clear an `.unsupported` / failed verdict and try again.
     func retry() {
@@ -407,10 +417,11 @@ final class ExternalDisplayController: ObservableObject {
     /// session is connected, and the host hasn't rejected us.
     private func reconcile() {
         guard isMonitorConnected,
-              let primary, primary.state == .connected,
+              let primary, primary.state == .connected, primary.identity.allowsInput,
               !isParked else {
             controlRepeater.cancelAll()
             livenessTask?.cancel()
+            identityTask?.cancel()
             hasBeenLive = false
             if monitorSession.state != .disconnected { monitorSession.disconnect() }
             if !isParked { status = .idle }
@@ -442,11 +453,34 @@ final class ExternalDisplayController: ObservableObject {
             needsDisplayApply = true
             applyStreamSettings()
             status = .streaming
+            confirmMonitor()
             startLivenessWatchdog()
         case .failed(let message):
             handleMonitorFailure(message)
         case .disconnected:
             break
+        }
+    }
+
+    private var identityTask: Task<Void, Never>?
+
+    /// One flux-host process presents one certificate on every connection, so
+    /// the monitor's must be the one the paired Mac confirmed for the iPad.
+    private func confirmMonitor() {
+        identityTask?.cancel()
+        guard monitorSession.identity.phase == .checking,
+              let presented = monitorSession.connectedPeerFingerprint else { return }
+        if primary?.identity.phase == .verified, primary?.connectedPeerFingerprint == presented {
+            monitorSession.identify(.verified, for: presented)
+            return
+        }
+        // The Mac may have restarted between the two connections. The iPad's
+        // own watchdog notices that first and takes this session down too.
+        identityTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(10)) } catch { return }
+            guard let self, self.monitorSession.connectedPeerFingerprint == presented else { return }
+            self.monitorSession.identify(.mismatch, for: presented)
+            if self.monitorSession.identity.phase == .mismatch { self.park(.wrongMac) }
         }
     }
 

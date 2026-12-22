@@ -191,6 +191,11 @@ private final class CompanionSessionTests {
     lazy var host = HostCompanion(displays: displays)
     let viewer = ViewerCompanion()
     let sample = SampleFeature()
+    /// In memory. The shared one writes the app's own defaults.
+    var remembered: [String] = []
+    lazy var verified = VerifiedHosts(load: { [] }, save: { [unowned self] in remembered = $0 })
+    var verdicts: [HostIdentity.Verdict] = []
+    var asked: [String] = []
     let certificate = URL(fileURLWithPath: CommandLine.arguments[1])
     // Parsing fixture only. Zero EC point and dummy signature, no private key.
     var alternateSerial = false
@@ -211,7 +216,7 @@ private final class CompanionSessionTests {
 
     static func main() async {
         // Independent of the main actor, so a stalled callback cannot hang CI.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 65) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + 110) {
             FileHandle.standardError.write(Data("Companion session watchdog expired\n".utf8))
             exit(2)
         }
@@ -244,8 +249,12 @@ private final class CompanionSessionTests {
         try check(!fingerprint.isEmpty, "invalid PEM fixture")
         try pem.write(to: certificate, atomically: true, encoding: .utf8)
         host.register(sample)
+        viewer.verifiedHosts = verified
+        viewer.onIdentity = { [unowned self] in verdicts.append($0); asked.append($1) }
         try await pair()
         try await features()
+        try await identity()
+        try await busyIdentity()
         try await copyText()
         try await actions()
         try await adaptive()
@@ -255,6 +264,150 @@ private final class CompanionSessionTests {
         try await leaseExpiry()
         try await directReplacement()
         try await terminate()
+    }
+
+    /// A second paired device: same key, same address, its own identity state.
+    func secondViewer(_ record: @escaping (HostIdentity.Verdict, String) -> Void) -> ViewerCompanion {
+        let other = ViewerCompanion()
+        other.verifiedHosts = VerifiedHosts(load: { [] }, save: { _ in })
+        other.onIdentity = record
+        return other
+    }
+
+    func identity() async throws {
+        let account = MemoryKey.viewerAccount(address: Loopback.address)
+        try check(!verdicts.isEmpty && Set(asked) == [fingerprint] && verdicts.allSatisfy { $0 == .verified } &&
+                  remembered == [account], "attach verdict \(verdicts)")
+        verdicts = []
+        try check(viewer.requiresIdentity(Loopback.address) && !viewer.requiresIdentity("10.0.0.1") &&
+                  !viewer.requiresIdentity(nil), "identity policy")
+        viewer.pause()
+        try await attach()
+        try check(verdicts == [.verified], "a reconnect was not verified again")
+
+        // The Mac denies a certificate it does not serve, through every retry.
+        let foreign = String(repeating: "c", count: 64)
+        viewer.pause()
+        verdicts = []
+        asked = []
+        viewer.attach(address: Loopback.address, fingerprint: foreign)
+        try await wait("mismatch", timeout: .seconds(8)) { !verdicts.isEmpty }
+        try check(verdicts == [.mismatch] && asked == [foreign], "foreign certificate \(verdicts)")
+        // The stream view pauses on the disconnect that follows. No retry survives it.
+        viewer.pause()
+        try await Task.sleep(for: .milliseconds(1300))
+        try check(viewer.channel == nil && verdicts == [.mismatch], "retried after a mismatch")
+        try await wait("released link") { host.idle }
+
+        // A Mac that has not read its certificate yet must not deny it.
+        let old = fingerprint
+        host.replacingStream()
+        verdicts = []
+        viewer.attach(address: Loopback.address, fingerprint: old)
+        try await Task.sleep(for: .milliseconds(1200))
+        try check(verdicts.isEmpty && !viewer.ready, "answered without a certificate")
+        host.start(certificateURL: certificate)
+        try await wait("late certificate") { viewer.ready }
+        try check(verdicts == [.verified], "late certificate \(verdicts)")
+
+        // Blocking the paired link: an address that needs verification says so.
+        viewer.stop()
+        try await wait("released link") { host.idle }
+        let port = Loopback.port
+        Loopback.port = 9 // Discard. Nothing listens there on this Mac.
+        verdicts = []
+        viewer.attach(address: Loopback.address, fingerprint: fingerprint)
+        try await wait("unreachable", timeout: .seconds(9)) { !verdicts.isEmpty }
+        try check(verdicts == [.unreachable(.link)], "blocked link \(verdicts)")
+        Loopback.port = port
+        viewer.verifyAgain()
+        try check(verdicts == [.unreachable(.link), .checking], "manual retry \(verdicts)")
+        try await wait("recovered link") { viewer.ready }
+        try check(verdicts.last == .verified, "recovery \(verdicts)")
+
+        // The key is gone, but the address was verified before.
+        let key = MemoryKey.load(account: account)
+        _ = MemoryKey.remove(account: account)
+        viewer.stop()
+        verdicts = []
+        try check(viewer.requiresIdentity(Loopback.address), "a missing key switched the check off")
+        viewer.attach(address: Loopback.address, fingerprint: fingerprint)
+        try check(verdicts == [.unreachable(.pairingMissing)] && viewer.state == .offline && viewer.channel == nil,
+                  "missing key \(verdicts)")
+        _ = key?.save(account: account)
+        try await wait("released link") { host.idle }
+        viewer.verifyAgain()
+        try await wait("restored key") { viewer.ready }
+        verdicts = []
+        asked = []
+    }
+
+    func busyIdentity() async throws {
+        var heard: [HostIdentity.Verdict] = []
+        let other = secondViewer { verdict, _ in heard.append(verdict) }
+        defer { other.stop() }
+        other.attach(address: Loopback.address, fingerprint: fingerprint)
+        try await wait("busy Mac answering") { !heard.isEmpty }
+        try check(heard == [.verified] && other.state == .busy && other.channel == nil, "busy match \(heard)")
+        try check(viewer.ready && host.connected, "the question displaced the attached viewer")
+        other.stop()
+        heard = []
+        other.attach(address: Loopback.address, fingerprint: String(repeating: "c", count: 64))
+        try await wait("busy Mac denying", timeout: .seconds(9)) { !heard.isEmpty }
+        try check(heard == [.mismatch] && other.channel == nil, "busy mismatch \(heard)")
+        other.stop()
+
+        // On the wire: busy first, then one answer, then the Mac hangs up.
+        var packets: [CompanionMessage] = []
+        var closed = false
+        let raw = try rawLink()
+        raw.onReady = { [unowned self] in
+            raw.send(.attach(fingerprint: fingerprint))
+            raw.send(.attach(fingerprint: fingerprint))
+            raw.send(.moveWindow(displayID: 666))
+        }
+        raw.onMessage = { packets.append($0) }
+        raw.onClose = { closed = true }
+        raw.start()
+        try await wait("busy exchange") { closed }
+        let answer = try JSONEncoder().encode(HostIdentityAnswer(fingerprint: fingerprint, matches: true))
+        try check(packets.count == 2 && packets.first == .issue(.busy), "busy order \(packets)")
+        guard case .feature(HostIdentityAnswer.feature, let payload)? = packets.last else {
+            throw Failure(description: "no answer")
+        }
+        try check(try JSONDecoder().decode(HostIdentityAnswer.self, from: payload) ==
+                  JSONDecoder().decode(HostIdentityAnswer.self, from: answer), "answer contents")
+        try check(!MacCommands.moves.contains(666), "a busy viewer reached the controls")
+
+        // A viewer that predates the answer hangs up on busy, as it always did.
+        let older = try rawLink()
+        packets = []
+        older.onReady = { [unowned self] in older.send(.attach(fingerprint: fingerprint)) }
+        older.onMessage = { packets.append($0); if $0 == .issue(.busy) { older.close() } }
+        older.start()
+        try await Task.sleep(for: .milliseconds(400))
+        try check(packets == [.issue(.busy)] && viewer.ready, "older viewer")
+
+        // An older Mac says busy and nothing else. Silence is not proof.
+        let certificateURL = certificate
+        viewer.pause()
+        try await wait("paused host") { !host.connected }
+        host.replacingStream()
+        heard = []
+        other.attach(address: Loopback.address, fingerprint: fingerprint)
+        try await wait("silent Mac") { !heard.isEmpty }
+        try check(heard == [.unreachable(.busy)], "silence \(heard)")
+        other.stop()
+        host.start(certificateURL: certificateURL)
+        try await attach()
+        verdicts = []
+    }
+
+    func rawLink() throws -> CompanionLink {
+        guard let key = MemoryKey.load(account: MemoryKey.viewerAccount(address: Loopback.address)),
+              let port = Loopback.port else { throw Failure(description: "no pairing") }
+        return CompanionLink(NWConnection(host: .init(Loopback.address), port: port,
+                                          using: Loopback.parameters(key: key)))
     }
 
     func features() async throws {
@@ -559,7 +712,11 @@ private final class CompanionSessionTests {
         try await wait("host termination") { host.stopped && viewer.state == .offline }
         try checkCleared(.offline)
         try check(displays.restores == 4, "termination did not restore exactly once")
+        try check(remembered == [MemoryKey.viewerAccount(address: Loopback.address)], "verified address forgotten early")
+        var forgot = false
+        viewer.onForget = { forgot = true }
         viewer.forget()
+        try check(forgot && remembered.isEmpty && !viewer.requiresIdentity(Loopback.address), "forget kept the check")
         host.revoke()
         try checkCleared(.unpaired)
         try check(!host.enabled && MemoryDefaults.standard.values.isEmpty &&

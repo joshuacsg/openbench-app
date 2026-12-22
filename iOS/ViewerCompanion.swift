@@ -71,6 +71,75 @@ final class ViewerCompanion: ObservableObject {
         for handler in features.values { handler(nil) }
     }
 
+    /// What the paired Mac says about the certificate on the video connection.
+    var onIdentity: ((_ verdict: HostIdentity.Verdict, _ fingerprint: String) -> Void)?
+    var onForget: (() -> Void)?
+    var verifiedHosts = VerifiedHosts.shared
+    private var verifying: Task<Void, Never>?
+    private var answering: Task<Void, Never>?
+    private var failures = 0
+    private var denials = 0
+    private var denied = false
+
+    /// A pairing key, or a past verification whose key has since gone.
+    func requiresIdentity(_ address: String?) -> Bool {
+        guard let address else { return false }
+        let account = CompanionKey.viewerAccount(address: address)
+        return verifiedHosts.contains(account) || CompanionKey.load(account: account) != nil
+    }
+
+    /// One bounded check. The silent retries behind it may still succeed later.
+    private func beginCheck() {
+        failures = 0
+        denials = 0
+        verifying?.cancel()
+        verifying = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(8)) } catch { return }
+            self?.conclude(.unreachable(.link))
+        }
+    }
+
+    private func conclude(_ verdict: HostIdentity.Verdict) {
+        guard let fingerprint else { return }
+        verifying?.cancel()
+        if verdict == .verified, let address {
+            verifiedHosts.insert(CompanionKey.viewerAccount(address: address))
+        }
+        onIdentity?(verdict, fingerprint)
+    }
+
+    func verifyAgain() {
+        guard let fingerprint else { return }
+        retries = 0
+        onIdentity?(.checking, fingerprint)
+        beginCheck()
+        retryNow()
+    }
+
+    /// `nil` when a Mac that predates this question stayed silent.
+    private func concludeWhileBusy(_ answer: HostIdentityAnswer?) {
+        guard state == .busy, let channel = link else { return }
+        answering?.cancel()
+        channel.close()
+        guard let answer, CompanionMessage.validFingerprint(answer.fingerprint) else {
+            conclude(.unreachable(.busy))
+            return
+        }
+        if answer.matches && answer.fingerprint == fingerprint {
+            conclude(.verified)
+            return
+        }
+        // The Mac may have just restarted its stream. Ask as patiently as an
+        // attached viewer does before calling it another Mac.
+        denials += 1
+        guard denials < 3 else { conclude(.mismatch); return }
+        retry?.cancel()
+        retry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            self?.retryNow()
+        }
+    }
+
     private var audio = ViewerAudio()
     private var openingMicrophone: Task<Void, Never>?
     private var retry: Task<Void, Never>?
@@ -94,8 +163,14 @@ final class ViewerCompanion: ObservableObject {
         guard let address else { stop(); return }
         if self.address != address { stop() }
         self.address = address
-        guard let key = CompanionKey.load(account: CompanionKey.viewerAccount(address: address)) else {
+        let account = CompanionKey.viewerAccount(address: address)
+        guard let key = CompanionKey.load(account: account) else {
             stop()
+            guard verifiedHosts.contains(account) else { return }
+            self.address = address
+            self.fingerprint = fingerprint
+            state = .offline
+            conclude(.unreachable(.pairingMissing))
             return
         }
         guard let fingerprint, CompanionMessage.validFingerprint(fingerprint) else {
@@ -108,7 +183,9 @@ final class ViewerCompanion: ObservableObject {
         // a disconnect. Stop local capture and discard the old app context
         // even when the normal pause callback was skipped.
         if let previous = self.fingerprint, previous != fingerprint { pause() }
+        let asking = self.fingerprint == nil
         self.fingerprint = fingerprint
+        if asking { beginCheck() }
         retry?.cancel()
         state = .connecting
         if let link {
@@ -130,6 +207,8 @@ final class ViewerCompanion: ObservableObject {
             self.attachmentCheck?.cancel()
             guard self.state != .busy else { return }
             self.state = .offline
+            self.failures += 1
+            if self.failures >= 2 { self.conclude(.unreachable(.link)) }
             self.scheduleRetry()
         }
         channel.start()
@@ -138,15 +217,19 @@ final class ViewerCompanion: ObservableObject {
     private func requestAttachment() {
         guard let fingerprint, link?.ready == true else { return }
         attachmentCheck?.cancel()
+        denied = false
         link?.send(.attach(fingerprint: fingerprint))
         attachmentCheck = Task { [weak self] in
             for _ in 0..<5 {
                 do { try await Task.sleep(for: .milliseconds(850)) } catch { return }
                 guard let self, self.state == .connecting, self.fingerprint == fingerprint else { return }
+                self.denied = false
                 self.link?.send(.attach(fingerprint: fingerprint))
             }
             do { try await Task.sleep(for: .seconds(1)) } catch { return }
-            if self?.state == .connecting { self?.link?.close() }
+            guard let self, self.state == .connecting else { return }
+            if self.denied { self.conclude(.mismatch) }
+            self.link?.close()
         }
     }
 
@@ -165,8 +248,12 @@ final class ViewerCompanion: ObservableObject {
 
     func forget() {
         guard let address else { return }
-        if CompanionKey.remove(account: CompanionKey.viewerAccount(address: address)) { stop() }
-        else { show(String(localized: "Unlock your device to remove this pairing.")) }
+        let account = CompanionKey.viewerAccount(address: address)
+        if CompanionKey.remove(account: account) {
+            verifiedHosts.remove(account)
+            stop()
+            onForget?()
+        } else { show(String(localized: "Unlock your device to remove this pairing.")) }
     }
 
     /// Keep only the short-lived display lease through a stream restart.
@@ -175,6 +262,8 @@ final class ViewerCompanion: ObservableObject {
         detachFeatures()
         clipboard.cancel()
         fingerprint = nil
+        verifying?.cancel()
+        answering?.cancel()
         retry?.cancel()
         attachmentCheck?.cancel()
         resizeWork?.cancel()
@@ -191,6 +280,8 @@ final class ViewerCompanion: ObservableObject {
         previous?.close()
         if previous != nil { detachFeatures() }
         fingerprint = nil
+        verifying?.cancel()
+        answering?.cancel()
         address = nil
         attachmentCheck?.cancel()
         retry?.cancel()
@@ -321,12 +412,15 @@ final class ViewerCompanion: ObservableObject {
             resizing = false
             status = value
             state = .ready
+            conclude(.verified)
         case .clipboard, .clipboardReceipt:
             if ready { clipboard.process(message, over: link) }
         case .commands(let bundleID, let paths):
             if ready, bundleID == status.bundleID { menuPaths = paths }
         case .pcm(let data):
             if ready, listening { audio.play(data) }
+        case .feature(HostIdentityAnswer.feature, let payload) where state == .busy:
+            concludeWhileBusy(try? JSONDecoder().decode(HostIdentityAnswer.self, from: payload))
         case .feature(let name, let payload):
             if ready { features[name]?(payload) }
         case .issue(let issue): handle(issue)
@@ -336,10 +430,17 @@ final class ViewerCompanion: ObservableObject {
 
     private func handle(_ issue: CompanionIssue) {
         switch issue {
-        case .differentStream: break // Retry while the Mac reads the fresh certificate.
+        case .differentStream: denied = true // Retry while the Mac reads the fresh certificate.
         case .busy:
+            guard state != .busy else { return }
             state = .busy
-            link?.close()
+            attachmentCheck?.cancel()
+            // It still says whose certificate this is. No controls follow.
+            answering?.cancel()
+            answering = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                self?.concludeWhileBusy(nil)
+            }
         case .commandUnavailable:
             show(String(localized: "That menu item is no longer available."))
             requestCommands()

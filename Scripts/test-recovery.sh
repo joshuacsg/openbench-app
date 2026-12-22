@@ -7,10 +7,14 @@ export TMPDIR="$work"
 # Same-file extension for private callback injection. Leave every connection
 # unstarted so this never dials a host or needs a network entitlement.
 grep -q '^        conn.start(queue: receiveQueue)$' Shared/StreamSession.swift
-sed '/^        conn.start(queue: receiveQueue)$/d' Shared/StreamSession.swift > "$work/Session.swift"
+# Also record what sendControl hands to the network, to prove what is held back.
+grep -q '^        conn.send(content: packet, completion: .contentProcessed { error in$' Shared/StreamSession.swift
+sed -e '/^        conn.start(queue: receiveQueue)$/d' \
+    -e 's/^        conn.send(content: packet, completion: .contentProcessed { error in$/        sentPackets.append(packet); &/' \
+    Shared/StreamSession.swift > "$work/Session.swift"
 cat Tests/RecoverySession.swift >> "$work/Session.swift"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     -module-cache-path "$work/cache" -parse-as-library \
-    "$work/Session.swift" Shared/{InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
+    "$work/Session.swift" Shared/{HostIdentity,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
     -o "$work/recovery"
 "$work/recovery"
