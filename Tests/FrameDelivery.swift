@@ -342,6 +342,7 @@ private extension StreamSession {
         let mac = try await FakeMac()
         let conn = NWConnection(host: "127.0.0.1", port: mac.port, using: .udp)
         pixelConnection = conn
+        lastEndpoint = .hostPort(host: "127.0.0.1", port: mac.port)
         conn.start(queue: receiveQueue)
         state = .connected
         startReceivePipeline(on: conn)
