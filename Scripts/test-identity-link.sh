@@ -33,11 +33,23 @@ if grep -En 'Companion(Link\.(port|parameters)|Key)|UserDefaults' "$session"; th
 # Everything before the test itself, without the fake of the real InputManager.
 perl -0pe 's/^\@main \@MainActor\n.*//ms; s/^\@MainActor\nfinal class InputManager \{\n.*?^\}\n//ms' \
     Tests/CompanionSessionTests.swift >> "$session"
-cat Tests/IdentityLinkTests.swift >> "$session"
-swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
-    -module-cache-path "$work/cache" -parse-as-library -D COMPANION_SESSION_TEST "$session" iOS/CommandPalette.swift \
-    Shared/{CompanionLink,HostIdentity,StreamSession,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
-    -o "$work/check"
+
+# Notice a dead route after 2.5 s of silence instead of 8.
+grep -q 'now - last >= 8 ' Shared/StreamSession.swift
+sed 's/now - last >= 8 /now - last >= 2.5 /' Shared/StreamSession.swift > "$work/Stream.swift"
+build() { # name, test source, stream session, extra session sources
+    local name=$1 test=$2 stream=$3
+    shift 3
+    { cat "$session"; for file in "$@"; do sed 's/CompanionKey/MemoryKey/g' "$file"; done; cat "$test"; } > "$work/$name.swift"
+    swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
+        -module-cache-path "$work/cache" -parse-as-library -D COMPANION_SESSION_TEST "$work/$name.swift" "$stream" \
+        Shared/{CompanionLink,HostIdentity,PictureFreshness,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
+        Shared/{InputLease,SharingEndMessage,ReviewedInputWire,PendingSubmission,ClipboardUndoWire,ViewerAuth,PairedMacs,RouteProbe}.swift \
+        iOS/{CommandPalette,ViewerAudio}.swift Host/{InputLeaseHost,EngineControl}.swift \
+        -o "$work/$name"
+}
+build check Tests/IdentityLinkTests.swift Shared/StreamSession.swift
+build routes Tests/RouteSwitchTests.swift "$work/Stream.swift" iOS/ViewerPairings.swift iOS/ViewerRoutes.swift
 
 ports=()
 for name in ours other; do
@@ -54,3 +66,4 @@ for name in ours other; do
     ports+=("$port")
 done
 "$work/check" "$work/ours.pem" "${ports[0]}" "${ports[1]}"
+"$work/routes" "$work/ours.pem" "${ports[0]}" "${ports[1]}"

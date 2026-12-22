@@ -9,6 +9,7 @@ struct CompanionSettings: View {
     let monitorAttached: Bool
     let identity: HostIdentity
     var sharingEndsAt: Date? = nil
+    var routes: ViewerRoutes?
 
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingForget = false
@@ -41,6 +42,7 @@ struct CompanionSettings: View {
                     sound
                     mic
                 }
+                if let routes, identity.phase == .verified { ViewerNetworks(routes: routes) }
                 if companion.state != .unpaired && companion.state != .missingCertificate {
                     Section {
                         Button("Forget pairing", role: .destructive) { confirmingForget = true }

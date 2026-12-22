@@ -1,0 +1,4 @@
+Shared/CompanionLink.swift
+Shared/PairedMacs.swift
+Shared/RouteProbe.swift
+Tests/RouteProbeTests.swift

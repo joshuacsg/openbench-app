@@ -156,6 +156,10 @@
 		F5FB39B5D5AA13BFBD4D3CA8 /* ViewerAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0B6CCAE437311DBA85D16AC /* ViewerAuth.swift */; };
 		BBBB245DF071C0A9D800E8BD /* ViewOnlyBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B425452F861FBC52CB58CB8 /* ViewOnlyBanner.swift */; };
 		0A6D0ED57AF3C48DC93DD563 /* ViewerPairings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EB710FEB6A9D3253D8CF694 /* ViewerPairings.swift */; };
+		A5B971A0590F338208873A49 /* PairedMacs.swift in Sources */ = {isa = PBXBuildFile; fileRef = E30FCF4BCE561FBA8C0DE7A2 /* PairedMacs.swift */; };
+		B9BB7C6C7E140D9BFFF04A66 /* RouteProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 801E6C7D6AD06FC17B721D66 /* RouteProbe.swift */; };
+		10A4FA67B20F652580EE1CBD /* ViewerRoutes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B81BDD829F91412E6D00F47D /* ViewerRoutes.swift */; };
+		67F3EBC11B2A15406B2D9622 /* ViewerNetworks.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13CE5DD5EBE0281D7E34025 /* ViewerNetworks.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -328,6 +332,10 @@
 		A0B6CCAE437311DBA85D16AC /* ViewerAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/ViewerAuth.swift"; sourceTree = SOURCE_ROOT; };
 		4B425452F861FBC52CB58CB8 /* ViewOnlyBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewOnlyBanner.swift"; sourceTree = SOURCE_ROOT; };
 		5EB710FEB6A9D3253D8CF694 /* ViewerPairings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerPairings.swift"; sourceTree = SOURCE_ROOT; };
+		E30FCF4BCE561FBA8C0DE7A2 /* PairedMacs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/PairedMacs.swift"; sourceTree = SOURCE_ROOT; };
+		801E6C7D6AD06FC17B721D66 /* RouteProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/RouteProbe.swift"; sourceTree = SOURCE_ROOT; };
+		B81BDD829F91412E6D00F47D /* ViewerRoutes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerRoutes.swift"; sourceTree = SOURCE_ROOT; };
+		D13CE5DD5EBE0281D7E34025 /* ViewerNetworks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerNetworks.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -378,6 +386,8 @@
 				354B79F0B00D41B0D2F2DCC0 /* ViewerReviewedInput.swift */,
 				4B425452F861FBC52CB58CB8 /* ViewOnlyBanner.swift */,
 				5EB710FEB6A9D3253D8CF694 /* ViewerPairings.swift */,
+				B81BDD829F91412E6D00F47D /* ViewerRoutes.swift */,
+				D13CE5DD5EBE0281D7E34025 /* ViewerNetworks.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -495,6 +505,8 @@
 				FD131F2ABE4863FFAE430D54 /* PendingSubmission.swift */,
 				907E82E81335D1B99037B550 /* ReviewedInputWire.swift */,
 				A0B6CCAE437311DBA85D16AC /* ViewerAuth.swift */,
+				E30FCF4BCE561FBA8C0DE7A2 /* PairedMacs.swift */,
+				801E6C7D6AD06FC17B721D66 /* RouteProbe.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -789,6 +801,10 @@
 				0EA0D4947DBCEB992657FDEF /* ViewerAuth.swift in Sources */,
 				BBBB245DF071C0A9D800E8BD /* ViewOnlyBanner.swift in Sources */,
 				0A6D0ED57AF3C48DC93DD563 /* ViewerPairings.swift in Sources */,
+				A5B971A0590F338208873A49 /* PairedMacs.swift in Sources */,
+				B9BB7C6C7E140D9BFFF04A66 /* RouteProbe.swift in Sources */,
+				10A4FA67B20F652580EE1CBD /* ViewerRoutes.swift in Sources */,
+				67F3EBC11B2A15406B2D9622 /* ViewerNetworks.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -315,6 +315,7 @@ struct HostPickerView: View {
         #if os(iOS)
         .onAppear {
             isSelecting = false
+            if PairingRequest.take() { pairing = true }
             HostShortcutRoute.sessions.remove(browser)
             updateShortcut(scenePhase)
         }
@@ -507,6 +508,8 @@ private struct ConnectionFeedback: View {
     var announced: ConnectionAnnouncer.Message?
     let close: () -> Void
     var verifyAgain: () -> Void = {}
+    /// What happened at each of this Mac's addresses.
+    var routes: AnyView?
     @State private var waiting = false
     @AccessibilityFocusState private var headlineFocused: Bool
 
@@ -572,6 +575,7 @@ private struct ConnectionFeedback: View {
             if let detail {
                 Text(detail).font(.callout).foregroundStyle(.secondary)
             }
+            if phase == .retrying { routes }
             if let date = session.retryDate {
                 TimelineView(.periodic(from: .now, by: 1)) { value in
                     let seconds = max(0, Int(ceil(date.timeIntervalSince(value.date))))
@@ -769,6 +773,7 @@ struct StreamView: View {
     @State private var showCommands = false
     @StateObject private var companion = ViewerCompanion()
     @StateObject private var sharingEnd = SharingEnd()
+    @StateObject private var routes = ViewerRoutes.live()
     @State private var showKeys = false
     @State private var compactChrome = false
     @AppStorage(ToolbarMode.key) private var toolbarMode = ToolbarMode.all
@@ -968,8 +973,10 @@ struct StreamView: View {
             .sheet(isPresented: $showCompanion) {
                 CompanionSettings(companion: companion, profile: $profile, name: host.displayName,
                                   displays: session.availableDisplays, request: adaptiveRequest,
-                                  monitorAttached: monitorAttached, identity: session.identity, sharingEndsAt: sharingEnd.endsAt)
+                                  monitorAttached: monitorAttached, identity: session.identity, sharingEndsAt: sharingEnd.endsAt, routes: routes)
             }
+            .modifier(RouteUpdates(routes: routes, session: session, companion: companion,
+                                   showKeys: $showKeys, showKeyboard: $showKeyboard))
             .sharingEnd(sharingEnd, companion: companion, disconnect: session.disconnect)
             .onChange(of: viewerPhase) { _, phase in
                 if phase != .active { watchPreviewEnabled = false }
@@ -1315,7 +1322,13 @@ struct StreamView: View {
             // the local IPs above don't route there. Same ports, since the
             // host binds 0.0.0.0.
             let pixelPort = host.pixelPort
+#if canImport(UIKit)
+            let suggest = { [weak routes] in routes?.suggest($0) }
+#else
+            let suggest: (String) -> Void = { _ in }
+#endif
             session.onTailscaleAddress = { tsIP in
+                suggest(tsIP)
                 SavedHostsStore.shared.add(
                     name: hostName,
                     host: tsIP,
@@ -1344,6 +1357,7 @@ struct StreamView: View {
             reviewed.use(companion)
             clipboardUndo.use(companion)
             session.onPong = { [weak reviewed] _ in reviewed?.hostReplied() }
+            routes.connect(to: session, companion: companion, port: host.pixelPort)
             companion.clipboard.receive = { [weak clipboardManager] text in
                 guard UIApplication.shared.applicationState == .active,
                       preferences.wrappedValue.receiveClipboard,
@@ -1486,7 +1500,8 @@ struct StreamView: View {
                 ZStack {
                     Color(white: 0.08).ignoresSafeArea()
                     ConnectionFeedback(session: pillSession, name: host.displayName, focusRequest: cardFocus,
-                                       announced: cardMessage, close: disconnectViewer, verifyAgain: verifyAgain)
+                                       announced: cardMessage, close: disconnectViewer, verifyAgain: verifyAgain,
+                                       routes: routeReport)
                 }
             }
         }
@@ -1498,6 +1513,14 @@ struct StreamView: View {
         // overlays the stream instead of squeezing the video into the
         // space above it.
         .ignoresSafeArea(.keyboard)
+    }
+
+    private var routeReport: AnyView? {
+#if canImport(UIKit)
+        AnyView(RouteReport(routes: routes, close: disconnectViewer))
+#else
+        nil
+#endif
     }
 
     private func verifyAgain() {
