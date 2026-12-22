@@ -44,6 +44,7 @@ final class ViewerCompanion: ObservableObject {
     private var fingerprint: String?
     private var link: CompanionLink?
     let clipboard = CompanionClipboard()
+    let screenCover = ScreenCoverModel()
 
     func sendText(_ text: String, completion: @escaping (Bool) -> Void) {
         clipboard.send(text, over: ready ? link : nil, completion: completion)
@@ -82,6 +83,7 @@ final class ViewerCompanion: ObservableObject {
     var ready: Bool { state == .ready }
 
     init() {
+        screenCover.bind(to: self)
         audio.onInterruption = { [weak self] _ in
             self?.stopMedia()
             self?.show(String(localized: "Audio was interrupted. Tap to start it again."))
@@ -360,7 +362,7 @@ final class ViewerCompanion: ObservableObject {
         }
     }
 
-    private func show(_ text: String) {
+    func show(_ text: String) {
         notice = text
         UIAccessibility.post(notification: .announcement, argument: text)
         issueTimer?.cancel()

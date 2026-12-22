@@ -2,6 +2,9 @@
 /// feature. Each lives in its own file and owns its payload types.
 @MainActor
 enum HostFeatures {
+    static let screenCover = ScreenCoverController(system: MacScreenCovers())
+
     static func install(on companion: HostCompanion, manager: HostManager) {
+        companion.register(ScreenCoverFeature(cover: screenCover, companion: companion, manager: manager))
     }
 }

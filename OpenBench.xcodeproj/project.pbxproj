@@ -95,6 +95,13 @@
 		1FB400159DD0CEF742FDF811 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */; };
 		1A7012C699AAFE148B0BD9E8 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */; };
 		2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 272CE6A158C36727F7E76480 /* HostFeatures.swift */; };
+		E54DF3AAC4AC83E6F1E173C8 /* ScreenCoverMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45C558A65975C39073DC6E4E /* ScreenCoverMessage.swift */; };
+		DCF5AA0D855C7C4DE849F38C /* ScreenCoverMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45C558A65975C39073DC6E4E /* ScreenCoverMessage.swift */; };
+		D1F58DE8921CDE4ED5DB520A /* ScreenCoverControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1208FC98A724F436A312CA81 /* ScreenCoverControl.swift */; };
+		0C1573860537D06ECD735DF8 /* ScreenCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52E0727B30BFB50B36497356 /* ScreenCover.swift */; };
+		898678781DA60BA49F30FAB9 /* ScreenCoverFeature.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13EB15F404D5932ED2873012 /* ScreenCoverFeature.swift */; };
+		368C285C0439EBA43BC4C5B5 /* ScreenCoverWindows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49BF62E35DBAD7FF888DCB89 /* ScreenCoverWindows.swift */; };
+		4DA9FBC0E5CB6EB4B86B5FAD /* ScreenCoverControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 521E5DFDE7F872137AEAD186 /* ScreenCoverControls.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -218,6 +225,12 @@
 		FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "iOS/AppShortcuts.xcstrings"; sourceTree = "<group>"; };
 		097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "MacHost/InfoPlist.xcstrings"; sourceTree = "<group>"; };
 		272CE6A158C36727F7E76480 /* HostFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostFeatures.swift"; sourceTree = SOURCE_ROOT; };
+		45C558A65975C39073DC6E4E /* ScreenCoverMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/ScreenCoverMessage.swift"; sourceTree = SOURCE_ROOT; };
+		1208FC98A724F436A312CA81 /* ScreenCoverControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ScreenCoverControl.swift"; sourceTree = SOURCE_ROOT; };
+		52E0727B30BFB50B36497356 /* ScreenCover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/ScreenCover.swift"; sourceTree = SOURCE_ROOT; };
+		13EB15F404D5932ED2873012 /* ScreenCoverFeature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/ScreenCoverFeature.swift"; sourceTree = SOURCE_ROOT; };
+		49BF62E35DBAD7FF888DCB89 /* ScreenCoverWindows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/ScreenCoverWindows.swift"; sourceTree = SOURCE_ROOT; };
+		521E5DFDE7F872137AEAD186 /* ScreenCoverControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/ScreenCoverControls.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -254,6 +267,7 @@
 				868EDEC831D31A64FD23AEF5 /* ExternalDisplayControls.swift */,
 				5B6A258BC08B633EBBBD7415 /* ExternalDisplayScene.swift */,
 				CAFECE000000000000000000 /* CompanionBridge.swift */,
+				1208FC98A724F436A312CA81 /* ScreenCoverControl.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -276,6 +290,10 @@
 				3B13B9A1194BDA9357982944 /* VirtualDisplayManager.swift */,
 				9393574903D9F46F93991D82 /* CGVirtualDisplayPrivate.h */,
 				272CE6A158C36727F7E76480 /* HostFeatures.swift */,
+				52E0727B30BFB50B36497356 /* ScreenCover.swift */,
+				13EB15F404D5932ED2873012 /* ScreenCoverFeature.swift */,
+				49BF62E35DBAD7FF888DCB89 /* ScreenCoverWindows.swift */,
+				521E5DFDE7F872137AEAD186 /* ScreenCoverControls.swift */,
 			);
 			path = Host;
 			sourceTree = "<group>";
@@ -336,6 +354,7 @@
 				BB0000FA577047000000A001 /* ClipboardBlobSender.swift */,
 				830648C7ACFC659CA3F4F211 /* VideoDecoder.swift */,
 				35409DEB19C4CE01406E4BCD /* Views */,
+				45C558A65975C39073DC6E4E /* ScreenCoverMessage.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -601,6 +620,8 @@
 				CAFECE000000000000000014 /* CompanionBridge.swift in Sources */,
 				CAFECE000000000000000015 /* ViewerIntent.swift in Sources */,
 				CAFECE000000000000000018 /* RemoteProtocol.swift in Sources */,
+				E54DF3AAC4AC83E6F1E173C8 /* ScreenCoverMessage.swift in Sources */,
+				D1F58DE8921CDE4ED5DB520A /* ScreenCoverControl.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -622,6 +643,11 @@
 				4A51599B65F9B27906A59E12 /* VirtualDisplay.swift in Sources */,
 				DCA747CD47B7D686717B58D4 /* VirtualDisplayManager.swift in Sources */,
 				2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */,
+				DCF5AA0D855C7C4DE849F38C /* ScreenCoverMessage.swift in Sources */,
+				0C1573860537D06ECD735DF8 /* ScreenCover.swift in Sources */,
+				898678781DA60BA49F30FAB9 /* ScreenCoverFeature.swift in Sources */,
+				368C285C0439EBA43BC4C5B5 /* ScreenCoverWindows.swift in Sources */,
+				4DA9FBC0E5CB6EB4B86B5FAD /* ScreenCoverControls.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

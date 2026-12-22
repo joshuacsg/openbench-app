@@ -1418,6 +1418,65 @@
         }
       }
     },
+    "Allow Accessibility for the host first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erlaube dem Host zuerst den Zugriff auf die Bedienungshilfen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Accessibility for the host first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Concede primero el permiso de Accesibilidad al host."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autorisez d’abord l’hôte à utiliser les fonctions d’accessibilité."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पहले होस्ट को ऐक्सेसिबिलिटी की अनुमति दें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consenti prima all’host di usare Accessibilità."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先にホストにアクセシビリティへのアクセスを許可してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primeiro, conceda ao host a permissão de Acessibilidade."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先授予主机“辅助功能”权限。"
+          }
+        }
+      }
+    },
     "Allow Accessibility for the host in Mac System Settings to use Mac menu items, text focus and window movement." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2712,6 +2771,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "返回主机列表"
+          }
+        }
+      }
+    },
+    "Black covers appear on the Mac’s own screens. Anyone at the Mac can remove them with a click or key press. This does not lock the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die eigenen Bildschirme des Mac werden schwarz abgedeckt. Jeder am Mac kann die Abdeckung mit einem Klick oder Tastendruck entfernen. Der Mac wird dadurch nicht gesperrt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Black covers appear on the Mac’s own screens. Anyone at the Mac can remove them with a click or key press. This does not lock the Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las pantallas propias del Mac se cubren de negro. Cualquiera que esté ante el Mac puede quitar la cubierta con un clic o una tecla. Esto no bloquea el Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les écrans du Mac sont couverts de noir. Toute personne devant le Mac peut retirer le cache d’un clic ou d’une touche. Cela ne verrouille pas le Mac."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac की अपनी स्क्रीन पर काला आवरण आ जाता है। Mac के पास मौजूद कोई भी व्यक्ति क्लिक करके या की दबाकर उसे हटा सकता है। इससे Mac लॉक नहीं होता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gli schermi del Mac vengono coperti di nero. Chiunque sia al Mac può rimuovere la copertura con un clic o un tasto. Questo non blocca il Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac本体の画面が黒く覆われます。Macの前にいる人は誰でも、クリックまたはキー操作で解除できます。Macはロックされません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As telas do próprio Mac são cobertas de preto. Qualquer pessoa no Mac pode remover a cobertura com um clique ou uma tecla. Isso não bloqueia o Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 自身的屏幕会被黑色画面遮盖。Mac 旁的任何人都可以点按或按键移除。这不会锁定 Mac。"
           }
         }
       }
@@ -6083,6 +6201,65 @@
         }
       }
     },
+    "Couldn’t darken every screen." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es konnten nicht alle Bildschirme abgedunkelt werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t darken every screen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron oscurecer todas las pantallas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de noircir tous les écrans."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सभी स्क्रीन काली नहीं की जा सकीं।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile oscurare tutti gli schermi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべての画面を暗くすることはできませんでした。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível escurecer todas as telas."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法使所有屏幕变黑。"
+          }
+        }
+      }
+    },
     "Couldn’t read the stream certificate. Restart streaming to retry." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6260,6 +6437,1186 @@
         }
       }
     },
+    "Covers work only while every viewer shows the temporary display." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Abdunkeln funktioniert nur, solange jeder Viewer das temporäre Display zeigt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Covers work only while every viewer shows the temporary display."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo funciona mientras todos los visores muestran la pantalla temporal."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disponible uniquement lorsque chaque visualiseur affiche l’écran temporaire."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह तभी काम करता है जब हर व्यूअर अस्थायी डिस्प्ले दिखा रहा हो।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funziona solo mentre ogni visualizzatore mostra lo schermo temporaneo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべてのビューアが一時ディスプレイを表示しているときだけ使用できます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funciona apenas enquanto todos os visualizadores mostram a tela temporária."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅当所有查看器都显示临时显示器时可用。"
+          }
+        }
+      }
+    },
+    "Darken" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abdunkeln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Darken"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oscurecer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noircir"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "काली करें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oscura"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暗くする"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escurecer"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "变黑"
+          }
+        }
+      }
+    },
+    "Darken the Mac’s screens" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac-Bildschirme abdunkeln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Darken the Mac’s screens"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oscurecer las pantallas del Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noircir les écrans du Mac"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac की स्क्रीन काली करें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oscura gli schermi del Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macの画面を暗くする"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escurecer as telas do Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使 Mac 屏幕变黑"
+          }
+        }
+      }
+    },
+    "Darken the Mac’s screens?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac-Bildschirme abdunkeln?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Darken the Mac’s screens?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Oscurecer las pantallas del Mac?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noircir les écrans du Mac ?"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac की स्क्रीन काली करें?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oscurare gli schermi del Mac?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macの画面を暗くしますか？"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escurecer as telas do Mac?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要使 Mac 屏幕变黑吗？"
+          }
+        }
+      }
+    },
+    "FastPort is in use. Click or press any key to restore this screen." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort wird verwendet. Klicke oder drücke eine beliebige Taste, um diesen Bildschirm wieder anzuzeigen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort is in use. Click or press any key to restore this screen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort está en uso. Haz clic o pulsa cualquier tecla para restaurar esta pantalla."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort est en cours d’utilisation. Cliquez ou appuyez sur une touche pour rétablir cet écran."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort इस्तेमाल में है। यह स्क्रीन वापस लाने के लिए क्लिक करें या कोई भी की दबाएँ।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort è in uso. Fai clic o premi un tasto qualsiasi per ripristinare questo schermo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPortを使用中です。この画面を元に戻すには、クリックするか、いずれかのキーを押してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O FastPort está em uso. Clique ou pressione qualquer tecla para restaurar esta tela."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort 正在使用中。点按或按任意键即可恢复此屏幕。"
+          }
+        }
+      }
+    },
+    "FastPort is in use. Click to restore this screen." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort wird verwendet. Klicke, um diesen Bildschirm wieder anzuzeigen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort is in use. Click to restore this screen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort está en uso. Haz clic para restaurar esta pantalla."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort est en cours d’utilisation. Cliquez pour rétablir cet écran."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort इस्तेमाल में है। यह स्क्रीन वापस लाने के लिए क्लिक करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort è in uso. Fai clic per ripristinare questo schermo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPortを使用中です。この画面を元に戻すには、クリックしてください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O FastPort está em uso. Clique para restaurar esta tela."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort 正在使用中。点按即可恢复此屏幕。"
+          }
+        }
+      }
+    },
+    "Let a paired viewer darken these screens" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gekoppeltem Viewer erlauben, diese Bildschirme abzudunkeln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let a paired viewer darken these screens"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir que un visor enlazado oscurezca estas pantallas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoriser un visualiseur jumelé à noircir ces écrans"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पेयर किए गए व्यूअर को ये स्क्रीन काली करने दें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consenti a un visualizzatore abbinato di oscurare questi schermi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペアリング済みビューアにこれらの画面を暗くすることを許可"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir que um visualizador emparelhado escureça estas telas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许已配对的查看器将这些屏幕变黑"
+          }
+        }
+      }
+    },
+    "Mac screens dark" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac-Bildschirme abgedunkelt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac screens dark"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pantallas del Mac oscurecidas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écrans du Mac noircis"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac की स्क्रीन काली हैं"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schermi del Mac oscurati"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macの画面は暗くなっています"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telas do Mac escurecidas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 屏幕已变黑"
+          }
+        }
+      }
+    },
+    "Mac screens dark. The covers come off if you disconnect, change the display or after one hour." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac-Bildschirme abgedunkelt. Die Abdeckung verschwindet, wenn du die Verbindung trennst, das Display wechselst oder nach einer Stunde."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac screens dark. The covers come off if you disconnect, change the display or after one hour."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pantallas del Mac oscurecidas. La cubierta se quita si te desconectas, cambias de pantalla o al cabo de una hora."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écrans du Mac noircis. Le cache est retiré si vous vous déconnectez, changez d’écran ou au bout d’une heure."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac की स्क्रीन काली हैं। डिस्कनेक्ट करने, डिस्प्ले बदलने या एक घंटे बाद आवरण हट जाता है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schermi del Mac oscurati. La copertura viene rimossa se ti disconnetti, cambi schermo o dopo un’ora."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macの画面は暗くなっています。接続を解除するか、ディスプレイを変更するか、1時間経過すると解除されます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telas do Mac escurecidas. A cobertura sai se você se desconectar, mudar de tela ou após uma hora."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 屏幕已变黑。断开连接、更改显示器或一小时后，遮盖会自动移除。"
+          }
+        }
+      }
+    },
+    "Restore screens" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirme wieder anzeigen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore screens"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar pantallas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rétablir les écrans"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्क्रीन वापस लाएँ"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ripristina schermi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面を元に戻す"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar telas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复屏幕"
+          }
+        }
+      }
+    },
+    "Restored at the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Am Mac wiederhergestellt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restored at the Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restauradas desde el Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rétablis depuis le Mac."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac पर से वापस लाई गईं।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ripristinati dal Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac側で元に戻されました。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restauradas no Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在 Mac 上恢复。"
+          }
+        }
+      }
+    },
+    "Screen covers are turned off on the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Abdunkeln der Bildschirme ist auf dem Mac deaktiviert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen covers are turned off on the Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La opción de oscurecer las pantallas está desactivada en el Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le noircissement des écrans est désactivé sur le Mac."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac पर स्क्रीन काली करने का विकल्प बंद है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’oscuramento degli schermi è disattivato sul Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面を暗くする機能はMacでオフになっています。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A opção de escurecer telas está desativada no Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 上已关闭屏幕变黑功能。"
+          }
+        }
+      }
+    },
+    "Someone just restored the screens at the Mac. Wait 30 seconds before asking again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jemand hat die Bildschirme gerade am Mac wieder eingeblendet. Warte 30 Sekunden, bevor du es erneut versuchst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Someone just restored the screens at the Mac. Wait 30 seconds before asking again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alguien acaba de restaurar las pantallas en el Mac. Espera 30 segundos antes de volver a intentarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quelqu’un vient de rétablir les écrans sur le Mac. Attendez 30 secondes avant de réessayer."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "किसी ने अभी Mac पर स्क्रीन वापस लाई हैं। दोबारा कोशिश करने से पहले 30 सेकंड रुकें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualcuno ha appena ripristinato gli schermi dal Mac. Attendi 30 secondi prima di riprovare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac側で画面が元に戻されました。30秒待ってからもう一度試してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alguém acabou de restaurar as telas no Mac. Aguarde 30 segundos antes de tentar novamente."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刚刚有人在 Mac 上恢复了屏幕。请等待 30 秒后再试。"
+          }
+        }
+      }
+    },
+    "The covers reached their one-hour limit and came off." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Abdeckung wurde nach der Höchstdauer von einer Stunde entfernt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The covers reached their one-hour limit and came off."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La cubierta alcanzó el límite de una hora y se quitó."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le cache a atteint sa limite d’une heure et a été retiré."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "एक घंटे की सीमा पूरी होने पर आवरण हट गया।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La copertura ha raggiunto il limite di un’ora ed è stata rimossa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1時間の上限に達したため、覆いが外れました。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A cobertura atingiu o limite de uma hora e foi removida."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "遮盖已达到一小时上限并移除。"
+          }
+        }
+      }
+    },
+    "The Mac was locked or switched user, so the covers came off." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Mac wurde gesperrt oder der Benutzer gewechselt. Die Abdeckung wurde entfernt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac was locked or switched user, so the covers came off."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El Mac se bloqueó o cambió de usuario, así que se quitó la cubierta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le Mac a été verrouillé ou a changé d’utilisateur. Le cache a été retiré."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac लॉक हुआ या यूज़र बदला, इसलिए आवरण हट गया।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il Mac è stato bloccato o ha cambiato utente, quindi la copertura è stata rimossa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macがロックされたか、ユーザが切り替わったため、覆いが外れました。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Mac foi bloqueado ou mudou de usuário, e a cobertura foi removida."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 已锁定或切换了用户，遮盖已移除。"
+          }
+        }
+      }
+    },
+    "The Mac’s displays changed, so its screens are visible again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Displays des Mac haben sich geändert. Seine Bildschirme sind wieder sichtbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac’s displays changed, so its screens are visible again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las pantallas del Mac han cambiado, así que vuelven a verse."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La configuration des écrans du Mac a changé. Ils sont de nouveau visibles."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac के डिस्प्ले बदल गए, इसलिए उसकी स्क्रीन फिर से दिख रही हैं।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La configurazione degli schermi del Mac è cambiata, quindi sono di nuovo visibili."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macのディスプレイ構成が変わったため、画面が再び表示されています。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As telas do Mac mudaram e estão visíveis novamente."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 的显示器发生变化，屏幕已恢复显示。"
+          }
+        }
+      }
+    },
+    "The Mac’s screens are visible again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Bildschirme des Mac sind wieder sichtbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac’s screens are visible again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las pantallas del Mac vuelven a verse."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les écrans du Mac sont de nouveau visibles."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac की स्क्रीन फिर से दिख रही हैं।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gli schermi del Mac sono di nuovo visibili."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macの画面が再び表示されています。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As telas do Mac estão visíveis novamente."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 的屏幕已恢复显示。"
+          }
+        }
+      }
+    },
+    "The Mac’s screens slept or woke, so the covers came off." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Bildschirme des Mac sind in den Ruhezustand gewechselt oder aufgewacht. Die Abdeckung wurde entfernt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac’s screens slept or woke, so the covers came off."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las pantallas del Mac entraron en reposo o se reactivaron, así que se quitó la cubierta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les écrans du Mac se sont mis en veille ou réveillés. Le cache a été retiré."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac की स्क्रीन स्लीप में गईं या जागीं, इसलिए आवरण हट गया।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gli schermi del Mac sono entrati in stop o si sono riattivati, quindi la copertura è stata rimossa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macの画面がスリープしたか、スリープ解除されたため、覆いが外れました。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As telas do Mac entraram em repouso ou despertaram, e a cobertura foi removida."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 的屏幕进入睡眠或被唤醒，遮盖已移除。"
+          }
+        }
+      }
+    },
+    "This hides the picture on the Mac’s own screens. It does not lock the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dadurch wird das Bild auf den eigenen Bildschirmen des Mac verdeckt. Der Mac wird nicht gesperrt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This hides the picture on the Mac’s own screens. It does not lock the Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto oculta la imagen en las pantallas propias del Mac. No bloquea el Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’image est masquée sur les écrans du Mac. Le Mac n’est pas verrouillé."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इससे Mac की अपनी स्क्रीन पर तस्वीर छिप जाती है। Mac लॉक नहीं होता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nasconde l’immagine sugli schermi del Mac. Non blocca il Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac本体の画面の表示を隠します。Macはロックされません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isso oculta a imagem nas telas do próprio Mac. Não bloqueia o Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这会隐藏 Mac 自身屏幕上的画面，但不会锁定 Mac。"
+          }
+        }
+      }
+    },
+    "This Mac has no other screen to darken." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac hat keinen anderen Bildschirm zum Abdunkeln."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac has no other screen to darken."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac no tiene otra pantalla que oscurecer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac n’a pas d’autre écran à noircir."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस Mac में काली करने के लिए कोई और स्क्रीन नहीं है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo Mac non ha altri schermi da oscurare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacには、暗くできるほかの画面がありません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac não tem outra tela para escurecer."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 没有其他可变黑的屏幕。"
+          }
+        }
+      }
+    },
     "This protects FastPort on this device. It doesn’t unlock your Mac." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6315,6 +7672,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此设置保护本设备上的 FastPort，不会解锁你的 Mac。"
+          }
+        }
+      }
+    },
+    "To darken the Mac’s own screens, turn on “Let a paired viewer darken these screens” in the FastPort menu on the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um die eigenen Bildschirme des Mac abzudunkeln, aktiviere im FastPort-Menü auf dem Mac „Gekoppeltem Viewer erlauben, diese Bildschirme abzudunkeln“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To darken the Mac’s own screens, turn on “Let a paired viewer darken these screens” in the FastPort menu on the Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para oscurecer las pantallas propias del Mac, activa «Permitir que un visor enlazado oscurezca estas pantallas» en el menú de FastPort del Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour noircir les écrans du Mac, activez « Autoriser un visualiseur jumelé à noircir ces écrans » dans le menu FastPort du Mac."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac की अपनी स्क्रीन काली करने के लिए, Mac पर FastPort मेनू में “पेयर किए गए व्यूअर को ये स्क्रीन काली करने दें” चालू करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per oscurare gli schermi del Mac, attiva “Consenti a un visualizzatore abbinato di oscurare questi schermi” nel menu FastPort sul Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac本体の画面を暗くするには、MacのFastPortメニューで「ペアリング済みビューアにこれらの画面を暗くすることを許可」をオンにしてください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para escurecer as telas do próprio Mac, ative “Permitir que um visualizador emparelhado escureça estas telas” no menu do FastPort no Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "若要使 Mac 自身的屏幕变黑，请在 Mac 的 FastPort 菜单中打开“允许已配对的查看器将这些屏幕变黑”。"
           }
         }
       }
@@ -32228,6 +33644,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在等待 Mac 重新连接。"
+          }
+        }
+      }
+    },
+    "While a viewer uses the temporary display, it can put black covers on these screens. A click or any key here removes them. This does not lock the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solange ein Viewer das temporäre Display verwendet, kann er diese Bildschirme schwarz abdecken. Ein Klick oder eine beliebige Taste hier entfernt die Abdeckung. Der Mac wird dadurch nicht gesperrt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While a viewer uses the temporary display, it can put black covers on these screens. A click or any key here removes them. This does not lock the Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mientras un visor usa la pantalla temporal, puede cubrir estas pantallas de negro. Un clic o cualquier tecla aquí quita la cubierta. Esto no bloquea el Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendant qu’un visualiseur utilise l’écran temporaire, il peut couvrir ces écrans de noir. Un clic ou une touche ici retire le cache. Cela ne verrouille pas le Mac."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "जब कोई व्यूअर अस्थायी डिस्प्ले इस्तेमाल करता है, तो वह इन स्क्रीन पर काला आवरण लगा सकता है। यहाँ क्लिक करने या कोई भी की दबाने से वह हट जाता है। इससे Mac लॉक नहीं होता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mentre un visualizzatore usa lo schermo temporaneo, può coprire di nero questi schermi. Un clic o un tasto qualsiasi qui rimuove la copertura. Questo non blocca il Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビューアは一時ディスプレイの使用中に、これらの画面を黒い画面で覆うことができます。ここでクリックするか、いずれかのキーを押すと解除されます。Macはロックされません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enquanto um visualizador usa a tela temporária, ele pode cobrir estas telas de preto. Um clique ou qualquer tecla aqui remove a cobertura. Isso não bloqueia o Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看器使用临时显示器时，可以用黑色画面遮盖这些屏幕。在此点按或按任意键即可移除。这不会锁定 Mac。"
           }
         }
       }
