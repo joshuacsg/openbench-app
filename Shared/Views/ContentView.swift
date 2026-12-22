@@ -1120,7 +1120,7 @@ struct StreamView: View {
         streamControls
         .onAppear {
 #if canImport(UIKit)
-            session.requiresIdentity = { [weak companion] in companion?.requiresIdentity($0) ?? false }
+            session.requiresIdentity = { [weak companion] in companion?.requiresIdentity($0) ?? true }
             companion.onIdentity = { [weak session] verdict, fingerprint in
                 session?.identify(verdict, for: fingerprint)
             }
