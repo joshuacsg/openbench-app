@@ -29,6 +29,9 @@ struct KeyboardLayoutMap: Equatable, Sendable {
 
     let id: String
     let name: String
+    /// Keys that type one letter, where they sit on the Mac. Dead keys and
+    /// punctuation stay on the symbols page.
+    let rows: [[Key]]
     private let keys: [Key]
 
     /// nil for anything too broken to follow. The deck then stays QWERTY.
@@ -36,10 +39,12 @@ struct KeyboardLayoutMap: Equatable, Sendable {
         var seen = Set<UInt16>()
         let keys = layout.keys.filter { seen.insert($0.code).inserted }
         let name = layout.name.filter { !$0.isNewline }.trimmingCharacters(in: .whitespaces)
-        guard layout.keys.count <= 128, !name.isEmpty,
-              keys.filter({ Self.isLetter($0.plain) }).count >= 20 else { return nil }
-        (id, self.name, self.keys) = (layout.id, String(name.prefix(40)), keys)
-        guard rows.allSatisfy({ !$0.isEmpty }) else { return nil }
+        let rows = Self.positions.map { row in
+            row.compactMap { code in keys.first { $0.code == code && Self.isLetter($0.plain) } }
+        }
+        guard layout.keys.count <= 128, !name.isEmpty, keys.filter({ Self.isLetter($0.plain) }).count >= 20,
+              rows.allSatisfy({ !$0.isEmpty }) else { return nil }
+        (id, self.name, self.rows, self.keys) = (layout.id, String(name.prefix(40)), rows, keys)
     }
 
     init?(payload: Data) {
@@ -54,14 +59,6 @@ struct KeyboardLayoutMap: Equatable, Sendable {
         [0, 1, 2, 3, 5, 4, 38, 40, 37, 41, 39],
         [6, 7, 8, 9, 11, 45, 46, 43, 47, 44],
     ]
-
-    /// Keys that type one letter, where they sit on the Mac. Dead keys and
-    /// punctuation stay on the symbols page.
-    var rows: [[Key]] {
-        Self.positions.map { row in
-            row.compactMap { code in keys.first { $0.code == code && Self.isLetter($0.plain) } }
-        }
-    }
 
     private static func isLetter(_ text: String) -> Bool { text.count == 1 && text.first?.isLetter == true }
 

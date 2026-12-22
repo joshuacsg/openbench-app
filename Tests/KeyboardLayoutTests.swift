@@ -49,6 +49,26 @@ enum KeyboardLayoutTests {
         }
     }
 
+    /// Every layout macOS ships: a Command shortcut lands on its letter, or on
+    /// nothing when the layout has no such key. Never on another letter.
+    static func everyLayout() {
+        let all = TISCreateInputSourceList(nil, true).takeRetainedValue() as! [TISInputSource]
+        var followed = 0, qwerty = 0, refused = 0
+        for source in all where TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) != nil {
+            let layout = KeyboardLayoutSource.layout(of: source)
+            guard let map = KeyboardLayoutMap(layout) else { qwerty += 1; continue }
+            followed += 1
+            let data = data(source)
+            for letter in alphabet {
+                guard let sent = map.chord(letter, modifiers: 8) else { refused += 1; continue }
+                precondition(types(sent, on: data) == letter, "\(layout.id) Command-\(letter)")
+            }
+        }
+        precondition(followed > 100)
+        print("All \(followed + qwerty) shipped layouts: \(followed) followed, \(qwerty) stay on QWERTY, "
+              + "\(refused) of \(followed * 26) Command letters refused, 0 wrong")
+    }
+
     static func deckAndShortcuts() {
         let french = KeyboardLayoutMap(KeyboardLayoutSource.layout(of: source("French")))!
         precondition(rows(french) == ["azertyuiop", "qsdfghjklmù", "wxcvbn"])
@@ -228,6 +248,7 @@ enum KeyboardLayoutTests {
 
     static func main() throws {
         shippedLayouts()
+        everyLayout()
         deckAndShortcuts()
         sameOnUS()
         try payloads()

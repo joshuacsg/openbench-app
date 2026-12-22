@@ -42,6 +42,8 @@ struct DictationLanguageMenu: View {
     private static let supported = SFSpeechRecognizer.supportedLocales().map(\.identifier).sorted {
         DictationLanguages.fullName($0).localizedCaseInsensitiveCompare(DictationLanguages.fullName($1)) == .orderedAscending
     }
+    private static let spellings = Dictionary(supported.map { (Locale(identifier: $0).identifier(.bcp47), $0) },
+                                              uniquingKeysWith: { first, _ in first })
 
     var body: some View {
         Menu {
@@ -69,7 +71,7 @@ struct DictationLanguageMenu: View {
     /// The same language can be stored in another spelling than the list uses.
     private func listed(_ value: Binding<String>) -> Binding<String> {
         Binding {
-            Self.supported.first { DictationLanguages.same($0, value.wrappedValue) } ?? value.wrappedValue
+            Self.spellings[Locale(identifier: value.wrappedValue).identifier(.bcp47)] ?? value.wrappedValue
         } set: { value.wrappedValue = $0 }
     }
 }

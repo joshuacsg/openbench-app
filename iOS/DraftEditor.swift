@@ -90,7 +90,7 @@ struct DraftEditor: UIViewRepresentable {
     /// Fill what is offered. Inside a scroll view, grow with the text instead.
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: Editor, context: Context) -> CGSize? {
         let offered = proposal.replacingUnspecifiedDimensions()
-        guard proposal.height == nil, offered.width > 0, offered.width.isFinite else { return offered }
+        guard proposal.height == nil, proposal.width != nil, offered.width > 0, offered.width.isFinite else { return offered }
         return CGSize(width: offered.width,
                       height: uiView.sizeThatFits(CGSize(width: offered.width, height: .greatestFiniteMagnitude)).height)
     }
