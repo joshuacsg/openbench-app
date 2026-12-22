@@ -180,6 +180,7 @@ struct HostApp: App {
                 VirtualDisplayStatusView(virtualDisplay: hostManager.virtualDisplay)
                 HostCompanionControls(companion: hostManager.companion, clipboard: hostManager.sharedText,
                                       streaming: hostManager.isRunning || !hostManager.exitingProcesses.isEmpty)
+                if let handoff = hostManager.companion.feature(HostHandoff.self) { HandoffControls(handoff: handoff) }
                 PairedOnlyControl(engine: hostManager.engine, companion: hostManager.companion)
                 LostDeviceButton(lostDevice: hostManager.lostDevice)
 

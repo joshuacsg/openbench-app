@@ -226,6 +226,19 @@ final class CompanionLink {
 
     init(_ connection: NWConnection) { self.connection = connection }
 
+    /// The same 32 bytes at both ends of this TLS session and nowhere else, so
+    /// a signature over them can't be replayed on another link.
+    var sessionSecret: Data? {
+        guard ready, let metadata = connection.metadata(definition: NWProtocolTLS.definition)
+                as? NWProtocolTLS.Metadata else { return nil }
+        let label = "EXPORTER-fastport-device-v1"
+        guard let secret = label.withCString({
+            sec_protocol_metadata_create_secret(metadata.securityProtocolMetadata, strlen($0), $0, 32)
+        }) else { return nil }
+        let bytes = Data(secret as DispatchData)
+        return bytes.count == 32 ? bytes : nil
+    }
+
     func start() {
         guard !closed, timer == nil else { return }
         connection.stateUpdateHandler = { [weak self] state in

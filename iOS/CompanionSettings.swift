@@ -9,6 +9,7 @@ struct CompanionSettings: View {
     let monitorAttached: Bool
     let identity: HostIdentity
     var sharingEndsAt: Date? = nil
+    let handoff: ViewerHandoff
 
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingForget = false
@@ -78,11 +79,11 @@ struct CompanionSettings: View {
             Text("The viewer couldn’t identify the active video stream. Reconnect to the Mac.")
         case .offline, .busy:
             if companion.state == .busy {
-                Text("Another viewer is using this Mac’s companion. Disconnect it before trying again.")
+                HandoffRows(handoff: handoff) { companion.retryNow() }
             } else {
                 Text("Check that pairing is enabled on the Mac and that TCP port 9003 is reachable. If the Mac revoked access, pair again.")
+                Button("Try again") { companion.retryNow() }
             }
-            Button("Try again") { companion.retryNow() }
         }
     }
 

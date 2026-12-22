@@ -875,6 +875,36 @@ struct StreamView: View {
         if blocked || companion.ready { ViewOnlyBanner.announce(blocked) }
     }
 
+    /// The Mac cut this device's companion off itself. Its pointer and keyboard
+    /// stop here, because the engine takes them from every viewer.
+    private func applyMoved(_ away: Bool) {
+        if away {
+            releaseInput()
+            showKeys = false
+            showKeyboard = false
+            showCommands = false
+        }
+        session.movedAway = away
+        external.monitorSession.movedAway = away
+    }
+
+    private func openHandedOver(_ view: HandoffView) {
+        guard session.availableDisplays.contains(where: { $0.id == view.display }) else {
+            companion.show(String(localized: "The view couldn’t be kept."))
+            return
+        }
+        handedOver = view
+        if selectedDisplayID == view.display { placeHandedOver() } else { selectDisplay(view.display, remember: false) }
+    }
+
+    private func placeHandedOver() {
+        guard let view = handedOver, view.display == selectedDisplayID, session.videoReady else { return }
+        handedOver = nil
+        let place = view.placement(fitted: fittedSize(scale: 1), picture: pictureSize)
+        viewportScale = place.scale
+        viewportOffset = minimapOffset(for: place.offset, scale: place.scale)
+    }
+
     @discardableResult
     private func selectAdaptiveDisplay(_ displays: [DisplayInfo]) -> Bool {
         guard !monitorAttached, let id = companion.status.displayID,
@@ -909,6 +939,9 @@ struct StreamView: View {
     @StateObject private var dictation = DictationHistory.shared()
     @StateObject private var reviewed = ViewerReviewedInput()
     @StateObject private var clipboardUndo = ViewerClipboardUndo()
+    @StateObject private var handoff = ViewerHandoff(name: UIDevice.current.name)
+    /// The view another device handed over, until its display's picture is here.
+    @State private var handedOver: HandoffView?
     @State private var transferFailed = false
     @State private var transferID: UUID?
     @State private var pendingPasteItems: [PastePreviewItem] = []
@@ -968,7 +1001,8 @@ struct StreamView: View {
             .sheet(isPresented: $showCompanion) {
                 CompanionSettings(companion: companion, profile: $profile, name: host.displayName,
                                   displays: session.availableDisplays, request: adaptiveRequest,
-                                  monitorAttached: monitorAttached, identity: session.identity, sharingEndsAt: sharingEnd.endsAt)
+                                  monitorAttached: monitorAttached, identity: session.identity, sharingEndsAt: sharingEnd.endsAt,
+                                  handoff: handoff)
             }
             .sharingEnd(sharingEnd, companion: companion, disconnect: session.disconnect)
             .onChange(of: viewerPhase) { _, phase in
@@ -992,6 +1026,11 @@ struct StreamView: View {
                 }
             }
             .onChange(of: companion.viewOnly) { _, blocked in applyViewOnly(blocked) }
+            .onChange(of: handoff.movedTo != nil) { _, away in applyMoved(away) }
+            .overlay(alignment: .top) { HandoffPrompt(handoff: handoff).padding(.top, topInset + 8) }
+            .overlay(alignment: .bottom) {
+                if pillSession.videoReady { HandoffMoved(handoff: handoff).padding(.bottom, 12) }
+            }
             .onChange(of: session.hostProvedPairing) { _, proved in
                 // The proof can be what finds this Mac's key.
                 if proved, companion.state == .unpaired, viewerPhase == .active { connectCompanion() }
@@ -1214,6 +1253,7 @@ struct StreamView: View {
                 choosingDisplay = false
                 companion.pictureReturned()
                 restoreSpot()
+                placeHandedOver()
             }
         }
         .onChange(of: pillSession.state) { _, state in
@@ -1343,6 +1383,14 @@ struct StreamView: View {
             let preferences = $profile
             reviewed.use(companion)
             clipboardUndo.use(companion)
+            handoff.use(companion)
+            handoff.hasPicture = { [weak session] in session?.pictureCurrent == true }
+            handoff.currentView = {
+                guard let id = selectedDisplayID, session.videoReady else { return nil }
+                return HandoffView(display: id, zoomed: fittedSize(scale: viewportScale), offset: viewportOffset,
+                                   picture: pictureSize)
+            }
+            handoff.open = { openHandedOver($0) }
             session.onPong = { [weak reviewed] _ in reviewed?.hostReplied() }
             companion.clipboard.receive = { [weak clipboardManager] text in
                 guard UIApplication.shared.applicationState == .active,
@@ -1368,6 +1416,7 @@ struct StreamView: View {
             cancelAttachmentSend()
             cancelInput()
             guide.begin = nil
+            handoff.release()
             session.onViewerInput = nil
             companion.clipboard.receive = nil
             inputLease.stop()
@@ -2154,7 +2203,7 @@ struct StreamView: View {
 
 #if canImport(UIKit)
     private func actionButton(_ item: ViewerToolbarItem) -> some View {
-        toolbarButton(item).disabled(companion.viewOnly && item.actsOnMac)
+        toolbarButton(item).disabled((companion.viewOnly || session.movedAway) && item.actsOnMac)
     }
 
     @ViewBuilder private func toolbarButton(_ item: ViewerToolbarItem) -> some View {

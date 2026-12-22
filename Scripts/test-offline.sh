@@ -61,7 +61,7 @@ Scripts/project-files.py check
 # These scripts manage their own specialized fixtures and compiler flags.
 for script in Scripts/test-exclusions.sh Scripts/test-localizations.py Scripts/test-audio.sh Microphone/test.sh \
               Scripts/test-recovery.sh Scripts/test-frame-delivery.sh Scripts/test-companion-session.sh \
-              Scripts/test-companion-compat.sh Scripts/test-host-lifecycle.sh; do
+              Scripts/test-companion-compat.sh Scripts/test-handoff.sh Scripts/test-host-lifecycle.sh; do
     echo "==> $script"
     "$script"
 done

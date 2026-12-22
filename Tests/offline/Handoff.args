@@ -1,0 +1,3 @@
+Shared/DeviceIdentity.swift
+Shared/Handoff.swift
+Tests/HandoffWireTests.swift

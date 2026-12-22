@@ -17,5 +17,8 @@ enum HostFeatures {
         let undo = ClipboardUndo(board: ClipboardBoard(.general))
         undo.clear(whenRevoked: companion.$enabled)
         companion.register(undo)
+        let handoff = HostHandoff(companion: companion)
+        handoff.forget(whenRevoked: companion.$enabled)
+        companion.register(handoff)
     }
 }

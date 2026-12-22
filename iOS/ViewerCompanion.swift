@@ -147,12 +147,66 @@ final class ViewerCompanion: ObservableObject {
         retryNow()
     }
 
+    /// Another viewer has the link. `holder` is its name if it can be asked to
+    /// hand over. Returning true keeps this link open to wait on it. See Handoff.
+    var onBusy: (_ holder: String?) -> Bool = { _ in false }
+    /// The Mac's packets while waiting. Nil once that link is gone.
+    var onWaiting: (Data?) -> Void = { _ in }
+    private var waiting = false
+
+    /// What a device's proof is bound to.
+    var proofContext: (stream: String, session: Data)? {
+        guard let fingerprint, let session = link?.sessionSecret else { return nil }
+        return (fingerprint, session)
+    }
+
+    @discardableResult
+    func sendWaiting<Value: Encodable>(_ value: Value, to name: String) -> Bool {
+        guard waiting, let link, link.ready, let payload = try? JSONEncoder().encode(value) else { return false }
+        link.send(.feature(name: name, payload: payload))
+        return true
+    }
+
+    /// The Mac let this waiting viewer in. Attach on the same link.
+    func enter() {
+        guard waiting else { return }
+        waiting = false
+        state = .connecting
+        requestAttachment()
+    }
+
+    func stopWaiting() {
+        guard waiting else { return }
+        waiting = false
+        link?.close()
+    }
+
+    /// The Mac gave the link to another viewer. Stay off it until the person
+    /// asks again, and let no offer to resume sound outlive it.
+    func standDown() {
+        let old = link
+        link = nil
+        old?.close()
+        for work in [retry, attachmentCheck, answering, verifying, resizeWork] { work?.cancel() }
+        answering = nil
+        clearMedia()
+        dismissResume()
+        clearContext()
+        state = .busy
+        detachFeatures()
+    }
+
     /// `nil` when the Mac stayed silent or hung up. One that predates this
     /// question closes the link by itself soon after `busy`.
     private func concludeWhileBusy(_ answer: HostIdentityAnswer?) {
         guard state == .busy, answering != nil else { return }
         answering?.cancel()
         answering = nil
+        if let answer, answer.matches, answer.fingerprint == fingerprint {
+            waiting = true
+            if onBusy(answer.holder) { conclude(.verified); return }
+            waiting = false
+        }
         link?.close()
         guard let answer, CompanionMessage.validFingerprint(answer.fingerprint) else {
             conclude(.unreachable(.busy))
@@ -249,7 +303,7 @@ final class ViewerCompanion: ObservableObject {
             state = .missingCertificate
             return
         }
-        if ready, self.fingerprint == fingerprint { return }
+        if ready || waiting, self.fingerprint == fingerprint { return }
         // A replacement leaf can arrive before the old connection reports
         // a disconnect. Stop local capture and discard the old app context
         // even when the normal pause callback was skipped.
@@ -272,6 +326,7 @@ final class ViewerCompanion: ObservableObject {
         channel.onClose = { [weak self, weak channel] in
             guard let self, self.link === channel else { return }
             self.link = nil
+            if self.waiting { self.waiting = false; self.onWaiting(nil) }
             self.detachFeatures()
             self.remember(.unknown)
             self.clearMedia()
@@ -341,6 +396,7 @@ final class ViewerCompanion: ObservableObject {
     /// The Mac expires it independently when the primary connection stalls.
     func pause() {
         detachFeatures()
+        if waiting { link?.close() } // The request was about this stream.
         clipboard.cancel()
         fingerprint = nil
         verifying?.cancel()
@@ -362,6 +418,7 @@ final class ViewerCompanion: ObservableObject {
         let previous = link
         link = nil
         previous?.close()
+        if waiting { waiting = false; onWaiting(nil) }
         if previous != nil { detachFeatures() }
         fingerprint = nil
         verifying?.cancel()
@@ -615,6 +672,7 @@ final class ViewerCompanion: ObservableObject {
             if ready, listening { audio.play(data) }
         case .feature(HostIdentityAnswer.feature, let payload) where state == .busy:
             concludeWhileBusy(try? JSONDecoder().decode(HostIdentityAnswer.self, from: payload))
+        case .feature(_, let payload) where waiting: onWaiting(payload)
         case .feature(let name, let payload):
             if ready { features[name]?(payload) }
         case .issue(let issue): handle(issue)

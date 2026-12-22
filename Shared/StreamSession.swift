@@ -86,6 +86,7 @@ public final class StreamSession: ObservableObject {
     /// call sites. Controls on screen follow this. Sending asks `admitInput()`.
     public var acceptsNewInput: Bool {
         guard videoReady, !hostBlocksInput else { return false }
+        guard !movedAway else { return false }
         guard pictureCurrent, inputHold == nil else { return false }
         return true
     }
@@ -123,6 +124,9 @@ public final class StreamSession: ObservableObject {
 
     /// The Mac's owner turned off remote input.
     @Published var hostBlocksInput = false
+    /// The person moved the session to another device. This keeps their choice on
+    /// this screen. The engine itself doesn't know about it.
+    @Published var movedAway = false
     /// The Mac proved it holds the pairing key on this very connection.
     @Published private(set) var hostProvedPairing = false
     private var pixelProof: ViewerProof?

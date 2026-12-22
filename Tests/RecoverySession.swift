@@ -12,6 +12,7 @@ private enum RecoveryTests {
         try await StreamSession().exerciseAttachmentLifecycle()
         try await StreamSession().exerciseIdentityGate()
         try await StreamSession().exerciseBothGates()
+        try await StreamSession().exerciseMovedAway()
         print("StreamSession recovery checks passed")
     }
 }
@@ -84,6 +85,33 @@ private extension StreamSession {
         precondition(releases() == 1 && acceptsNewInput, "\(releases())")
         disconnect()
         print("Passed both gates together: each holds alone, and owed releases wait for the certificate")
+    }
+
+    /// The person moved the session to another device. Nothing new leaves this
+    /// one, however good its picture is, and what it held is let go of.
+    func exerciseMovedAway() async throws {
+        persistsStreamSettings = false
+        let ours = String(repeating: "a", count: 64)
+        requiresIdentity = { _ in true }
+        connect(host: "127.0.0.1", port: 9000)
+        try await present(ours)
+        identify(.verified, for: ours)
+        precondition(sendViewerInput(.mouseButton(button: 0, pressed: true)))
+        movedAway = true
+        sentPackets = []
+        precondition(!acceptsNewInput && !admitInput())
+        for message in [ControlMessage.mouseMove(x: 9, y: 9, absolute: true), .mouseButton(button: 1, pressed: true),
+                        .keyEvent(key: "a", modifiers: 0, pressed: true), .textInput(text: "secret"),
+                        .clipboardSync(text: "secret"), .executePasteShortcut, .mouseScroll(dx: 1, dy: 1)] {
+            precondition(!sendViewerInput(message), "\(message) left a device that handed over")
+        }
+        precondition(sentPackets.isEmpty)
+        precondition(sendViewerInput(.mouseButton(button: 0, pressed: false)) && sentPackets.count >= 1, "a button stayed down")
+        movedAway = false
+        try await showCurrentPicture()
+        precondition(acceptsNewInput && sendViewerInput(.textInput(text: "back")))
+        disconnect()
+        print("Passed moved away: new input stays here and the held button is released")
     }
 
     /// Every way a person's input can leave this device.
