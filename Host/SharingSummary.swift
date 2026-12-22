@@ -89,6 +89,8 @@ struct SharingLog {
     }
 
     var data: Data? { last.flatMap { try? JSONEncoder().encode($0) } }
+    /// Switched off, or cut short by a crash.
+    var isOver: Bool { last?.endedAt != nil || unexpected }
     /// Items the last session used that still need an answer.
     var unchecked: [SharingItem] { SharingItem.allCases.filter { last?.items[$0] == .open } }
 

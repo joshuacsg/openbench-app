@@ -226,6 +226,7 @@ final class HostManager: ObservableObject {
     private var startWhenStopped = false
 
     private func startIfWaiting() {
+        sharing.engineEnded()
         guard startWhenStopped, isRunning, exitingProcesses.isEmpty else { return }
         startWhenStopped = false
         start()
