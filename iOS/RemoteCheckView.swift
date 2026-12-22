@@ -18,7 +18,6 @@ struct RemoteCheckView: View {
     @StateObject private var underlay: DeviceUnderlay
     @StateObject private var model: RemoteCheckModel
     @State private var word = ""
-    @FocusState private var typing: Bool
 
     init(source: RemoteCheckSource, companion: ViewerCompanion) {
         self.source = source
@@ -47,8 +46,9 @@ struct RemoteCheckView: View {
             }
             .onChange(of: model.prompt) { _, prompt in
                 word = ""
-                typing = { if case .word = prompt { true } else { false } }()
-                withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .default) { scroll.scrollTo("prompt", anchor: .top) }
+                // Every prompt is about the picture, so keep it in view. The keyboard
+                // would cover it, so it waits for a tap on the field.
+                withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .default) { scroll.scrollTo("picture", anchor: .top) }
                 if let text = announcement(prompt) { UIAccessibility.post(notification: .announcement, argument: text) }
             }
         }
@@ -98,12 +98,13 @@ struct RemoteCheckView: View {
                 }
                 .aspectRatio(pictureAspect, contentMode: .fit)
                 .listRowInsets(EdgeInsets())
+                .id("picture")
                 .accessibilityElement()
                 .accessibilityLabel("Live picture of the test window")
                 .accessibilityAddTraits(model.prompt == .tap ? .isButton : [])
                 .accessibilityAction { tapTarget() }
             }
-            prompt.id("prompt")
+            prompt
         } footer: {
             Button("Stop the check", role: .cancel) { model.cancel() }.font(.callout)
         }
@@ -145,7 +146,6 @@ struct RemoteCheckView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .textFieldStyle(.roundedBorder)
-                    .focused($typing)
                     .submitLabel(.send)
                     .onSubmit { send(word) }
                 HStack {
