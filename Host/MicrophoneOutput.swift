@@ -8,6 +8,8 @@ final class MicrophoneOutput {
     private let hal: any MicrophoneHAL
     private var session: MicrophoneSession?
     private var monitor: Task<Void, Never>?
+    /// The input a session replaced, kept until it is selected again.
+    private var replacedInput: String?
 
     /// Optional UI hook. A failed writer never restarts itself.
     var onDeviceLost: (() -> Void)?
@@ -17,11 +19,23 @@ final class MicrophoneOutput {
 
     var isInstalled: Bool { hal.microphone() != nil }
 
+    /// Reads the current selection. Nil when no session replaced the input.
+    var previousInputRestored: Bool? {
+        replacedInput.map { uid in
+            guard session == nil, let current = hal.defaultInput() else { return false }
+            return current == hal.resolve(uid)
+        }
+    }
+
+    /// True as well when an earlier run left it selected.
+    var isDefaultInput: Bool { hal.microphone().map { $0 == hal.defaultInput() } ?? false }
+
     func start(useAsDefault: Bool) throws {
-        stop()
+        if stop() { replacedInput = nil }
         guard let device = hal.microphone() else { throw MicrophoneError.unavailable }
         let next = try MicrophoneSession(hal: hal, device: device, useAsDefault: useAsDefault)
         session = next
+        replacedInput = next.previousUID ?? replacedInput
         monitor = Task { [weak self, weak next] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(750)) }
@@ -44,11 +58,15 @@ final class MicrophoneOutput {
         }
     }
 
-    func stop() {
+    /// Returns whether the previous input is selected again. Core Audio can take
+    /// a moment, so ask `previousInputRestored` later before calling it lost.
+    @discardableResult
+    func stop() -> Bool {
         monitor?.cancel()
         monitor = nil
         session?.close()
         session = nil
+        return previousInputRestored ?? true
     }
 
     private func lost(_ failed: MicrophoneSession) {
@@ -82,7 +100,7 @@ private final class MicrophoneSession: Sendable {
 
     let device: AudioObjectID
     private let hal: any MicrophoneHAL
-    private let previousUID: String?
+    let previousUID: String?
     private let token = withUnsafeBytes(of: UUID().uuid) { Data($0) }
     private let writer = DispatchQueue(label: "com.joshiee.fastport.microphone.writer", qos: .userInitiated)
     private let slots = DispatchSemaphore(value: 3)

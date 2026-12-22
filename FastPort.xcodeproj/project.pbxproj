@@ -114,6 +114,19 @@
 		1A34CF54F13E3107B6FBBE82 /* ToolbarEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25745A3B051616BA8FB326E1 /* ToolbarEditor.swift */; };
 		83B9A0E3C2B69CD47B852FA1 /* ToolbarLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E216BCA8A6EEEA4225A12E6 /* ToolbarLayout.swift */; };
 		9765A98DA784D87ACAC34B1F /* ToolbarMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF11FC086047E9266B921537 /* ToolbarMode.swift */; };
+		F2E3E23551F1EC5E906D00ED /* EngineEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C120A67E06717AE4101FAB38 /* EngineEvents.swift */; };
+		208E6EC481F63D7E7D79D69A /* EngineProcess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25E00F596B1ABC220370E674 /* EngineProcess.swift */; };
+		E6632D5B34DB0D2D38B21ABE /* HostSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1FC0F23258C5133DC0AE171 /* HostSharing.swift */; };
+		D6536705E26BA16C9F91FD69 /* HostSharingDeadline.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6D100AD17D06B10A571830F /* HostSharingDeadline.swift */; };
+		9E93AF163E428EBF55BC59BA /* HostSharingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13A8CA5F55DEE1D1E982E92C /* HostSharingView.swift */; };
+		02D7E4A94B2C6795FB5A9C9B /* LocalOwner.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA84CA99BEA1648322E139C0 /* LocalOwner.swift */; };
+		E42383EA4DA199EEF03CB198 /* LostDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0BDEE1C4F7443066A13AC82 /* LostDevice.swift */; };
+		BD2B0D6DEADD22F08421ED7D /* LostDeviceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A4D671A23484D9A6B2779C9 /* LostDeviceView.swift */; };
+		A91679CC86144908B63A12CC /* SharingDeadline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23CEC64DCDB10C3E008978F8 /* SharingDeadline.swift */; };
+		87B384883FF2CA773E685E88 /* SharingSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1BDD1D58AE5B5CA357B54D0 /* SharingSummary.swift */; };
+		8E7E7BDAB9B8456382623972 /* SharingEndMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B0126C50F1A0090ABF3A7BF /* SharingEndMessage.swift */; };
+		B136A0A5A34797CAA4BC5DF0 /* SharingEndMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B0126C50F1A0090ABF3A7BF /* SharingEndMessage.swift */; };
+		783EE503E0EDD2803FBF38ED /* SharingEnd.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF8DC6C4A60B86A8C4A87864 /* SharingEnd.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -252,6 +265,18 @@
 		25745A3B051616BA8FB326E1 /* ToolbarEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ToolbarEditor.swift"; sourceTree = SOURCE_ROOT; };
 		8E216BCA8A6EEEA4225A12E6 /* ToolbarLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ToolbarLayout.swift"; sourceTree = SOURCE_ROOT; };
 		CF11FC086047E9266B921537 /* ToolbarMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ToolbarMode.swift"; sourceTree = SOURCE_ROOT; };
+		C120A67E06717AE4101FAB38 /* EngineEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/EngineEvents.swift"; sourceTree = SOURCE_ROOT; };
+		25E00F596B1ABC220370E674 /* EngineProcess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/EngineProcess.swift"; sourceTree = SOURCE_ROOT; };
+		B1FC0F23258C5133DC0AE171 /* HostSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostSharing.swift"; sourceTree = SOURCE_ROOT; };
+		D6D100AD17D06B10A571830F /* HostSharingDeadline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostSharingDeadline.swift"; sourceTree = SOURCE_ROOT; };
+		13A8CA5F55DEE1D1E982E92C /* HostSharingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostSharingView.swift"; sourceTree = SOURCE_ROOT; };
+		FA84CA99BEA1648322E139C0 /* LocalOwner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/LocalOwner.swift"; sourceTree = SOURCE_ROOT; };
+		E0BDEE1C4F7443066A13AC82 /* LostDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/LostDevice.swift"; sourceTree = SOURCE_ROOT; };
+		9A4D671A23484D9A6B2779C9 /* LostDeviceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/LostDeviceView.swift"; sourceTree = SOURCE_ROOT; };
+		23CEC64DCDB10C3E008978F8 /* SharingDeadline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/SharingDeadline.swift"; sourceTree = SOURCE_ROOT; };
+		D1BDD1D58AE5B5CA357B54D0 /* SharingSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/SharingSummary.swift"; sourceTree = SOURCE_ROOT; };
+		8B0126C50F1A0090ABF3A7BF /* SharingEndMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/SharingEndMessage.swift"; sourceTree = SOURCE_ROOT; };
+		AF8DC6C4A60B86A8C4A87864 /* SharingEnd.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/SharingEnd.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -337,6 +362,7 @@
 				25745A3B051616BA8FB326E1 /* ToolbarEditor.swift */,
 				8E216BCA8A6EEEA4225A12E6 /* ToolbarLayout.swift */,
 				CF11FC086047E9266B921537 /* ToolbarMode.swift */,
+				AF8DC6C4A60B86A8C4A87864 /* SharingEnd.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -360,6 +386,7 @@
 				E4EABFEC987263F00C9F7CA8 /* ConnectionAnnouncer.swift */,
 				56CCAE7475572EB29F97ED33 /* HostIdentity.swift */,
 				1ACA9F3B22B19A72260ADB5C /* MacPowerReading.swift */,
+				8B0126C50F1A0090ABF3A7BF /* SharingEndMessage.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -385,6 +412,16 @@
 				A6744C89A05A417B1D2E2FFD /* AudioStopFeature.swift */,
 				36826C0B450DE964F59B6DA5 /* FocusDisplayFeature.swift */,
 				9EFE63044E41C81883A0BE3C /* HostPower.swift */,
+				C120A67E06717AE4101FAB38 /* EngineEvents.swift */,
+				25E00F596B1ABC220370E674 /* EngineProcess.swift */,
+				B1FC0F23258C5133DC0AE171 /* HostSharing.swift */,
+				D6D100AD17D06B10A571830F /* HostSharingDeadline.swift */,
+				13A8CA5F55DEE1D1E982E92C /* HostSharingView.swift */,
+				FA84CA99BEA1648322E139C0 /* LocalOwner.swift */,
+				E0BDEE1C4F7443066A13AC82 /* LostDevice.swift */,
+				9A4D671A23484D9A6B2779C9 /* LostDeviceView.swift */,
+				23CEC64DCDB10C3E008978F8 /* SharingDeadline.swift */,
+				D1BDD1D58AE5B5CA357B54D0 /* SharingSummary.swift */,
 			);
 			path = Host;
 			sourceTree = "<group>";
@@ -662,6 +699,8 @@
 				1A34CF54F13E3107B6FBBE82 /* ToolbarEditor.swift in Sources */,
 				83B9A0E3C2B69CD47B852FA1 /* ToolbarLayout.swift in Sources */,
 				9765A98DA784D87ACAC34B1F /* ToolbarMode.swift in Sources */,
+				8E7E7BDAB9B8456382623972 /* SharingEndMessage.swift in Sources */,
+				783EE503E0EDD2803FBF38ED /* SharingEnd.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -717,6 +756,17 @@
 				4346671821D0DF30A464BA95 /* HostIdentity.swift in Sources */,
 				8DAC767E87126A1FCE34B07F /* HostPower.swift in Sources */,
 				95CFBFF356F27A9C62A28D55 /* MacPowerReading.swift in Sources */,
+				F2E3E23551F1EC5E906D00ED /* EngineEvents.swift in Sources */,
+				208E6EC481F63D7E7D79D69A /* EngineProcess.swift in Sources */,
+				E6632D5B34DB0D2D38B21ABE /* HostSharing.swift in Sources */,
+				D6536705E26BA16C9F91FD69 /* HostSharingDeadline.swift in Sources */,
+				9E93AF163E428EBF55BC59BA /* HostSharingView.swift in Sources */,
+				02D7E4A94B2C6795FB5A9C9B /* LocalOwner.swift in Sources */,
+				E42383EA4DA199EEF03CB198 /* LostDevice.swift in Sources */,
+				BD2B0D6DEADD22F08421ED7D /* LostDeviceView.swift in Sources */,
+				A91679CC86144908B63A12CC /* SharingDeadline.swift in Sources */,
+				87B384883FF2CA773E685E88 /* SharingSummary.swift in Sources */,
+				B136A0A5A34797CAA4BC5DF0 /* SharingEndMessage.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -21,10 +21,15 @@ struct MemoryKey {
     private static var accounts: [String: Self] = [:]
     let value: CompanionKey
 
-    static func generate() -> Self? { CompanionKey(Data(repeating: 42, count: 32)).map(Self.init) }
+    private static var byte: UInt8 = 41
+    static var locked = false
+    static func generate() -> Self? { byte += 1; return CompanionKey(Data(repeating: byte, count: 32)).map(Self.init) }
     static func viewerAccount(address: String) -> String { "viewer-\(address)" }
     static func load(account: String) -> Self? { accounts[account] }
-    static func remove(account: String) -> Bool { accounts.removeValue(forKey: account) != nil }
+    static func remove(account: String) -> Bool { !locked && accounts.removeValue(forKey: account) != nil }
+    static func presence(account: String) -> KeyPresence {
+        locked ? .unavailable : accounts[account] == nil ? .absent : .present
+    }
     func save(account: String) -> Bool { Self.accounts[account] = self; return true }
     func code(address: String) -> String { value.code(address: address) }
 }
@@ -112,6 +117,8 @@ final class MicrophoneOutput {
     func start(useAsDefault: Bool) throws { starts.append(useAsDefault); active = true }
     func push(_ bytes: Data) { received.append(bytes) }
     func stop() { active = false }
+    var previousInputRestored: Bool? { starts.last == true ? !active : nil }
+    let isDefaultInput = false
 }
 
 enum MacAudioStop: String, Codable {
@@ -278,6 +285,7 @@ private final class CompanionSessionTests {
         let audioStop = AudioStopFeature()
         host.register(audioStop)
         host.onAudioStop = { audioStop.report(MacAudioStop($0)) }
+        host.onStoppedHere = { audioStop.stoppedHere($0) }
         host.register(FocusDisplayFeature(every: .milliseconds(40)) { [weak self] in
             self?.focusReads += 1
             return self?.macFocus
@@ -292,6 +300,8 @@ private final class CompanionSessionTests {
         try await actions()
         try await adaptive()
         try await media()
+        try await stopsOnTheMac()
+        try await endTime()
         try await restart()
         try await disconnect()
         try await leaseExpiry()
@@ -303,6 +313,162 @@ private final class CompanionSessionTests {
         try await workspaceStart()
         try await olderViewer()
         try await terminate()
+        try await lostDevice()
+    }
+
+    /// Each Stop in the Mac's menu ends one item and reaches the viewer.
+    func stopsOnTheMac() async throws {
+        // Refresh capabilities after the simulated device loss.
+        viewer.pause()
+        try await wait("paused host") { !host.connected }
+        try await attach()
+        try check(displays.isAdaptive, "display from the media test")
+        let (sizes, restores) = (displays.sizes, displays.restores)
+        try await startAudio()
+        var start = ContinuousClock.now
+        host.stopAudio()
+        try await wait("audio stop") { !viewer.listening && !viewer.status.listening }
+        try check(start.duration(to: .now) < .seconds(1) && !viewer.device.playing && host.source.emit == nil &&
+                  viewer.notice != nil, "audio still running")
+        try check(viewer.sharingMicrophone && host.sink.active && displays.isAdaptive, "audio stop ended something else")
+
+        // Restarting passes through "off" and must survive it.
+        viewer.setListening(true, quiet: false)
+        viewer.setListening(true, quiet: true)
+        try await wait("audio restarted") { viewer.status.listening && viewer.status.quiet }
+        try check(viewer.listening && viewer.device.playing, "own restart was taken for a stop")
+
+        start = .now
+        host.stopPhoneMicrophone()
+        try await wait("microphone stop") { !viewer.sharingMicrophone && !viewer.status.microphone }
+        try check(start.duration(to: .now) < .seconds(1) && viewer.device.emit == nil && !host.sink.active &&
+                  host.previousInputRestored == true, "microphone still running")
+        try check(viewer.listening && displays.isAdaptive, "microphone stop ended something else")
+
+        start = .now
+        host.removeTemporaryDisplay()
+        try await wait("display removal") { viewer.status.displayID == nil }
+        try check(start.duration(to: .now) < .seconds(1) && displays.restores == restores + 1 && viewer.listening,
+                  "display removal")
+        viewer.setListening(false, quiet: false)
+        try await wait("audio off") { !host.status.listening }
+        // Hand the next test the display and counts it expects.
+        try await startWorkspace()
+        (displays.sizes, displays.restores) = (sizes, restores)
+    }
+
+    /// The Mac's end time over the real link: nothing before the viewer asks.
+    func endTime() async throws {
+        let suite = "fastport-session-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let period = SharingPeriod(defaults: defaults) { true }
+        await period.choose(30)
+        let feature = HostSharingDeadline(period: period)
+        host.register(feature)
+        period.begin(resuming: false)
+        let end = SharingEnd()
+        end.connect(to: viewer)
+        viewer.pause()
+        try await wait("paused host") { !host.connected }
+        try await attach()
+        try check(viewer.supports(SharingEndMessage.feature), "end time not offered")
+        try await Task.sleep(for: .milliseconds(200))
+        try check(end.endsAt == nil, "spoke to a viewer that didn't ask, which drops an older one")
+        end.watch(viewer)
+        try await wait("time left") { end.endsAt != nil }
+        try check(abs(end.endsAt!.timeIntervalSinceNow - 1800) < 2 && end.banner == nil, "wrong end time")
+        await period.extend()
+        try await wait("extension") { abs(end.endsAt!.timeIntervalSinceNow - 3600) < 2 }
+        // A viewer can't move the end, whatever it sends.
+        viewer.send(SharingEndMessage(remainingMs: 86_400_000), to: SharingEndMessage.feature)
+        try await Task.sleep(for: .milliseconds(200))
+        try check(abs((period.remaining ?? 0) - 3600) < 3, "the viewer changed the end time")
+
+        // Two seconds left: a warning, then the end, and only then the stop.
+        defaults.set(try JSONEncoder().encode(SharingDeadline(after: 2, clock: .system)), forKey: SharingDeadline.key)
+        let last = SharingPeriod(defaults: defaults) { true }
+        let closing = HostSharingDeadline(period: last)
+        var stopped = false
+        last.onExpire = { [self] in stopped = true; last.end(); host.stop() }
+        let (sizes, restores) = (displays.sizes, displays.restores)
+        try await startAudio()
+        closing.attached(feature.currentReply!)
+        closing.receive(Data("{\"watch\":true}".utf8))
+        last.begin(resuming: true)
+        try await wait("last warning") { end.banner != nil }
+        try await wait("end of sharing") { stopped }
+        try check(end.ended && end.endsAt == nil, "the viewer didn't hear why")
+        // Everything the pairing gave is off, and nothing listens for more.
+        try check(host.stopped && !host.isListening && !displays.isAdaptive, "still sharing after the end")
+        try await wait("viewer offline") { viewer.state == .offline }
+        try checkSilent()
+        try check(end.ended, "the reason disappeared with the link")
+        viewer.stop()
+        viewer.onFeature(SharingEndMessage.feature, nil)
+
+        // Hand the next test a running host with the display it expects.
+        host.start(certificateURL: certificate)
+        try await wait("listener") { host.boundPort != nil }
+        Loopback.port = host.boundPort
+        try await attach()
+        try await startWorkspace()
+        (displays.sizes, displays.restores) = (sizes, restores)
+    }
+
+    func lostDevice() async throws {
+        let account = MemoryKey.viewerAccount(address: Loopback.address)
+        func start() async throws {
+            host.start(certificateURL: certificate)
+            try await wait("listener") { host.boundPort != nil }
+            Loopback.port = host.boundPort
+        }
+        guard let code = host.pairingCode(address: Loopback.address), let old = CompanionKey.parse(code),
+              MemoryKey(value: old.key).save(account: account) else { throw Failure(description: "pairing") }
+        try await start()
+        try await attach()
+        let busy = ViewerCompanion()
+        busy.attach(address: Loopback.address, fingerprint: fingerprint)
+        try await wait("busy viewer") { busy.state == .busy }
+        busy.stop()
+        busy.attach(address: Loopback.address, fingerprint: fingerprint)
+
+        let began = ContinuousClock.now
+        host.stop()
+        try check(!host.isListening, "listener survived")
+        try check(host.revoke() && host.keyPresence == .absent, "key survived")
+        try await wait("both links closed") { viewer.state == .offline && busy.channel == nil }
+        try check(began.duration(to: .now) < .seconds(1), "links closed late")
+        busy.stop()
+
+        func refused(_ count: Int) async throws {
+            for attempt in 0..<count {
+                let lost = ViewerCompanion()
+                lost.attach(address: Loopback.address, fingerprint: fingerprint)
+                try await wait("refusal \(attempt)") { lost.state == .offline }
+                try check(!host.connected && lost.status == CompanionStatus(), "old key accepted")
+                lost.stop()
+            }
+        }
+        viewer.stop()
+        try await refused(3)
+        guard let next = host.pairingCode(address: Loopback.address), next != code else {
+            throw Failure(description: "paired again with the old key")
+        }
+        try await start()
+        try await refused(10)
+
+        // A locked Keychain: access ends now, deletion follows on a later launch.
+        MemoryKey.locked = true
+        host.stop()
+        try check(!host.revoke() && !host.enabled && host.keyPresence == .unavailable, "claimed a deletion")
+        try check(!HostCompanion(displays: displays).enabled, "relaunch restored access")
+        MemoryKey.locked = false
+        try check(host.keyPresence == .present, "fixture")
+        let relaunched = HostCompanion(displays: displays)
+        try check(!relaunched.enabled && relaunched.keyPresence == .absent && MemoryDefaults.standard.values.isEmpty,
+                  "the old key was never deleted")
+        _ = MemoryKey.remove(account: account)
     }
 
     /// A second paired device: same key, same address, its own identity state.

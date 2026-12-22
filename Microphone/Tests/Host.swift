@@ -63,19 +63,20 @@ struct HostTests {
         precondition(packets.map { $0.first! } == [1, 2, 3])
         precondition(packets[0].count == 17 && packets[1].dropFirst(17) == pcm)
         precondition(packets.allSatisfy { $0.prefix(17).dropFirst() == packets[0].dropFirst() })
-        precondition(hal.snapshot.changes.isEmpty)
+        precondition(hal.snapshot.changes.isEmpty && output.previousInputRestored == nil && !output.isDefaultInput)
 
         try output.start(useAsDefault: true)
-        precondition(hal.snapshot.current == 20)
-        output.stop()
+        precondition(hal.snapshot.current == 20 && output.previousInputRestored == false && output.isDefaultInput)
+        precondition(output.stop() && output.previousInputRestored == true)
         precondition(hal.snapshot.changes == [20, 10])
         try output.start(useAsDefault: true)
         hal.state.withLock { $0.current = 30 }
-        output.stop()
+        // Someone picked another input meanwhile. Kept, but not the previous one.
+        precondition(!output.stop() && output.previousInputRestored == false)
         precondition(hal.snapshot.current == 30)
         hal.state.withLock { $0.current = 10; $0.previousExists = false }
         try output.start(useAsDefault: true)
-        output.stop()
+        precondition(!output.stop() && output.isDefaultInput)
         precondition(hal.snapshot.current == 20)
         let changes = hal.snapshot.changes
         try output.start(useAsDefault: true)

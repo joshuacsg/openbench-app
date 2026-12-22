@@ -202,6 +202,7 @@ final class ViewerCompanion: ObservableObject {
         }
         onFeature(Self.audioStopFeature) { [weak self] payload in
             let report = payload.flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }
+            if let share = report?["stopped"] { self?.stoppedOnMac(share); return }
             self?.macStop = report.map { AudioStop(mac: $0["reason"]) }
         }
     }
@@ -583,6 +584,19 @@ final class ViewerCompanion: ObservableObject {
             if ready { features[name]?(payload) }
         case .issue(let issue): handle(issue)
         default: break
+        }
+    }
+
+    /// Someone stopped it from the Mac's menu. The Mac says so itself, because
+    /// its status also goes off and on while our own request restarts audio.
+    private func stoppedOnMac(_ share: String) {
+        if share == "listening", listening {
+            setListening(false, quiet: false)
+            show(String(localized: "Mac audio was turned off on the Mac."))
+        }
+        if share == "microphone", sharingMicrophone {
+            setMicrophone(false, useAsDefault: false)
+            show(String(localized: "The microphone was turned off on the Mac."))
         }
     }
 

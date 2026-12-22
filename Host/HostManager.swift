@@ -3,8 +3,9 @@
 // Spawns the flux-host CLI binary as a child process with the `stream`
 // command and `--advertise` flag. Parses stdout/stderr for live stats.
 
-import Foundation
+import AppKit
 import CoreGraphics
+import Foundation
 
 @MainActor
 final class HostManager: ObservableObject {
@@ -15,12 +16,23 @@ final class HostManager: ObservableObject {
     @Published var isRunning = false {
         didSet {
             guard isRunning != oldValue else { return }
-            if isRunning { start() } else { stop() }
+            if isRunning {
+                period.begin(resuming: autostarting)
+                if isRunning { start() }
+            } else {
+                period.end()
+                stop()
+            }
         }
     }
+    private var autostarting = false
     @Published var currentFps: Int = 0
     @Published var bitrateMbps: Double = 0
     @Published var statusMessage: String = "Idle"
+    /// Every viewer the engine reports, paired or not.
+    @Published private(set) var viewers = EngineViewers()
+    /// Receives each complete engine line, without color codes, in order.
+    var onEngineLine: ((String) -> Void)?
 
     /// Ports the flux-host subprocess actually bound, parsed from its
     /// "pixel listen" / "pen listen" log lines (authoritative even if
@@ -42,6 +54,16 @@ final class HostManager: ObservableObject {
         return companion
     }()
     lazy var sharedText = MacClipboardBridge(companion: companion)
+    lazy var sharing = HostSharing(manager: self)
+    let period = SharingPeriod()
+    lazy var lostDevice = LostDevice(system: self)
+    /// Set after a lost device. Only the switch in the menu clears it.
+    @Published private(set) var onHold = UserDefaults.standard.bool(forKey: HostManager.holdKey)
+    private static let holdKey = "host.sharingHold.v1"
+    /// An engine that outlived a crashed host and still shares the screen.
+    @Published private(set) var leftover: EngineRecord?
+    /// Tests run a stand-in engine.
+    var engineOverride: String?
     private var certificateURL: URL?
     @Published private(set) var exitingProcesses = Set<ObjectIdentifier>()
     private var process: Process?
@@ -85,8 +107,8 @@ final class HostManager: ObservableObject {
     private static let frameTimingKey = "host.frameTiming"
 
     // Fixed plumbing (not user-facing).
-    private let pixelPort: UInt16 = 9000
-    private let penPort: UInt16 = 9001
+    let pixelPort: UInt16 = 9000
+    let penPort: UInt16 = 9001
     private let keyframeInterval: UInt32 = 60
     // Upper cap only — flux-host derives the effective fragment payload
     // live from the path MTU (~1395 on typical paths). 1100 would cap it
@@ -130,14 +152,83 @@ final class HostManager: ObservableObject {
         // already-running instance).
         if ProcessInfo.processInfo.arguments.contains("--autostart") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                guard let self, !self.isRunning else { return }
-                guard self.hasScreenRecordingPermission else {
-                    self.statusMessage = "Autostart blocked: no screen recording permission"
-                    return
-                }
-                self.isRunning = true
+                self?.autostart()
             }
         }
+
+        period.onExpire = { [weak self] in self?.endOnTime() }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            // Quit, log out and shutdown all pass here. None may leave an engine.
+            MainActor.assumeIsolated { self?.stop() }
+        }
+        recoverLeftover()
+    }
+
+    func autostart() {
+        guard !isRunning else { return }
+        guard hasScreenRecordingPermission || engineOverride != nil else {
+            statusMessage = "Autostart blocked: no screen recording permission"
+            return
+        }
+        guard !onHold else {
+            statusMessage = "Sharing is on hold after a lost device."
+            return
+        }
+        guard !period.hasPassed else {
+            statusMessage = "Sharing stays off because its end time passed."
+            return
+        }
+        autostarting = true
+        isRunning = true
+        autostarting = false
+    }
+
+    // MARK: - Ending for good
+
+    /// Nothing may start again until the owner switches Stream on in the menu.
+    func hold() {
+        onHold = true
+        UserDefaults.standard.set(true, forKey: Self.holdKey)
+        restartWork?.cancel()
+    }
+
+    func releaseHold() {
+        onHold = false
+        UserDefaults.standard.removeObject(forKey: Self.holdKey)
+    }
+
+    var engineStopped: Bool {
+        process?.isRunning != true && exitingProcesses.isEmpty && leftover == nil
+    }
+
+    private func endOnTime() {
+        restartWork?.cancel()
+        isRunning = false
+    }
+
+    /// The engine doesn't notice its host crashing, and the menu would say Idle
+    /// while it still sends the screen.
+    private func recoverLeftover() {
+        guard let data = UserDefaults.standard.data(forKey: EngineRecord.key),
+              let record = try? JSONDecoder().decode(EngineRecord.self, from: data) else { return }
+        guard record.isRunning, record.isOrphan else { return }
+        leftover = record
+        Task { [weak self] in
+            let gone = await EngineProcess.end(record)
+            guard let self else { return }
+            if gone { self.leftover = nil }
+            self.startIfWaiting()
+        }
+    }
+
+    private var startWhenStopped = false
+
+    private func startIfWaiting() {
+        guard startWhenStopped, isRunning, exitingProcesses.isEmpty else { return }
+        startWhenStopped = false
+        start()
     }
 
     /// Persist a changed setting and restart the stream (debounced) so
@@ -190,7 +281,19 @@ final class HostManager: ObservableObject {
 
     func start() {
         guard process == nil else { return }
+        guard !onHold else {
+            isRunning = false
+            statusMessage = "Sharing is on hold after a lost device."
+            return
+        }
+        guard leftover == nil, exitingProcesses.isEmpty else {
+            // The old engine still holds the ports.
+            startWhenStopped = true
+            statusMessage = "Starting…"
+            return
+        }
         intentionalStop = false
+        _ = sharing
 
         // Start a fresh on-disk engine log for this run (readable outside
         // Xcode's console); best-effort, and print where it landed.
@@ -198,10 +301,11 @@ final class HostManager: ObservableObject {
         print("[HostManager] engine log → \(Self.logFileURL.path)")
 
         // Locate the flux-host binary. Check common locations.
-        let binary = findFluxHostBinary()
+        let binary = engineOverride ?? findFluxHostBinary()
         guard let binary else {
-            statusMessage = "flux-host binary not found"
+            // Switching off resets the message, so set it afterwards.
             isRunning = false
+            statusMessage = "flux-host binary not found"
             return
         }
 
@@ -250,12 +354,18 @@ final class HostManager: ObservableObject {
         outputPipe = pipe
 
         // Read output asynchronously and parse stats.
-        pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+        viewers = EngineViewers()
+        engineLines = EngineLines()
+        pipe.fileHandleForReading.readabilityHandler = { [weak self, weak pipe] handle in
             let data = handle.availableData
-            guard !data.isEmpty,
-                  let text = String(data: data, encoding: .utf8) else { return }
-            Task { @MainActor [weak self] in
-                self?.parseOutput(text)
+            // At end of file the handler would otherwise fire continuously.
+            if data.isEmpty { handle.readabilityHandler = nil }
+            // The main queue keeps reads in order. Separate tasks need not.
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, let pipe, self.outputPipe === pipe else { return }
+                    self.receiveOutput(data)
+                }
             }
         }
 
@@ -265,11 +375,14 @@ final class HostManager: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.exitingProcesses.remove(ObjectIdentifier(proc))
+                self.forgetEngine(proc.processIdentifier)
+                defer { self.startIfWaiting() }
                 // A newer subprocess already replaced this one
                 // (settings restart) — nothing to clean up.
                 if let current = self.process, current !== proc { return }
                 self.process = nil
                 self.outputPipe = nil
+                self.viewers = EngineViewers()
                 self.currentFps = 0
                 self.bitrateMbps = 0
                 self.livePixelPort = nil
@@ -286,6 +399,9 @@ final class HostManager: ObservableObject {
             print("[HostManager] args: \(proc.arguments ?? [])")
             try proc.run()
             process = proc
+            if let record = EngineRecord(pid: proc.processIdentifier), let data = try? JSONEncoder().encode(record) {
+                UserDefaults.standard.set(data, forKey: EngineRecord.key)
+            }
             certificateURL = certificate
             if companion.enabled { _ = sharedText }
             companion.start(certificateURL: certificate)
@@ -293,20 +409,29 @@ final class HostManager: ObservableObject {
             localIP = Self.localIPv4Address()
         } catch {
             print("[HostManager] launch failed: \(error)")
-            statusMessage = "Failed: \(error.localizedDescription)"
             isRunning = false
+            statusMessage = "Failed: \(error.localizedDescription)"
         }
     }
 
     func stop() {
         companion.stop()
         restartWork?.cancel()
+        startWhenStopped = false
         stopSubprocess()
         currentFps = 0
         bitrateMbps = 0
         livePixelPort = nil
         livePenPort = nil
         statusMessage = "Idle"
+        sharing.finish()
+    }
+
+    /// A restart has already recorded the next engine by the time the old one exits.
+    private func forgetEngine(_ pid: pid_t) {
+        guard let data = UserDefaults.standard.data(forKey: EngineRecord.key),
+              (try? JSONDecoder().decode(EngineRecord.self, from: data))?.pid == pid else { return }
+        UserDefaults.standard.removeObject(forKey: EngineRecord.key)
     }
 
     /// True while we are killing the subprocess on purpose (full stop
@@ -326,14 +451,11 @@ final class HostManager: ObservableObject {
             return
         }
         exitingProcesses.insert(ObjectIdentifier(proc))
-        proc.terminate()
-        // Give it a moment, then force kill if needed.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 2) {
-            if proc.isRunning { proc.interrupt() }
-        }
+        EngineProcess.end(proc)
         process = nil
         outputPipe?.fileHandleForReading.readabilityHandler = nil
         outputPipe = nil
+        viewers = EngineViewers()
     }
 
     // MARK: - Output parsing
@@ -352,59 +474,56 @@ final class HostManager: ObservableObject {
         }
     }
 
-    private func parseOutput(_ rawText: String) {
-        // Strip ANSI color codes the tracing subscriber emits so the regex
-        // parsing (and the on-disk log) stay clean.
-        let text = rawText.replacingOccurrences(
-            of: "\u{1B}\\[[0-9;]*m", with: "", options: .regularExpression)
-        print("[flux-host] \(text)")
+    private var engineLines = EngineLines()
+
+    /// Empty data is the end of the engine's output.
+    private func receiveOutput(_ data: Data) {
+        let lines = data.isEmpty ? engineLines.finish().map { [$0] } ?? [] : engineLines.append(data)
+        guard !lines.isEmpty else { return }
+        let text = lines.joined(separator: "\n") + "\n"
+        print("[flux-host] \(text)", terminator: "")
         Self.appendToLog(text)
-        for line in text.components(separatedBy: .newlines) {
-            if line.contains("stream stats") {
-                if let fpsMatch = line.range(of: #"fps=(\d+)"#, options: .regularExpression) {
-                    let fpsStr = line[fpsMatch].dropFirst(4)
-                    currentFps = Int(fpsStr) ?? 0
-                }
-                if let mbpsMatch = line.range(of: #"mbps=([0-9.]+)"#, options: .regularExpression) {
-                    let mbpsStr = line[mbpsMatch].dropFirst(5)
-                    bitrateMbps = Double(mbpsStr) ?? 0
-                }
-            } else if line.contains("pixel client connected") {
-                statusMessage = "Client connected"
-            } else if line.contains("pixel listen") {
-                statusMessage = "Listening"
-                livePixelPort = Self.parsePort(from: line)
-            } else if line.contains("pen") && line.contains("listen") {
-                livePenPort = Self.parsePort(from: line)
-            } else if line.contains("bonjour") || line.contains("advertising") {
-                statusMessage = "Advertising"
-            } else if line.contains("pixel send_datagram failed") {
+        lines.forEach(parseOutput)
+    }
+
+    private func parseOutput(_ line: String) {
+        onEngineLine?(line)
+        for event in EngineEvent.parse(line) {
+            let before = viewers.count
+            var next = viewers
+            next.apply(event)
+            // Most lines come from a viewer already counted. Don't redraw for them.
+            if next != viewers { viewers = next }
+            if viewers.count == .none, before != .none {
                 statusMessage = "Client disconnected"
                 currentFps = 0
                 bitrateMbps = 0
-            } else if line.contains("effective stream settings") {
+            } else if case .connected = event { statusMessage = "Client connected" }
+            switch event {
+            case .stats(let fps, let mbps):
+                // The report after the last viewer left still counts its
+                // frames, and no later one arrives to correct it.
+                guard viewers.count != .none else { break }
+                currentFps = fps
+                bitrateMbps = mbps
+            case .listening(let port):
+                statusMessage = "Listening"
+                livePixelPort = port
+            case .penListening(let port): livePenPort = port
+            case .advertising:
+                if viewers.count == .none { statusMessage = "Advertising" }
+            case .settings(let fps, let bitrate, let dimension):
                 // Two-way settings: mirror the host's active settings into
                 // the menu-bar UI without triggering another restart (a
                 // viewer-initiated change already applied on the host).
                 applyingRemoteSettings = true
-                if let m = line.range(of: #"fps=(\d+)"#, options: .regularExpression),
-                   let v = UInt32(line[m].dropFirst(4)) { fps = v }
-                if let m = line.range(of: #"bitrate_kbps=(\d+)"#, options: .regularExpression),
-                   let v = UInt32(line[m].dropFirst(13)) { bitrateKbps = v }
-                if let m = line.range(of: #"max_dimension_px=(\d+)"#, options: .regularExpression),
-                   let v = UInt32(line[m].dropFirst(17)) { maxDimension = v }
+                if let fps { self.fps = fps }
+                if let bitrate { bitrateKbps = bitrate }
+                if let dimension { maxDimension = dimension }
                 applyingRemoteSettings = false
+            case .connected, .viewer, .ended: break
             }
         }
-    }
-
-    /// Extract the port from a flux-host listen line, e.g.
-    /// `  pixel listen   : 0.0.0.0:9000`.
-    private static func parsePort(from line: String) -> UInt16? {
-        guard let match = line.range(of: #":(\d+)\s*$"#, options: .regularExpression) else {
-            return nil
-        }
-        return UInt16(line[match].dropFirst().trimmingCharacters(in: .whitespaces))
     }
 
     /// The Mac's primary LAN IPv4 address (en0 preferred, otherwise the
@@ -457,4 +576,15 @@ final class HostManager: ObservableObject {
         }
         return nil
     }
+}
+
+extension HostManager: LostDeviceSystem {
+    func holdSharing() { hold() }
+    func closeCompanion() { companion.stop() }
+    func revokePairings() { companion.revoke() }
+    func stopEngine() { isRunning = false }
+    var engineGone: Bool { engineStopped }
+    var companionClosed: Bool { !companion.isListening && PortProbe.tcpRefused(CompanionLink.port.rawValue) }
+    var streamPortsFree: Bool { [pixelPort, penPort].allSatisfy(PortProbe.udpFree) }
+    var pairingKey: KeyPresence { companion.keyPresence }
 }

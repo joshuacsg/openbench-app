@@ -170,13 +170,16 @@ struct HostApp: App {
                     }
                 }
 
-                Toggle("Stream", isOn: $hostManager.isRunning)
+                StreamSwitch(manager: hostManager)
                     .disabled(!hostManager.hasScreenRecordingPermission)
-                    .toggleStyle(.switch)
+                SharingPeriodView(period: hostManager.period, streaming: hostManager.isRunning,
+                                  stopped: !hostManager.isRunning && hostManager.engineStopped)
+                HostSharingView(sharing: hostManager.sharing)
 
                 VirtualDisplayStatusView(virtualDisplay: hostManager.virtualDisplay)
                 HostCompanionControls(companion: hostManager.companion, clipboard: hostManager.sharedText,
                                       streaming: hostManager.isRunning || !hostManager.exitingProcesses.isEmpty)
+                LostDeviceButton(lostDevice: hostManager.lostDevice)
 
                 Divider()
 

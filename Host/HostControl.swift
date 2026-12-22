@@ -12,6 +12,9 @@
 // 2560x1440, 3840x2160), hiDPI (on/off). Settings apply live through
 // the same path as the menu (a debounced stream restart).
 //
+// After "Lost a device?" sharing is on hold: `stream/on` is refused until
+// the owner uses the switch in the menu.
+//
 // A URL can't return anything, so each command appends one line to
 // ~/Library/Logs/fastport-host-control.log: the command and either
 // "ok …" with the resulting state or "error …". `status` just logs the
@@ -63,6 +66,7 @@ enum HostControl {
 
     private static func setStreaming(_ on: Bool, host: HostManager) -> Result<String?, ControlError> {
         if on {
+            guard !host.onHold else { return .failure(.init("sharing is on hold after a lost device")) }
             host.checkPermissions()
             guard host.hasScreenRecordingPermission else {
                 return .failure(.init("no Screen Recording permission"))

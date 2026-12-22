@@ -41,21 +41,6 @@ struct HostCompanionControls: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if companion.status.listening || companion.status.microphone {
-                HStack {
-                    if companion.status.listening {
-                        Label(companion.status.quiet ? "Quiet audio" : "Sharing audio", systemImage: "speaker.wave.2.fill")
-                    }
-                    if companion.status.microphone {
-                        Label("Phone mic", systemImage: "mic.fill")
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.orange)
-            }
-            if companion.status.displayID != nil {
-                Label("Adaptive display in use", systemImage: "display.2").font(.caption)
-            }
             if !streaming {
                 Button {
                     pairing = true

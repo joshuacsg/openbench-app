@@ -6,8 +6,10 @@ enum HostFeatures {
         let audioStop = AudioStopFeature()
         companion.register(audioStop)
         companion.onAudioStop = { audioStop.report(MacAudioStop($0)) }
+        companion.onStoppedHere = { audioStop.stoppedHere($0) }
         let commands = MacCommands()
         companion.register(FocusDisplayFeature { commands.focusedDisplay() })
         companion.register(HostPower())
+        companion.register(HostSharingDeadline(period: manager.period))
     }
 }
