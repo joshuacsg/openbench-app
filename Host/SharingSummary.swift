@@ -133,8 +133,10 @@ struct SharingStops {
         if asked[item] == nil { asked[item] = now }
     }
 
+    /// Stream on again is a new run, even while the old engine is exiting. The
+    /// old run's Stop says nothing about it.
     mutating func settle(_ state: SharingState) {
-        asked = asked.filter { state.isActive($0.key) }
+        asked = asked.filter { $0.key == .screen ? state.stopping : state.isActive($0.key) }
     }
 
     func phase(_ item: SharingItem, now: ContinuousClock.Instant = .now) -> Phase {

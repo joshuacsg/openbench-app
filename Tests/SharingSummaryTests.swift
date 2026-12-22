@@ -85,6 +85,15 @@ struct SharingSummaryTests {
         state.listening = false
         stops.settle(state)
         precondition(stops.phase(.audio, now: start) == .none)
+
+        // A stream switched on again isn't the one that was told to stop.
+        stops.ask(.screen, now: start)
+        stops.ask(.display, now: start)
+        stops.settle(SharingState(stopping: true, display: true))
+        precondition(stops.phase(.screen, now: start) == .stopping)
+        stops.settle(SharingState(streaming: true, display: true))
+        precondition(stops.phase(.screen, now: start) == .none, "the new run took over the old stop")
+        precondition(stops.phase(.display, now: start) == .stopping, "only the screen's stop ends with a new run")
         print("Sharing summary passed (32 combinations, saved keys, crash and stop states)")
     }
 }

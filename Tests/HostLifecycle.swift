@@ -161,6 +161,29 @@ struct HostLifecycle {
         try check(stopping.duration(to: .now) < .seconds(3) && !alive(starts[3]), "engine survived")
         try await wait("summary") { sut.sharing.log.last?.items == [.screen: .normal] }
         try check(sut.sharing.log.last?.endedAt != nil && sut.sharing.state.rows.isEmpty, "last session")
+
+        // Stop, then on again while that engine is still exiting. The stop
+        // belongs to the old run.
+        sut.isRunning = true
+        try await wait("fifth start") { starts.count == 5 && sut.livePixelPort == 9000 }
+        sut.sharing.stop(.screen)
+        try await wait("stopping") { sut.sharing.state.stopping && sut.sharing.stops.phase(.screen) == .stopping }
+        try await Task.sleep(for: .milliseconds(700))
+        try check(alive(starts[4]), "the old engine was meant to be exiting still")
+        sut.isRunning = true
+        try await wait("new run") { !sut.sharing.state.stopping }
+        try check(sut.sharing.stops.phase(.screen) == .none, "the new run took over the old stop")
+        try await wait("sixth start") { starts.count == 6 && !alive(starts[4]) && sut.livePixelPort == 9000 }
+        try say(connected(1))
+        try await wait("its viewer") { sut.sharing.state.viewers == .connected(1) }
+        try await Task.sleep(for: SharingStops.patience + .milliseconds(200))
+        try check(sut.sharing.stops.phase(.screen) == .none, "a healthy stream says it couldn't stop")
+        // Its own Stop still counts from when it was pressed.
+        sut.sharing.stop(.screen)
+        try await wait("own stop") { sut.sharing.state.stopping }
+        try check(sut.sharing.stops.phase(.screen) == .stopping, "own stop")
+        try await wait("own stop done") { sut.engineStopped && sut.sharing.stops.phase(.screen) == .none }
+        try await wait("own summary") { sut.sharing.log.last?.items == [.screen: .normal] }
         try FileManager.default.removeItem(at: work.appendingPathComponent("stubborn"))
     }
 
