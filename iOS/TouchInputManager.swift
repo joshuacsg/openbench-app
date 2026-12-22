@@ -427,6 +427,11 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     private var scrollTime: CFTimeInterval = 0
     private var phasedScroll = false
 
+    /// A glide ends when the viewer leaves the front. Tests have no scene.
+    lazy var isInFront: () -> Bool = { [weak self] in
+        self?.window?.windowScene?.activationState == .foregroundActive
+    }
+
     private func stopMomentum(_ phase: TrackpadPhase = .cancelled) {
         guard let link = scrollLink else { return }
         link.invalidate()
@@ -439,8 +444,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     }
 
     private func startMomentum(_ velocity: CGVector, phased: Bool) -> Bool {
-        guard let flick = ScrollMomentum(velocity: velocity, phased: phased),
-              window?.windowScene?.activationState == .foregroundActive,
+        guard let flick = ScrollMomentum(velocity: velocity, phased: phased), isInFront(),
               inputManager?.sendControl != nil else { return false }
         stopMomentum()
         momentum = flick
@@ -458,8 +462,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         guard link === scrollLink else { return }
         let now = CACurrentMediaTime()
         let elapsed = now - scrollTime
-        guard let inputManager, inputManager.sendControl != nil,
-              window?.windowScene?.activationState == .foregroundActive,
+        guard let inputManager, inputManager.sendControl != nil, isInFront(),
               !isHidden, let step = momentum?.advance(by: elapsed) else {
             stopMomentum()
             return
