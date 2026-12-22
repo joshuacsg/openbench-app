@@ -60,13 +60,9 @@ struct PictureHoldCard: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            HStack {
-                Button("Close", action: close).buttonStyle(.bordered)
-                if ready {
-                    Button("Resume", action: resume).buttonStyle(.borderedProminent).disabled(!armed)
-                } else if canRetry && session.canRetry {
-                    Button("Retry now") { session.retryNow() }.buttonStyle(.borderedProminent)
-                }
+            ViewThatFits(in: .horizontal) {
+                HStack { buttons }
+                VStack { buttons }
             }
         }
         .multilineTextAlignment(.center)
@@ -77,6 +73,15 @@ struct PictureHoldCard: View {
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+    }
+
+    @ViewBuilder private var buttons: some View {
+        Button("Close", action: close).buttonStyle(.bordered)
+        if ready {
+            Button("Resume", action: resume).buttonStyle(.borderedProminent).disabled(!armed)
+        } else if canRetry && session.canRetry {
+            Button("Retry now") { session.retryNow() }.buttonStyle(.borderedProminent)
+        }
     }
 
     private func announce(_ text: LocalizedStringResource) {
