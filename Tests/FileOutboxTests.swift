@@ -67,7 +67,7 @@ private final class Transfer {
             case .confirm(let id): try deliver(await outbox.begin(id, current: url))
             case .ack(let id, let offset): try deliver(await outbox.acknowledge(id, offset))
             case .cancel(let id): await outbox.cancel(id)
-            case .request: break
+            case .hello, .request: break
             }
         }
     }
