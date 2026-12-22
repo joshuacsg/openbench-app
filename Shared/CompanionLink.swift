@@ -85,6 +85,9 @@ struct CompanionStatus: Codable, Equatable, Sendable {
     var quiet = false
     var microphone = false
     var defaultInput = false
+    /// Optional capabilities by name. Absent on hosts that predate them. An
+    /// unknown packet closes an older link, so send only what is listed here.
+    var features: [String]?
 }
 
 enum CompanionIssue: String, Codable, Sendable {
@@ -109,8 +112,17 @@ enum CompanionMessage: Codable, Equatable, Sendable {
     case clipboard(id: UUID, text: String)
     case clipboardReceipt(id: UUID, copied: Bool)
     case pcm(Data)
+    /// One extension point for optional capabilities. Each has its own name,
+    /// payload type and pair of handlers. See HostFeature and ViewerCompanion.
+    case feature(name: String, payload: Data)
 
     static let maximumSize = 128 * 1024
+    static let maximumFeaturePayload = 64 * 1024
+
+    static func validFeature(_ name: String, _ payload: Data) -> Bool {
+        (1...40).contains(name.utf8.count) && payload.count <= maximumFeaturePayload
+            && name.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 46 }
+    }
 
     /// Four-byte big-endian size, then a packet kind. Keep audio off the Codable path.
     func frame() -> Data? {
@@ -119,6 +131,7 @@ enum CompanionMessage: Codable, Equatable, Sendable {
             guard Self.validAudio(samples) else { return nil }
             payload = Data([1]) + samples
         } else {
+            if case .feature(let name, let bytes) = self, !Self.validFeature(name, bytes) { return nil }
             guard let encoded = try? JSONEncoder().encode(self) else { return nil }
             payload = Data([0]) + encoded
         }
@@ -134,6 +147,7 @@ enum CompanionMessage: Codable, Equatable, Sendable {
         case 0:
             guard let message = try? JSONDecoder().decode(Self.self, from: body) else { return nil }
             if case .pcm = message { return nil }
+            if case .feature(let name, let bytes) = message, !validFeature(name, bytes) { return nil }
             return message
         case 1:
             guard validAudio(body) else { return nil }

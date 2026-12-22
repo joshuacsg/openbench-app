@@ -94,6 +94,7 @@
 		7EA8032D0CE72F714FF1A4D8 /* HostPickerTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = C357FA6FCBC4458E789E7780 /* HostPickerTools.swift */; };
 		1FB400159DD0CEF742FDF811 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */; };
 		1A7012C699AAFE148B0BD9E8 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */; };
+		2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 272CE6A158C36727F7E76480 /* HostFeatures.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -216,6 +217,7 @@
 		C357FA6FCBC4458E789E7780 /* HostPickerTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/HostPickerTools.swift"; sourceTree = SOURCE_ROOT; };
 		FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "iOS/AppShortcuts.xcstrings"; sourceTree = "<group>"; };
 		097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "MacHost/InfoPlist.xcstrings"; sourceTree = "<group>"; };
+		272CE6A158C36727F7E76480 /* HostFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostFeatures.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -273,6 +275,7 @@
 				B0680F5CFEA74BDE140F4051 /* VirtualDisplay.swift */,
 				3B13B9A1194BDA9357982944 /* VirtualDisplayManager.swift */,
 				9393574903D9F46F93991D82 /* CGVirtualDisplayPrivate.h */,
+				272CE6A158C36727F7E76480 /* HostFeatures.swift */,
 			);
 			path = Host;
 			sourceTree = "<group>";
@@ -618,6 +621,7 @@
 				BECA9964E19F5C7523CE6F86 /* PermissionChecker.swift in Sources */,
 				4A51599B65F9B27906A59E12 /* VirtualDisplay.swift in Sources */,
 				DCA747CD47B7D686717B58D4 /* VirtualDisplayManager.swift in Sources */,
+				2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

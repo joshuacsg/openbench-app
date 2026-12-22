@@ -44,6 +44,20 @@ swift_test AdaptiveDisplay "${display[@]}" Tests/AdaptiveDisplayTests.swift
 swift_test StreamAttachment "${host[@]}" Tests/StreamAttachmentTests.swift
 swift_test Clipboard "${host[@]}" Host/MacClipboardBridge.swift Tests/ClipboardTests.swift
 
+# One file per test: swiftc arguments, paths from the repository root. Add
+# Tests/offline/<Name>.args instead of editing this list.
+for manifest in Tests/offline/*.args; do
+    [[ -e "$manifest" ]] || continue
+    arguments=()
+    while read -r line; do
+        [[ -z "$line" || "$line" == \#* ]] || arguments+=("$line")
+    done < "$manifest"
+    swift_test "$(basename "$manifest" .args)" "${arguments[@]}"
+done
+
+echo "==> project membership"
+Scripts/project-files.py check
+
 # These scripts manage their own specialized fixtures and compiler flags.
 for script in Scripts/test-localizations.py Scripts/test-audio.sh Microphone/test.sh \
               Scripts/test-recovery.sh Scripts/test-frame-delivery.sh Scripts/test-companion-session.sh; do

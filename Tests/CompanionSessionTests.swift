@@ -164,6 +164,23 @@ private extension ViewerCompanion {
     }
 }
 
+private struct Sample: Codable, Equatable { var value: Int }
+
+private final class SampleFeature: HostFeature {
+    static let name = "sample.v1"
+    var reply: HostFeatureReply?
+    var received: [Sample] = []
+    var attaches = 0
+    var detaches = 0
+    func attached(_ reply: HostFeatureReply) { self.reply = reply; attaches += 1 }
+    func receive(_ payload: Data) {
+        guard let value = try? JSONDecoder().decode(Sample.self, from: payload) else { return }
+        received.append(value)
+        reply?.send(Sample(value: value.value * 2))
+    }
+    func detached() { detaches += 1 }
+}
+
 private struct Failure: Error, CustomStringConvertible {
     let description: String
 }
@@ -173,6 +190,7 @@ private final class CompanionSessionTests {
     let displays = VirtualDisplayManager()
     lazy var host = HostCompanion(displays: displays)
     let viewer = ViewerCompanion()
+    let sample = SampleFeature()
     let certificate = URL(fileURLWithPath: CommandLine.arguments[1])
     // Parsing fixture only. Zero EC point and dummy signature, no private key.
     var alternateSerial = false
@@ -225,7 +243,9 @@ private final class CompanionSessionTests {
         defer { viewer.stop(); host.stop() }
         try check(!fingerprint.isEmpty, "invalid PEM fixture")
         try pem.write(to: certificate, atomically: true, encoding: .utf8)
+        host.register(sample)
         try await pair()
+        try await features()
         try await copyText()
         try await actions()
         try await adaptive()
@@ -235,6 +255,32 @@ private final class CompanionSessionTests {
         try await leaseExpiry()
         try await directReplacement()
         try await terminate()
+    }
+
+    func features() async throws {
+        var phone: [Sample?] = []
+        viewer.onFeature(SampleFeature.name) { payload in
+            phone.append(payload.flatMap { try? JSONDecoder().decode(Sample.self, from: $0) })
+        }
+        defer { viewer.onFeature(SampleFeature.name, nil) }
+        try check(viewer.supports(SampleFeature.name) && !viewer.supports("other") && sample.attaches == 1,
+                  "feature advertisement")
+        try check(!viewer.send(Sample(value: 1), to: "other"), "sent a feature the host never listed")
+        viewer.channel?.send(.feature(name: "other", payload: Data())) // Unknown here, still not fatal.
+        try check(viewer.send(Sample(value: 4), to: SampleFeature.name), "feature send refused")
+        try await wait("feature round trip") { phone == [Sample(value: 8)] }
+        // A repeated attach must not restart it. A pause must end it and mute
+        // the reply that belonged to the old attachment.
+        viewer.channel?.send(.attach(fingerprint: fingerprint))
+        let old = sample.reply
+        viewer.pause()
+        try await wait("feature detach") { sample.detaches == 1 }
+        try check(sample.attaches == 1 && phone == [Sample(value: 8), nil], "feature lifecycle")
+        try check(old?.send(Sample(value: 9)) == false && !viewer.send(Sample(value: 5), to: SampleFeature.name),
+                  "retired feature could still send")
+        viewer.channel?.send(.feature(name: SampleFeature.name, payload: Data("{\"value\":6}".utf8)))
+        try await attach()
+        try check(sample.attaches == 2 && sample.received == [Sample(value: 4)], "paused host accepted a feature")
     }
 
     func copyText() async throws {

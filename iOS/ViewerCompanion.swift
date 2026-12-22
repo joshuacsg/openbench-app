@@ -49,6 +49,28 @@ final class ViewerCompanion: ObservableObject {
         clipboard.send(text, over: ready ? link : nil, completion: completion)
     }
 
+    /// Handlers for optional capabilities, by name. `payload` is nil when the
+    /// attachment ends for any reason, so drop pending work and state there.
+    private var features: [String: (_ payload: Data?) -> Void] = [:]
+
+    func onFeature(_ name: String, _ handler: ((_ payload: Data?) -> Void)?) { features[name] = handler }
+
+    /// The Mac lists what it accepts. An older host closes the link on an
+    /// unknown packet, so never send a name it did not advertise.
+    func supports(_ name: String) -> Bool { ready && status.features?.contains(name) == true }
+
+    @discardableResult
+    func send<Value: Encodable>(_ value: Value, to name: String) -> Bool {
+        guard supports(name), let link, let payload = try? JSONEncoder().encode(value),
+              CompanionMessage.validFeature(name, payload) else { return false }
+        link.send(.feature(name: name, payload: payload))
+        return true
+    }
+
+    private func detachFeatures() {
+        for handler in features.values { handler(nil) }
+    }
+
     private var audio = ViewerAudio()
     private var openingMicrophone: Task<Void, Never>?
     private var retry: Task<Void, Never>?
@@ -102,6 +124,7 @@ final class ViewerCompanion: ObservableObject {
         channel.onClose = { [weak self, weak channel] in
             guard let self, self.link === channel else { return }
             self.link = nil
+            self.detachFeatures()
             self.clearMedia()
             self.clearContext()
             self.attachmentCheck?.cancel()
@@ -149,6 +172,7 @@ final class ViewerCompanion: ObservableObject {
     /// Keep only the short-lived display lease through a stream restart.
     /// The Mac expires it independently when the primary connection stalls.
     func pause() {
+        detachFeatures()
         clipboard.cancel()
         fingerprint = nil
         retry?.cancel()
@@ -165,6 +189,7 @@ final class ViewerCompanion: ObservableObject {
         let previous = link
         link = nil
         previous?.close()
+        if previous != nil { detachFeatures() }
         fingerprint = nil
         address = nil
         attachmentCheck?.cancel()
@@ -302,6 +327,8 @@ final class ViewerCompanion: ObservableObject {
             if ready, bundleID == status.bundleID { menuPaths = paths }
         case .pcm(let data):
             if ready, listening { audio.play(data) }
+        case .feature(let name, let payload):
+            if ready { features[name]?(payload) }
         case .issue(let issue): handle(issue)
         default: break
         }

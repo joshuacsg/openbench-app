@@ -17,6 +17,22 @@ are hand-maintained: **when you add a new source file, you must register it
 in BOTH `FastPort.xcodeproj/project.pbxproj` AND
 `OpenBench.xcodeproj/project.pbxproj`** (PBXBuildFile, PBXFileReference, the
 group children, and every Sources build phase), or the build breaks.
+`Scripts/project-files.py add <path> <targets…>` does this for both, with
+targets `ios host viewer widgets watch`; `check` compares the two projects.
+
+Three more files that many changes touch have helpers, so parallel branches
+do not collide:
+
+- `Localizations/Localizable.xcstrings`: `Scripts/strings.py add new.json`
+  with all nine languages. `strings.py merge` does a three-way merge by key.
+- Offline tests: add `Tests/offline/<Name>.args` (one swiftc argument per
+  line). `Scripts/test-offline.sh` picks it up.
+- Optional host capabilities: implement `HostFeature`, register it in
+  `Host/HostFeatures.swift`, and send with `ViewerCompanion.send(_:to:)`.
+  Never add a `CompanionMessage` case. Older hosts close the link on one.
+
+`docs/specs/` has one spec per backlog ID. `Scripts/spec-matrix.py` rebuilds
+the status table from the spec headers.
 
 ## Build + push a TestFlight build (exact steps)
 

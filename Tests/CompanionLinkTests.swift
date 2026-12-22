@@ -27,7 +27,10 @@ struct CompanionLinkTests {
             .listen(enabled: true, quiet: true), .microphone(enabled: false, useAsDefault: false),
             .issue(.differentStream), .status(CompanionStatus(appName: "Editor", displayID: 37)),
             .clipboard(id: UUID(), text: "Español · 你好"), .clipboardReceipt(id: UUID(), copied: true),
-            .pcm(Data(repeating: 7, count: 4800))
+            .pcm(Data(repeating: 7, count: 4800)),
+            .feature(name: "sample.v1", payload: Data("{\"value\":1}".utf8)),
+            .feature(name: "a", payload: Data()),
+            .status(CompanionStatus(features: ["sample.v1"]))
         ]
         for message in packets {
             let frame = message.frame()!
@@ -43,6 +46,19 @@ struct CompanionLinkTests {
         precondition(CompanionMessage.decode(Data([0, 255])) == nil)
         precondition(CompanionMessage.resize(longEdge: 1280, aspect: .infinity).frame() == nil)
         precondition(CompanionMessage.attach(fingerprint: String(repeating: "0", count: 140_000)).frame() == nil)
+
+        // Names are a fixed alphabet and payloads are bounded in both directions.
+        for name in ["", "Sample", "a b", "é", String(repeating: "a", count: 41)] {
+            precondition(CompanionMessage.feature(name: name, payload: Data()).frame() == nil)
+        }
+        let large = Data(repeating: 1, count: CompanionMessage.maximumFeaturePayload + 1)
+        precondition(CompanionMessage.feature(name: "a", payload: large).frame() == nil)
+        let forged = Data([0]) + (try JSONEncoder().encode(CompanionMessage.feature(name: "A B", payload: Data())))
+        precondition(CompanionMessage.decode(forged) == nil)
+        // A Mac that predates features sends no list at all.
+        let legacy = Data("{\"bundleID\":\"\",\"appName\":\"\",\"textFocused\":false,\"accessibility\":false,\"supportsDisplay\":false,\"supportsQuiet\":false,\"supportsMicrophone\":false,\"listening\":false,\"quiet\":false,\"microphone\":false,\"defaultInput\":false}".utf8)
+        let older = try JSONDecoder().decode(CompanionStatus.self, from: legacy)
+        precondition(older.features == nil)
 
         try await exchange(key: key, messages: packets)
         print("Companion pairing, framing, loopback TLS, ordered audio and teardown passed")

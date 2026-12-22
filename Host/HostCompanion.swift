@@ -37,6 +37,36 @@ struct StreamAttachment {
     }
 }
 
+/// An optional capability behind the paired link. Calls arrive only while the
+/// viewer is attached to the current stream. `detached` also covers a stream
+/// restart, a revoked pairing and a lost link, so release everything there.
+@MainActor
+protocol HostFeature: AnyObject {
+    static var name: String { get }
+    func attached(_ reply: HostFeatureReply)
+    func receive(_ payload: Data)
+    func detached()
+}
+
+/// Sends to the viewer that was attached when this value was created. It goes
+/// quiet after that attachment ends instead of reaching a later viewer.
+@MainActor
+final class HostFeatureReply {
+    private let name: String
+    private var link: CompanionLink?
+    init(name: String, link: CompanionLink?) { (self.name, self.link) = (name, link) }
+
+    @discardableResult
+    func send<Value: Encodable>(_ value: Value) -> Bool {
+        guard let link, link.ready, let payload = try? JSONEncoder().encode(value),
+              CompanionMessage.validFeature(name, payload) else { return false }
+        link.send(.feature(name: name, payload: payload))
+        return true
+    }
+
+    fileprivate func retire() { link = nil }
+}
+
 @MainActor
 final class HostCompanion: ObservableObject {
     private static let enabledKey = "host.companion.enabled.v1"
@@ -50,6 +80,31 @@ final class HostCompanion: ObservableObject {
 
     func sendText(_ text: String, completion: @escaping (Bool) -> Void) {
         clipboard.send(text, over: connected ? link : nil, completion: completion)
+    }
+
+    private var features: [(name: String, feature: any HostFeature)] = []
+    private var replies: [HostFeatureReply] = []
+
+    /// Register before the first stream starts. Order is the advertised order.
+    func register<Feature: HostFeature>(_ feature: Feature) {
+        precondition(!features.contains { $0.name == Feature.name })
+        features.append((Feature.name, feature))
+    }
+
+    private func attachFeatures() {
+        detachFeatures()
+        for entry in features {
+            let reply = HostFeatureReply(name: entry.name, link: link)
+            replies.append(reply)
+            entry.feature.attached(reply)
+        }
+    }
+
+    private func detachFeatures() {
+        guard !replies.isEmpty else { return }
+        for reply in replies { reply.retire() }
+        replies = []
+        for entry in features { entry.feature.detached() }
     }
 
     private var attachment = StreamAttachment()
@@ -231,6 +286,7 @@ final class HostCompanion: ObservableObject {
     }
 
     private func suspend() {
+        detachFeatures()
         clipboard.cancel()
         connected = false
         commands = MacCommands()
@@ -264,12 +320,16 @@ final class HostCompanion: ObservableObject {
                 attachment.pause()
                 return
             }
+            // A repeated attach for the same stream keeps running features.
+            let repeated = connected && status.streamFingerprint == fingerprint
             status.streamFingerprint = fingerprint
             connected = true
+            status.features = features.map(\.name)
             status.supportsDisplay = displays.isSupported
             if #available(macOS 14.2, *) { status.supportsQuiet = true }
             status.supportsMicrophone = output.isInstalled
             publish(force: true)
+            if !repeated { attachFeatures() }
             return
         }
         if case .pause = message {
@@ -327,6 +387,8 @@ final class HostCompanion: ObservableObject {
             publish(force: true)
         case .pcm(let bytes):
             if status.microphone { output.push(bytes) }
+        case .feature(let name, let payload):
+            features.first { $0.name == name }?.feature.receive(payload)
         default: break
         }
     }

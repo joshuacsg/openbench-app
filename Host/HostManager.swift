@@ -36,7 +36,11 @@ final class HostManager: ObservableObject {
     /// Optional FastPort virtual display (extended desktop for viewers).
     let virtualDisplay = VirtualDisplayManager()
 
-    lazy var companion = HostCompanion(displays: virtualDisplay)
+    lazy var companion: HostCompanion = {
+        let companion = HostCompanion(displays: virtualDisplay)
+        HostFeatures.install(on: companion, manager: self)
+        return companion
+    }()
     lazy var sharedText = MacClipboardBridge(companion: companion)
     private var certificateURL: URL?
     @Published private(set) var exitingProcesses = Set<ObjectIdentifier>()
