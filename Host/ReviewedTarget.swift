@@ -58,30 +58,31 @@ struct ReviewedTarget {
         return AXUIElementCopyAttributeValue(place.window, kAXRoleAttribute as CFString, &role) == .invalidUIElement
     }
 
-    func post(_ text: String) -> Bool {
-        if text == "\t" { return press(48) }
-        let units = Array(text.utf16)
-        return deliver(0) { event in
-            event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
-        }
+    func post(_ text: String) -> Bool { deliver(Self.events(for: text)) }
+
+    func pressReturn() -> Bool { deliver(Self.events(for: "\n")) }
+
+    /// Post to the process, because the HID tap would follow a sudden app switch.
+    private func deliver(_ events: [CGEvent]?) -> Bool {
+        guard let events else { return false }
+        for event in events { event.postToPid(place.app.processIdentifier) }
+        return true
     }
 
-    func pressReturn() -> Bool { press(36) }
-
-    private func press(_ key: CGKeyCode) -> Bool { deliver(key) { _ in } }
-
-    /// Build both events first, so a failure can't leave a key held down. Post
-    /// to the process, because the HID tap would follow a sudden app switch.
-    private func deliver(_ key: CGKeyCode, _ prepare: (CGEvent) -> Void) -> Bool {
+    /// Key down and key up. Built together, so a failure can't leave a key held.
+    static func events(for text: String) -> [CGEvent]? {
+        let key: CGKeyCode = text == "\n" ? 36 : text == "\t" ? 48 : 0
+        let units = Array(text.utf16)
+        // Private, so a modifier held on the Mac doesn't turn text into a shortcut.
         let source = CGEventSource(stateID: .privateState)
-        guard let down = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true),
-              let up = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false) else { return false }
-        for event in [down, up] {
+        var events: [CGEvent] = []
+        for down in [true, false] {
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: down) else { return nil }
             event.flags = []
-            prepare(event)
-            event.postToPid(place.app.processIdentifier)
+            if key == 0 { event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units) }
+            events.append(event)
         }
-        return true
+        return events
     }
 }
 

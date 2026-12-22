@@ -1,6 +1,8 @@
-// Synthetic targets only. Compiles the live adapter but never calls it: no
-// Accessibility request, key event, pasteboard or pairing.
+// Synthetic targets only. The live adapter compiles here, but the only part that
+// runs builds key events and reads them back. None is posted, and there is no
+// Accessibility request, pasteboard or pairing.
 import Combine
+import CoreGraphics
 import Foundation
 
 /// A Mac with several fields. Text lands in whatever has the focus when it is
@@ -58,6 +60,7 @@ private enum ReviewedInputTests {
 
     @MainActor static func main() async throws {
         pieces()
+        keyEvents()
         await sends()
         await cancelled()
         try await feature()
@@ -95,6 +98,21 @@ private enum ReviewedInputTests {
         precondition(ReviewedInput.canType("tab\tand\r\nlines") && ReviewedInput.canType(String(repeating: "a", count: 1_100)))
         for bad in ["", "\u{1B}[31m", "a\0b", "a\u{7F}", "a\u{85}", String(repeating: "a", count: 1_101)] {
             precondition(!ReviewedInput.canType(bad))
+        }
+    }
+
+    @MainActor static func keyEvents() {
+        for text in ["01234567890123456789", "a", "👩🏽‍👩🏽‍👧🏽‍👦🏽", "é e\u{301} 台北", "\n", "\t"] {
+            guard let events = ReviewedTarget.events(for: text) else { preconditionFailure("no events") }
+            precondition(events.map(\.type) == [.keyDown, .keyUp] && events.allSatisfy { $0.flags.isEmpty })
+            let key: Int64 = text == "\n" ? 36 : text == "\t" ? 48 : 0
+            for event in events {
+                precondition(event.getIntegerValueField(.keyboardEventKeycode) == key)
+                var length = 0
+                var units = [UniChar](repeating: 0, count: 40)
+                event.keyboardGetUnicodeString(maxStringLength: 40, actualStringLength: &length, unicodeString: &units)
+                if key == 0 { precondition(Array(units.prefix(length)) == Array(text.utf16), "\(length) units") }
+            }
         }
     }
 
