@@ -34,20 +34,26 @@ final class MacClipboardBridge: ObservableObject {
     private var gate = CopyChangeGate()
     private var polling: Task<Void, Never>?
     private var subscription: AnyCancellable?
+    let undo: ClipboardUndo?
     @Published private(set) var sharing = false
     @Published private(set) var note: String?
 
     init(companion: HostCompanion) {
         self.companion = companion
+        undo = companion.feature(ClipboardUndo.self)
         // Registering a handler does not read the pasteboard.
         companion.clipboard.receive = { [weak self] text in
             guard let self, self.companion?.connected == true else { return false }
             let board = NSPasteboard.general
-            board.clearContents()
+            let previous = self.undo?.candidate()
+            let count = board.clearContents()
             let result = board.setString(text, forType: .string)
             self.gate.ignore(board.changeCount)
+            self.undo?.replaced(previous, count: result ? count : nil)
             return result
         }
+        // Sharing new copies must not send the restored text to the phone.
+        undo?.onRestore = { [weak self] count in self?.gate.ignore(count) }
         subscription = companion.$connected.removeDuplicates().sink { [weak self] connected in
             if !connected { self?.setSharing(false) }
         }

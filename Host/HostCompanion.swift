@@ -91,6 +91,10 @@ final class HostCompanion: ObservableObject {
         features.append((Feature.name, feature))
     }
 
+    func feature<Feature: HostFeature>(_ type: Feature.Type) -> Feature? {
+        features.lazy.compactMap { $0.feature as? Feature }.first
+    }
+
     private func attachFeatures() {
         detachFeatures()
         for entry in features {

@@ -41,6 +41,7 @@ struct HostCompanionControls: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if companion.enabled, let undo = clipboard.undo { ClipboardUndoControls(undo: undo) }
             if companion.status.listening || companion.status.microphone {
                 HStack {
                     if companion.status.listening {

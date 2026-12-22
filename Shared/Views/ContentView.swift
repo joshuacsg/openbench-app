@@ -638,6 +638,7 @@ struct StreamView: View {
     @State private var draftResumed = false
     @StateObject private var dictation = DictationHistory.shared()
     @StateObject private var reviewed = ViewerReviewedInput()
+    @StateObject private var clipboardUndo = ViewerClipboardUndo()
     @State private var transferFailed = false
     @State private var transferID: UUID?
     @State private var pendingPasteItems: [PastePreviewItem] = []
@@ -728,6 +729,12 @@ struct StreamView: View {
                 KeyClicks.shared.isMuted = open || companion.listening || companion.sharingMicrophone
             }
             .overlay(alignment: .top) { deliveryBanner }
+            .overlay(alignment: .bottom) {
+                if clipboardUndo.offer != nil, !showPasteModal, pillSession.videoReady {
+                    ClipboardUndoBanner(undo: clipboardUndo.undo, dismiss: clipboardUndo.dismiss)
+                        .padding(.bottom, 14)
+                }
+            }
             .overlay(alignment: .bottom) {
                 if let notice = companion.notice, !showCompanion {
                     Text(notice)
@@ -1010,6 +1017,7 @@ struct StreamView: View {
 #if canImport(UIKit)
             let preferences = $profile
             reviewed.use(companion)
+            clipboardUndo.use(companion)
             session.onPong = { [weak reviewed] _ in reviewed?.hostReplied() }
             companion.clipboard.receive = { [weak clipboardManager] text in
                 guard UIApplication.shared.applicationState == .active,

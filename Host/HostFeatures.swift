@@ -4,5 +4,8 @@
 enum HostFeatures {
     static func install(on companion: HostCompanion, manager: HostManager) {
         companion.register(ReviewedInputFeature.live(companion))
+        let undo = ClipboardUndo(board: ClipboardBoard(.general))
+        undo.clear(whenRevoked: companion.$enabled)
+        companion.register(undo)
     }
 }

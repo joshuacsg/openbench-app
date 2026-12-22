@@ -1,0 +1,65 @@
+import SwiftUI
+
+/// The viewer's side of undoing its own Copy to Mac. It never learns what was
+/// on the Mac's clipboard.
+@MainActor
+final class ViewerClipboardUndo: ObservableObject {
+    @Published private(set) var offer: UUID?
+    private weak var companion: ViewerCompanion?
+    private var expiry: Task<Void, Never>?
+
+    func use(_ companion: ViewerCompanion) {
+        guard self.companion !== companion else { return }
+        self.companion = companion
+        companion.onFeature(ClipboardUndoWire.feature) { [weak self] payload in
+            guard let payload else { self?.dismiss(); return }
+            if let reply = try? JSONDecoder().decode(ClipboardUndoWire.Reply.self, from: payload) { self?.receive(reply) }
+        }
+    }
+
+    func undo() {
+        guard let offer else { return }
+        companion?.send(ClipboardUndoWire.Request.restore(id: offer), to: ClipboardUndoWire.feature)
+        dismiss()
+    }
+
+    func dismiss() {
+        expiry?.cancel()
+        offer = nil
+    }
+
+    private func receive(_ reply: ClipboardUndoWire.Reply) {
+        switch reply {
+        case .offer(let id, let seconds):
+            dismiss()
+            offer = id
+            expiry = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(min(120, max(0, seconds)))) } catch { return }
+                self?.offer = nil
+            }
+        case .withdrawn(let id):
+            if offer == id { dismiss() }
+        case .result(let id, let outcome):
+            if offer == id { dismiss() }
+            companion?.show(outcome.message)
+        }
+    }
+}
+
+struct ClipboardUndoBanner: View {
+    let undo: () -> Void
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Label("Copied to Mac", systemImage: "doc.on.clipboard").font(.callout)
+            Button("Undo", action: undo).buttonStyle(.bordered)
+            Button(action: dismiss) { Image(systemName: "xmark").padding(8).contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
+        }
+        .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 6)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .onAppear { UIAccessibility.post(notification: .announcement, argument: String(localized: "Copied to Mac")) }
+    }
+}

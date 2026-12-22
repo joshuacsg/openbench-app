@@ -248,6 +248,7 @@ private final class CompanionSessionTests {
         try await features()
         try await reviewedTyping()
         try await copyText()
+        try await undoCopy()
         try await actions()
         try await adaptive()
         try await media()
@@ -403,6 +404,57 @@ private final class CompanionSessionTests {
         viewer.sendText("next") { sent.append($0) }
         try await wait("copy following cancellation") { sent == [true, false, false, true] }
         try check(mac == [text, "in flight", "next"], "copies lost or duplicated")
+    }
+
+    /// A fake pasteboard on the host. The bridge type compiles here but never
+    /// runs, because it would use the real one.
+    func undoCopy() async throws {
+        let suite = "companion-session-\(UUID().uuidString)"
+        let defaults = Foundation.UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var board = (count: 1, text: "private Mac text")
+        func write(_ text: String) -> Int { board = (board.count + 1, text); return board.count }
+        let undo = ClipboardUndo(board: ClipboardBoard(
+            changeCount: { board.count }, canRead: { true }, itemTypes: { [["public.utf8-plain-text"]] },
+            text: { board.text }, replace: write), defaults: defaults)
+        host.register(undo)
+        undo.setEnabled(true)
+        let phone = ViewerClipboardUndo()
+        phone.use(viewer)
+        defer { viewer.onFeature(ClipboardUndoWire.feature, nil) }
+        host.clipboard.receive = { text in
+            let previous = undo.candidate()
+            undo.replaced(previous, count: write(text))
+            return true
+        }
+        defer { host.clipboard.receive = nil }
+        viewer.pause()
+        try await wait("pause before undo") { !host.connected }
+        try await attach()
+
+        viewer.sendText("from the phone") { _ in }
+        try await wait("undo offer") { phone.offer != nil }
+        try check(board.text == "from the phone", "copy")
+        phone.undo()
+        try await wait("undo result") { viewer.notice == ClipboardUndoWire.Outcome.restored.message }
+        try check(board.text == "private Mac text" && phone.offer == nil && undo.offeredUntil == nil, "restore")
+
+        viewer.sendText("again") { _ in }
+        try await wait("second offer") { phone.offer != nil }
+        _ = write("newer")
+        phone.undo()
+        try await wait("newer copy") { viewer.notice == ClipboardUndoWire.Outcome.newerCopy.message }
+        try check(board.text == "newer", "overwrote a newer copy")
+
+        viewer.sendText("last") { _ in }
+        try await wait("third offer") { phone.offer != nil }
+        viewer.pause()
+        try check(phone.offer == nil && undo.offeredUntil != nil, "detached offer")
+        try await wait("paused undo") { !host.connected }
+        try await attach()
+        undo.setEnabled(false)
+        UIAccessibility.announcements = []
+        viewer.notice = nil
     }
 
     func attach() async throws {
