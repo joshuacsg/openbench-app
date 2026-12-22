@@ -68,7 +68,9 @@ done
 if [[ -f "$flux" && -x "$flux" ]]; then
     echo "==> Scripts/test-stream-identity.sh"
     FLUX_HOST="$flux" Scripts/test-stream-identity.sh
+    echo "==> Scripts/test-identity-link.sh"
+    FLUX_HOST="$flux" Scripts/test-identity-link.sh
 else
-    echo "SKIP StreamIdentity: no executable at $flux. Set FLUX_HOST to a local flux-host binary."
+    echo "SKIP StreamIdentity and IdentityLink: no executable at $flux. Set FLUX_HOST to a local flux-host binary."
 fi
 echo "All enabled offline checks passed."
