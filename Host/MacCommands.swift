@@ -156,14 +156,6 @@ final class MacCommands {
     }
 }
 
-extension MacCommands {
-    /// The app and window that pass every check above, for other features.
-    func eligible() -> (app: NSRunningApplication, bundleID: String, window: AXUIElement)? {
-        guard let target = try? target(MacAX(milliseconds: 60)) else { return nil }
-        return (target.app, target.bundleID, target.window)
-    }
-}
-
 struct MacCommandListing<App: Equatable> {
     let app: App
     let bundleID: String
@@ -171,6 +163,14 @@ struct MacCommandListing<App: Equatable> {
 
     func accepts(_ path: [String], bundleID: String, front: App) -> Bool {
         front == app && self.bundleID == bundleID && MacMenuPolicy.allows(path) && paths.contains(path)
+    }
+}
+
+extension MacCommands {
+    /// The app and window that pass every check above, for other features.
+    func eligible() -> (app: NSRunningApplication, bundleID: String, window: AXUIElement)? {
+        guard let target = try? target(MacAX(milliseconds: 60)) else { return nil }
+        return (target.app, target.bundleID, target.window)
     }
 }
 
