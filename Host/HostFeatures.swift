@@ -12,5 +12,9 @@ enum HostFeatures {
         companion.register(HostPower())
         companion.register(HostSharingDeadline(period: manager.period))
         companion.register(InputLeaseHost())
+        companion.register(ReviewedInputFeature.live(companion))
+        let undo = ClipboardUndo(board: ClipboardBoard(.general))
+        undo.clear(whenRevoked: companion.$enabled)
+        companion.register(undo)
     }
 }

@@ -31,23 +31,31 @@ struct CopyChangeGate {
 @MainActor
 final class MacClipboardBridge: ObservableObject {
     private weak var companion: HostCompanion?
+    private let board: NSPasteboard
     private var gate = CopyChangeGate()
     private var polling: Task<Void, Never>?
     private var subscription: AnyCancellable?
+    let undo: ClipboardUndo?
     @Published private(set) var sharing = false
     @Published private(set) var note: String?
 
-    init(companion: HostCompanion) {
+    init(companion: HostCompanion, board: NSPasteboard = .general) {
         self.companion = companion
+        self.board = board
+        undo = companion.feature(ClipboardUndo.self)
         // Registering a handler does not read the pasteboard.
         companion.clipboard.receive = { [weak self] text in
             guard let self, self.companion?.connected == true else { return false }
-            let board = NSPasteboard.general
-            board.clearContents()
+            let board = self.board
+            let previous = self.undo?.candidate()
+            let count = board.clearContents()
             let result = board.setString(text, forType: .string)
             self.gate.ignore(board.changeCount)
+            self.undo?.replaced(previous, count: result ? count : nil)
             return result
         }
+        // Sharing new copies must not send the restored text to the phone.
+        undo?.onRestore = { [weak self] count in self?.gate.ignore(count) }
         subscription = companion.$connected.removeDuplicates().sink { [weak self] connected in
             if !connected { self?.setSharing(false) }
         }
@@ -60,13 +68,12 @@ final class MacClipboardBridge: ObservableObject {
         note = nil
         sharing = value && companion?.connected == true
         guard sharing else { return }
-        gate.start(at: NSPasteboard.general.changeCount)
+        gate.start(at: board.changeCount)
         polling = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
                 guard let self, self.sharing, let peer = self.companion, peer.connected else { return }
-                let board = NSPasteboard.general
-                guard self.gate.changed(board.changeCount), !peer.status.bundleID.isEmpty else { continue }
+                guard self.gate.changed(self.board.changeCount), !peer.status.bundleID.isEmpty else { continue }
                 self.sendCurrent()
             }
         }
@@ -74,7 +81,6 @@ final class MacClipboardBridge: ObservableObject {
 
     func sendCurrent() {
         guard let companion, companion.connected else { return }
-        let board = NSPasteboard.general
         let change = board.changeCount
         guard let items = board.pasteboardItems, items.count == 1, let item = items.first,
               CopyChangeGate.allowed(item.types.map(\.rawValue)),

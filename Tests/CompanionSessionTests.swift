@@ -1,6 +1,7 @@
 // Run with Scripts/test-companion-session.sh. Appended to temporary copies of
 // HostCompanion and ViewerCompanion. Device state lives entirely in the
 // in-memory fakes below. No mock transport or direct receive().
+import AppKit
 import Foundation
 import Network
 
@@ -303,7 +304,9 @@ private final class CompanionSessionTests {
         try await heldInput()
         try await identity()
         try await busyIdentity()
+        try await reviewedTyping()
         try await copyText()
+        try await undoCopy()
         try await actions()
         try await adaptive()
         try await media()
@@ -725,6 +728,158 @@ private final class CompanionSessionTests {
         try check(released.count == 2, "released twice")
     }
 
+    func reviewedTyping() async throws {
+        let reviewed = ViewerReviewedInput(patience: .seconds(4))
+        reviewed.use(viewer)
+        defer { reviewed.sessionEnded(); viewer.onFeature(ReviewedInput.feature, nil) }
+        var states: [PendingSubmission.State] = []
+
+        // An older host never lists it, so it must never see a packet for it.
+        var packets = 0
+        let deliver = host.peer?.onMessage
+        host.peer?.onMessage = { if case .feature = $0 { packets += 1 }; deliver?($0) }
+        reviewed.findTarget(accept: true)
+        reviewed.send("too early", returnKey: true) { states.append($0) }
+        viewer.moveWindow(to: 7) // Ordered fence.
+        try await wait("fence") { MacCommands.moves == [7] }
+        try check(!reviewed.supported && reviewed.path == .unchecked && packets == 0 && reviewed.destination == .none && states.isEmpty &&
+                  reviewed.pending.item == nil, "older host received reviewed input")
+        MacCommands.moves = []
+        host.peer?.onMessage = deliver
+
+        var runs = 0, chunks: [String] = [], returns = 0
+        var focus = "field", onPost: (() -> Void)?, onReturn: (() -> Void)?
+        let typer = ReviewedTyper<String>(check: { focus == $0 ? nil : .changed }, post: { chunk, _ in
+            if chunks.isEmpty { runs += 1 }
+            chunks.append(chunk)
+            onPost?()
+            return true
+        }, pressReturn: { _ in returns += 1; onReturn?(); return true }, pause: { [self] _ in
+            // Hold the next chunk until the host has seen the cut.
+            while viewer.channel == nil, host.connected { try? await Task.sleep(for: .milliseconds(2)) }
+            await Task.yield()
+        })
+        host.register(ReviewedInputFeature<String>(typer: typer) { .success((focus, "TextEdit", "Notes.txt")) })
+        viewer.pause()
+        try await wait("pause before the new feature") { !host.connected }
+        try await attach()
+
+        func target() async throws {
+            reviewed.findTarget(accept: true)
+            try await wait("bound target") { if case .bound = reviewed.destination { true } else { false } }
+            chunks = []; returns = 0; runs = 0; states = []
+        }
+        let draft = String(repeating: "0123456789", count: 9)
+        try await target()
+        try check(reviewed.path == .checked, "supported path")
+        guard case .bound(let bound) = reviewed.destination, bound.label == "TextEdit: Notes.txt" else {
+            throw Failure(description: "target label")
+        }
+        // Over a stale picture nothing leaves, and the draft keeps its target.
+        viewer.acceptsInput = { false }
+        try check(!reviewed.send(draft, returnKey: true) { states.append($0) }, "typed over a stale picture")
+        try await Task.sleep(for: .milliseconds(150))
+        try check(states.isEmpty && chunks.isEmpty && !reviewed.sending && reviewed.pending.item == nil &&
+                  reviewed.destination == .bound(bound), "a refused draft lost its target")
+        viewer.acceptsInput = { true }
+        reviewed.send(draft, returnKey: true) { states.append($0) }
+        try await wait("typed draft") { states.count == 1 }
+        let complete = ReviewedInput.Result(outcome: .typedWithReturn, typed: 90, total: 90)
+        try check(states == [.known(complete)] && chunks.joined() == draft && returns == 1, "typed text")
+
+        try await target()
+        focus = "other"
+        reviewed.send(draft, returnKey: true) { states.append($0) }
+        try await wait("refused draft") { states.count == 1 }
+        try check(states == [.known(.init(outcome: .refused(.changed), typed: 0, total: 90))] && chunks.isEmpty &&
+                  returns == 0 && reviewed.pending.item?.text == draft, "changed target")
+        reviewed.findTarget(accept: false)
+        try await wait("proposed target") { if case .proposed = reviewed.destination { true } else { false } }
+        reviewed.send(draft, returnKey: true) { states.append($0) }
+        try check(states.count == 1 && !reviewed.sending, "typed into a target nobody accepted")
+
+        // Cut while typing, after the last event, and before the Mac hears of it.
+        try await target()
+        onPost = { [self] in if chunks.count == 2 { viewer.channel?.close() } }
+        reviewed.send(draft, returnKey: true) { states.append($0) }
+        try await wait("cut while typing") { !states.isEmpty }
+        try check(states == [.unknown] && reviewed.pending.item?.text == draft, "interrupted state")
+        // The older path must not open up just because the paired link dropped.
+        try check([.lost, .waiting].contains(reviewed.path), "lost link offered an unchecked send")
+        try await wait("recovered partial result") {
+            guard case .known(let result) = reviewed.pending.item?.state else { return false }
+            return result.outcome == .stopped && result.typed == chunks.joined().count && result.typed < 90
+        }
+        try check(runs == 1 && returns == 0, "Return or repeat after a cut")
+        onPost = nil
+
+        try await target()
+        onReturn = { [self] in viewer.channel?.close() }
+        reviewed.send(draft, returnKey: true) { states.append($0) }
+        try await wait("recovered complete result") { reviewed.pending.item?.state == .known(complete) }
+        try check(states == [.unknown] && runs == 1 && returns == 1 && chunks.joined() == draft, "typed twice")
+        onReturn = nil
+
+        try await target()
+        host.peer?.close()
+        reviewed.send(draft, returnKey: true) { states.append($0) }
+        try await wait("no record") { reviewed.pending.item?.state == .notReceived }
+        try check(states == [.unknown] && chunks.isEmpty && returns == 0, "lost request")
+
+        // Another viewer's drafts push out the record during the cut.
+        guard let feature = host.feature(ReviewedInputFeature<String>.self) else {
+            throw Failure(description: "no reviewed input")
+        }
+        try await target()
+        onReturn = { [self] in viewer.channel?.close() }
+        reviewed.send(draft, returnKey: true) { states.append($0) }
+        try await wait("cut before eviction") { states == [.unknown] && !host.connected && returns == 1 }
+        onReturn = nil
+        var others = 0
+        feature.attached { reply in
+            switch reply {
+            case .target(_, _, let token?, _, _, _, let binding):
+                feature.receive(.send(id: UUID(), token: token, binding: binding, text: "other", returnKey: false))
+            case .result: others += 1
+            default: break
+            }
+        }
+        for count in 1...8 {
+            feature.receive(.bind(id: UUID()))
+            try await wait("draft from another viewer") { others == count }
+        }
+        feature.detached()
+        var answers = 0
+        try await wait("reattached after eviction") { viewer.ready }
+        reviewed.findTarget(accept: false) { _ in answers += 1 } // Ordered after the question.
+        try await wait("answers after eviction") { answers == 1 }
+        try check(reviewed.pending.item?.state == .unknown && reviewed.pending.item?.text == draft && returns == 1,
+                  "an evicted draft was reported as \(String(describing: reviewed.pending.item?.state))")
+
+        // The phone notices the loss first. The Mac still holds the old link, so
+        // it calls its own returning viewer busy, and later lets go.
+        try await target()
+        let peer = host.peer, release = peer?.onClose
+        peer?.onClose = nil
+        onReturn = { [self] in viewer.channel?.close() }
+        reviewed.send(draft, returnKey: true) { states.append($0) }
+        try await wait("cut that only the viewer saw") { states == [.unknown] && returns == 1 }
+        onReturn = nil
+        try await wait("busy with its own old link") { viewer.state == .busy && viewer.channel == nil }
+        try check(host.peer === peer && reviewed.path == .lost && reviewed.pending.unresolved, "held link")
+        release?()
+        try await wait("recovery after busy", timeout: .seconds(6)) { reviewed.pending.item?.state == .known(complete) }
+        try check(viewer.ready && reviewed.path == .checked && runs == 1 && returns == 1, "recovered by typing again")
+        // It keeps going after the four quick tries, but only while it has to.
+        try check((0...5).map { ViewerCompanion.retryDelay(after: $0, persistent: true) } == [1, 2, 4, 8, 8, 8] &&
+                  (3...4).map { ViewerCompanion.retryDelay(after: $0, persistent: false) } == [8, nil] &&
+                  viewer.keepsRetrying(), "retry schedule")
+        reviewed.sessionEnded()
+        try check(reviewed.pending.item == nil && reviewed.destination == .none && !viewer.keepsRetrying(),
+                  "draft outlived the session")
+        try await wait("settled") { host.connected && viewer.ready }
+    }
+
     func copyText() async throws {
         var mac: [String] = []
         var phone: [String] = []
@@ -752,6 +907,69 @@ private final class CompanionSessionTests {
         viewer.sendText("next") { sent.append($0) }
         try await wait("copy following cancellation") { sent == [true, false, false, true] }
         try check(mac == [text, "in flight", "next"], "copies lost or duplicated")
+    }
+
+    /// The real bridge and undo on a private, uniquely named pasteboard.
+    func undoCopy() async throws {
+        let suite = "companion-session-\(UUID().uuidString)"
+        let defaults = Foundation.UserDefaults(suiteName: suite)!
+        let board = NSPasteboard.withUniqueName()
+        defer { defaults.removePersistentDomain(forName: suite); board.releaseGlobally() }
+        func copy(_ text: String) { board.clearContents(); board.setString(text, forType: .string) }
+        var text: String? { board.string(forType: .string) }
+        let undo = ClipboardUndo(board: ClipboardBoard(board), defaults: defaults)
+        host.register(undo)
+        undo.setEnabled(true)
+        let bridge = MacClipboardBridge(companion: host, board: board)
+        try check(bridge.undo === undo, "bridge without undo")
+        let phone = ViewerClipboardUndo()
+        phone.use(viewer)
+        var received: [String] = []
+        viewer.clipboard.receive = { received.append($0); return true }
+        defer {
+            viewer.onFeature(ClipboardUndoWire.feature, nil)
+            host.clipboard.receive = nil
+            viewer.clipboard.receive = nil
+        }
+        viewer.pause()
+        try await wait("pause before undo") { !host.connected }
+        try await attach()
+
+        copy("private Mac text")
+        bridge.setSharing(true)
+        viewer.sendText("from the phone") { _ in }
+        try await wait("undo offer") { phone.offer != nil }
+        try check(text == "from the phone", "copy")
+        viewer.acceptsInput = { false }
+        phone.undo()
+        try check(phone.offer != nil, "undo over a stale picture")
+        viewer.acceptsInput = { true }
+        phone.undo()
+        try await wait("undo result") { viewer.notice == ClipboardUndoWire.Outcome.restored.message }
+        try check(text == "private Mac text" && phone.offer == nil && undo.offeredUntil == nil, "restore")
+        // Sharing polls every 500 ms. Neither the phone's text nor the restored
+        // text may come back, while a real copy still does.
+        try await Task.sleep(for: .milliseconds(1_300))
+        try check(received.isEmpty, "sharing sent the restored text")
+        copy("shared on purpose")
+        try await wait("shared copy") { received == ["shared on purpose"] }
+
+        viewer.sendText("again") { _ in }
+        try await wait("second offer") { phone.offer != nil }
+        copy("newer")
+        phone.undo()
+        try await wait("newer copy") { viewer.notice == ClipboardUndoWire.Outcome.newerCopy.message }
+        try check(text == "newer", "overwrote a newer copy")
+
+        viewer.sendText("last") { _ in }
+        try await wait("third offer") { phone.offer != nil }
+        viewer.pause()
+        try check(phone.offer == nil && undo.offeredUntil != nil, "detached offer")
+        try await wait("paused undo") { !host.connected }
+        try await attach()
+        undo.setEnabled(false)
+        UIAccessibility.announcements = []
+        viewer.notice = nil
     }
 
     func attach() async throws {

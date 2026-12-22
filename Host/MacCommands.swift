@@ -8,6 +8,8 @@ import Carbon.HIToolbox
 final class MacCommands {
     enum Failure: Error {
         case unavailable, staleCommand, invalidDisplay, cannotMove, actionFailed
+        // Reasons a viewer may be told. They carry no app or window data.
+        case permission, secure
     }
 
     private var listing: MacCommandListing<NSRunningApplication>?
@@ -104,11 +106,12 @@ final class MacCommands {
         }
     }
 
-    private struct Target {
+    struct Target {
         let app: NSRunningApplication
         let bundleID: String
         let element: AXUIElement
         let window: AXUIElement
+        let focus: AXUIElement
         let textFocused: Bool
     }
 
@@ -117,35 +120,38 @@ final class MacCommands {
             && NSWorkspace.shared.frontmostApplication == app
     }
 
-    private func target(_ ax: MacAX) throws -> Target {
-        guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication,
+    /// The app, window and focused element right now, or the reason there is none.
+    func target(_ ax: MacAX) throws -> Target {
+        guard AXIsProcessTrusted() else { throw Failure.permission }
+        guard !IsSecureEventInputEnabled() else { throw Failure.secure }
+        guard let app = NSWorkspace.shared.frontmostApplication,
               app.activationPolicy == .regular, app != NSRunningApplication.current,
               let url = app.bundleURL, !url.path.hasPrefix("/System/Library/"),
               let id = app.bundleIdentifier, MacMenuPolicy.permitsApp(id), isCurrent(app) else {
             throw Failure.unavailable
         }
         let element = try ax.application(pid: app.processIdentifier)
-        guard try ax.flag(element, kAXFrontmostAttribute), try !ax.protectedContent(element) else {
-            throw Failure.unavailable
-        }
+        guard try !ax.protectedContent(element) else { throw Failure.secure }
+        guard try ax.flag(element, kAXFrontmostAttribute) else { throw Failure.unavailable }
         let window = try ax.element(element, kAXFocusedWindowAttribute)
-        guard try !ax.protectedContent(window),
-              try ax.string(window, kAXRoleAttribute) == kAXWindowRole,
+        guard try !ax.protectedContent(window) else { throw Failure.secure }
+        guard try ax.string(window, kAXRoleAttribute) == kAXWindowRole,
               try ax.string(window, kAXSubroleAttribute) == kAXStandardWindowSubrole,
               try !ax.flag(window, kAXModalAttribute) else { throw Failure.unavailable }
         let focus = try ax.element(element, kAXFocusedUIElementAttribute)
+        guard try !ax.protectedContent(focus) else { throw Failure.secure }
+        let role = try ax.string(focus, kAXRoleAttribute)
+        let subrole = try ax.optionalSubrole(focus)
+        guard !MacMenuPolicy.isSecure(role: role, subrole: subrole) else { throw Failure.secure }
         // AXWindow would also match controls in a sheet attached to this window.
         if !CFEqual(focus, window) {
             let top = try ax.element(focus, kAXTopLevelUIElementAttribute)
             guard CFEqual(top, window) else { throw Failure.unavailable }
         }
-        guard try !ax.protectedContent(focus) else { throw Failure.unavailable }
-        let role = try ax.string(focus, kAXRoleAttribute)
-        let subrole = try ax.optionalSubrole(focus)
         guard let text = MacMenuPolicy.textFocus(role: role, subrole: subrole) else {
             throw Failure.unavailable
         }
-        return Target(app: app, bundleID: id, element: element, window: window, textFocused: text)
+        return Target(app: app, bundleID: id, element: element, window: window, focus: focus, textFocused: text)
     }
 
     private func revalidate(_ original: Target, _ ax: MacAX) throws {
@@ -202,10 +208,13 @@ enum MacMenuPolicy {
                  "com.agilebits.", "com.1password.", "com.bitwarden."].contains { id.hasPrefix($0) }
     }
 
+    static func isSecure(role: String, subrole: String?) -> Bool {
+        role == kAXSecureTextFieldSubrole || subrole == kAXSecureTextFieldSubrole
+    }
+
     // nil means the entire target is ineligible, including window operations.
     static func textFocus(role: String, subrole: String?) -> Bool? {
-        guard !role.isEmpty, role != kAXSecureTextFieldSubrole,
-              subrole != kAXSecureTextFieldSubrole, role != kAXSheetRole,
+        guard !role.isEmpty, !isSecure(role: role, subrole: subrole), role != kAXSheetRole,
               subrole != kAXDialogSubrole, subrole != kAXSystemDialogSubrole else { return nil }
         return [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role)
     }
@@ -278,7 +287,7 @@ struct MacMenu<Node> {
 
 /// One synchronous request. AX timeouts apply to individual object references,
 /// so configure every returned element, never the process-wide AX timeout.
-private final class MacAX {
+final class MacAX {
     private let deadline: ContinuousClock.Instant
     private var owner: pid_t = 0
     private let unavailable = MacCommands.Failure.unavailable
@@ -341,6 +350,10 @@ private final class MacAX {
         guard let value = try optionalAttribute(node, kAXSubroleAttribute) else { return nil }
         guard let subrole = value as? String else { throw unavailable }
         return subrole
+    }
+
+    func optionalString(_ node: AXUIElement, _ key: String) throws -> String? {
+        try optionalAttribute(node, key) as? String
     }
 
     private func optionalAttribute(_ node: AXUIElement, _ key: String) throws -> CFTypeRef? {

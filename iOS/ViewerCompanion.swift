@@ -183,6 +183,9 @@ final class ViewerCompanion: ObservableObject {
     private var openingMicrophone: Task<Void, Never>?
     private var retry: Task<Void, Never>?
     private var retries = 0
+    /// Set while something can't settle without the link. "Busy" may then be
+    /// the Mac still holding this viewer's own dead link, so it isn't final.
+    var keepsRetrying: () -> Bool = { false }
     private var attachmentCheck: Task<Void, Never>?
     private var resizeWork: Task<Void, Never>?
     /// The shape the Mac's temporary display has, or is changing to.
@@ -193,6 +196,8 @@ final class ViewerCompanion: ObservableObject {
     var ready: Bool { state == .ready }
     /// False once a first attempt has failed, until the Mac does answer.
     var reachable: Bool { ready || resizing || state == .connecting && retries == 0 }
+    /// Pairing is per address, so this also tells two paired Macs apart.
+    var peerAddress: String? { address }
 
     init() {
         audio.onInterruption = { [weak self] reason in
@@ -261,10 +266,14 @@ final class ViewerCompanion: ObservableObject {
             self.clearMedia()
             self.clearContext()
             self.attachmentCheck?.cancel()
-            guard self.state != .busy else { self.concludeWhileBusy(nil); return }
-            self.state = .offline
-            self.failures += 1
-            if self.failures >= 2 { self.conclude(.unreachable(.link)) }
+            if self.state == .busy {
+                self.concludeWhileBusy(nil)
+                guard self.keepsRetrying() else { return }
+            } else {
+                self.state = .offline
+                self.failures += 1
+                if self.failures >= 2 { self.conclude(.unreachable(.link)) }
+            }
             self.scheduleRetry()
         }
         channel.start()
@@ -290,10 +299,15 @@ final class ViewerCompanion: ObservableObject {
     }
 
     private func scheduleRetry() {
-        guard fingerprint != nil, retries < 4 else { return }
-        let delay = 1 << retries
+        guard fingerprint != nil,
+              let delay = Self.retryDelay(after: retries, persistent: keepsRetrying()) else { return }
         retries += 1
         retryQuietly(after: delay)
+    }
+
+    /// Seconds. Four tries, then every eight seconds if it has to keep going.
+    static func retryDelay(after retries: Int, persistent: Bool) -> Int? {
+        retries < 4 || persistent ? 1 << min(retries, 3) : nil
     }
 
     func retryNow() { attach(address: address, fingerprint: fingerprint) }
@@ -614,7 +628,8 @@ final class ViewerCompanion: ObservableObject {
             state = .busy
             attachmentCheck?.cancel()
             failures = 0 // The paired link itself works.
-            retries = 0
+            // Starting over would ask a Mac that another viewer uses every second.
+            if !keepsRetrying() { retries = 0 }
             // It still says whose certificate this is. No controls follow.
             answering?.cancel()
             answering = Task { [weak self] in

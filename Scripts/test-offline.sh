@@ -42,7 +42,7 @@ display=(-import-objc-header Host/CGVirtualDisplayPrivate.h Host/{VirtualDisplay
 host=("${display[@]}" Shared/CompanionLink.swift Shared/HostIdentity.swift Host/{HostCompanion,MacAudioSource,MicrophoneOutput,MacCommands}.swift)
 swift_test AdaptiveDisplay "${display[@]}" Tests/AdaptiveDisplayTests.swift
 swift_test StreamAttachment "${host[@]}" Tests/StreamAttachmentTests.swift
-swift_test Clipboard "${host[@]}" Host/MacClipboardBridge.swift Tests/ClipboardTests.swift
+swift_test Clipboard "${host[@]}" Shared/ClipboardUndoWire.swift Host/{ClipboardUndo,MacClipboardBridge}.swift Tests/ClipboardTests.swift
 
 # One file per test: swiftc arguments, paths from the repository root. Add
 # Tests/offline/<Name>.args instead of editing this list.
