@@ -149,6 +149,8 @@ private enum RemoteCheckTests {
             var run = RemoteCheckRun(route: vpn)
             fault(&run)
             precondition(run.failure == expected && run.repair == repair && run.finished && !run.passed, "\(expected) \(run)")
+            let stages: [RemoteCheckStep: FailureStage] = [.picture: .picture, .tap: .input, .companion: .companion]
+            precondition(run.reason?.stage == stages[expected]) // A changed route has no shared wording.
             let index = RemoteCheckStep.allCases.firstIndex(of: expected)!
             for (at, step) in RemoteCheckStep.allCases.enumerated() {
                 precondition(run.outcome(step) == (at < index ? .passed : at == index ? .failed : .notChecked))

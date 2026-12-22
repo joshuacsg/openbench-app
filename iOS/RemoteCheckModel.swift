@@ -113,9 +113,10 @@ final class RemoteCheckModel: ObservableObject {
         guard run?.current == .picture, case .code = prompt else { return }
         prompt = .waiting
         picture = nil
-        if !companion.send(RemoteCheckRequest.choose(code: code), to: RemoteCheck.feature) {
-            stop(.companionUnavailable)
+        guard companion.send(RemoteCheckRequest.choose(code: code), to: RemoteCheck.feature) else {
+            return stop(.companionUnavailable)
         }
+        wait(limits.tap) { $0.stop(.companionUnavailable) }
     }
 
     /// The caller may send the tap or the word only when this returns true.

@@ -212,6 +212,7 @@ struct RemoteCheckView: View {
                 }
                 .accessibilityElement(children: .combine)
             }
+            if let stage = run.reason?.stage { Text(stage.explanation()).font(.callout) }
             if let repair = run.repair {
                 Label(repair.text, systemImage: "wrench.and.screwdriver").font(.callout)
             }

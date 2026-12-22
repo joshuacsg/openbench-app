@@ -3,15 +3,6 @@ import Foundation
 
 enum RemoteCheckStep: String, Codable, CaseIterable, Sendable {
     case connection, companion, picture, tap, word
-
-    var stage: FailureStage {
-        switch self {
-        case .connection: .connection
-        case .companion: .companion
-        case .picture: .picture
-        case .tap, .word: .input
-        }
-    }
 }
 
 enum RemoteCheckOutcome: String, Codable, Sendable { case passed, failed, notChecked }
@@ -24,6 +15,17 @@ enum RemoteCheckReason: String, Codable, Sendable {
     /// macOS switched the filter off, or the target or keyboard was not ours to test.
     case unattributed, filterDisabled, covered, secureInput, engineMissing
     case connectionLost, routeChanged, companionUnavailable, windowClosed
+
+    /// Nil where the shared wording would claim more than the check found out.
+    var stage: FailureStage? {
+        switch self {
+        case .noVideo, .codeNotSeen: .picture
+        case .filterUnavailable, .nothingArrived: .input
+        case .connectionLost: .connection
+        case .companionUnavailable: .companion
+        default: nil
+        }
+    }
 }
 
 enum RemoteCheckRepair: String, Codable, Sendable {
