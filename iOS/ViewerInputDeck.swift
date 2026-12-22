@@ -73,6 +73,7 @@ struct ViewerWorkspace<Picture: View>: View {
     let input: InputManager
     let surfaces: NSHashTable<InputCaptureView>
     let cursor: StreamCursorState
+    var macLayout: KeyboardLayoutMap?
     @Binding var scale: CGFloat
     @Binding var offset: CGPoint
     /// Room above the picture that must not shape a temporary Mac display.
@@ -94,7 +95,7 @@ struct ViewerWorkspace<Picture: View>: View {
                     VStack(spacing: 0) {
                         if showKeys {
                             SizeHandle(title: "Resize keyboard", height: $profile.keysHeight, limits: 165...420)
-                            MacKeyDeck(input: input, clicks: profile.keyClicks)
+                            MacKeyDeck(input: input, clicks: profile.keyClicks, layout: macLayout)
                                 .frame(height: deck.keys)
                         }
                         if profile.dedicatedPad {
@@ -154,16 +155,20 @@ struct ViewerWorkspace<Picture: View>: View {
 private struct MacKeyDeck: View {
     let input: InputManager
     let clicks: Bool
+    /// The paired Mac's layout. nil shows QWERTY.
+    var layout: KeyboardLayoutMap?
+    /// Keys never move while a modifier waits for one.
+    @State private var shown: KeyboardLayoutMap?
     @State private var modifiers: UInt16 = 0
     @State private var symbols = false
 
     var body: some View {
         VStack(spacing: 4) {
-            HStack(spacing: 3) { keys(symbols ? "1234567890" : "qwertyuiop") }
-            HStack(spacing: 3) { keys(symbols ? "-/:;()$&@" : "asdfghjkl") }
+            HStack(spacing: 3) { row(0, symbols: "1234567890", letters: "qwertyuiop") }
+            HStack(spacing: 3) { row(1, symbols: "-/:;()$&@", letters: "asdfghjkl") }
             HStack(spacing: 3) {
                 modifier("⇧", "Shift", 1)
-                keys(symbols ? ".,?!'[]" : "zxcvbnm")
+                row(2, symbols: ".,?!'[]", letters: "zxcvbnm")
                 key("⌫", "Backspace", click: .delete)
             }
             HStack(spacing: 3) {
@@ -179,7 +184,9 @@ private struct MacKeyDeck: View {
             }
             HStack(spacing: 3) {
                 cap(symbols ? "ABC" : "123", active: symbols) { symbols.toggle() }
-                key("space", "Space", click: .space)
+                cap(shown.map { "space · \($0.name)" } ?? "space", click: .space) { tap("Space") }
+                    .accessibilityLabel("Space")
+                    .accessibilityValue(Text(verbatim: shown?.name ?? ""))
                 key("return", "Enter", click: .enter)
             }
         }
@@ -187,6 +194,31 @@ private struct MacKeyDeck: View {
         .environment(\.colorScheme, .dark)
         .onChange(of: clicks, initial: true) {
             if clicks { KeyClicks.shared.prepare() }
+        }
+        .onChange(of: layout, initial: true) { if modifiers == 0 { shown = layout } }
+        .onChange(of: modifiers) { if modifiers == 0 { shown = layout } }
+    }
+
+    @ViewBuilder private func row(_ index: Int, symbols page: String, letters: String) -> some View {
+        if symbols {
+            keys(page)
+        } else if let shown {
+            ForEach(shown.rows[index], id: \.code, content: macKey)
+        } else {
+            keys(letters)
+        }
+    }
+
+    /// One of the Mac's own letters. Command can stand for another character,
+    /// for example a Latin letter on a Russian Mac.
+    private func macKey(_ key: KeyboardLayoutMap.Key) -> some View {
+        let label = modifiers & 8 != 0 && key.command.count == 1 ? key.command
+            : modifiers & 1 != 0 ? key.capital : key.plain
+        return cap(label, letter: true, click: .character(Character(key.plain))) {
+            if modifiers & ~1 == 0 {
+                input.textInput(label)
+                modifiers = 0
+            } else { tap(modifiers & 8 != 0 ? label : key.plain) }
         }
     }
 

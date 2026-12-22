@@ -168,5 +168,18 @@ private enum ShortcutTests {
             precondition(edges[index + 1] == "-" + edge.dropFirst())
         }
         precondition(calls == [menu])
+
+        // The Mac's layout moves A to Q and has no V: send all of it or none.
+        input.cancelPendingControls()
+        edges.removeAll()
+        var refused = 0
+        input.layoutKey = { key, mask in key == "v" ? nil : (key == "a" ? "q" : key, mask) }
+        input.onUnavailableShortcut = { refused += 1 }
+        run(sequence)
+        try? await Task.sleep(for: .milliseconds(450))
+        precondition(edges.isEmpty && refused == 1)
+        run(.keys("Two", [.init("a"), .init("c")]))
+        try? await Task.sleep(for: .milliseconds(250))
+        precondition(edges.filter { $0.hasPrefix("+") } == ["+q/8", "+c/8"] && refused == 1)
     }
 }

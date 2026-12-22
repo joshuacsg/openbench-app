@@ -296,18 +296,21 @@ final class ShortcutRunner {
         case .menu(let path, let bundle):
             runMenu(path, bundle)
         case .keys(_, let steps):
-            // Never suspend between down and up. InputManager owns release retries.
-            func tap(_ step: ShortcutStep) {
-                input.keyDown(step.key, modifiers: step.modifiers)
-                input.keyUp(step.key, modifiers: step.modifiers)
+            // Never send part of a sequence the Mac's layout can't finish.
+            guard steps.allSatisfy({ input.canSend($0.key, modifiers: $0.modifiers) }) else {
+                input.onUnavailableShortcut?()
+                return
             }
-            tap(steps[0])
-            guard steps.count > 1 else { return }
+            // Never suspend between down and up. InputManager owns release retries.
+            func tap(_ step: ShortcutStep) -> Bool {
+                defer { input.keyUp(step.key, modifiers: step.modifiers) }
+                return input.keyDown(step.key, modifiers: step.modifiers)
+            }
+            guard tap(steps[0]), steps.count > 1 else { return }
             pending = Task { @MainActor in
                 for step in steps.dropFirst() {
                     do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
-                    guard !Task.isCancelled else { return }
-                    tap(step)
+                    guard !Task.isCancelled, tap(step) else { return }
                 }
             }
         }
