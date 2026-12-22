@@ -9,7 +9,7 @@ Use FastPort to operate a Mac from an iPhone or iPad. The examples below use an 
 3. Turn on **Stream** in the Mac menu bar. On the viewer, allow Local Network discovery. Tap the Mac under **Discovered**, or choose **Connect by IP** and enter its address or hostname. Only change the two ports under Advanced when the host uses different ones. Across networks, use a reachable private address on your VPN.
 4. The viewer remembers resolved addresses. Long-press a saved Mac or use the row actions to rename it. **No reply** means the discovery check did not return a response. The row remains selectable. **Practice gestures** works with no connection.
 
-**Use a trusted network.** The existing flux video and input channels use encrypted QUIC with peer authentication disabled for development. A successful connection does not verify the Mac’s identity. The optional paired link below protects the extra features. Keep the streaming ports off the public internet.
+**Use a trusted network.** The existing flux video and input channels use encrypted QUIC with peer authentication disabled for development. For a paired address, the viewer waits for the paired link to confirm that the video comes from your Mac, then shows **Verified Mac**. Other addresses show **Not verified**. The Mac does not check the viewer yet, so anyone who can reach the streaming ports can connect. Keep those ports off the public internet.
 
 <p>
   <img src="viewer/ipad.png" alt="German iPad host picker with pairing, address entry and practice" width="300">
@@ -22,7 +22,7 @@ The host picker makes the next actions available even with no discoverable Mac. 
 
 1. Turn **Stream** off. Wait for the streaming process to exit, then choose **Pair iPhone or iPad…** in the Mac menu. Read the access description and choose **Show pairing code**. Keep the code private. A paired viewer can request audio, a temporary display and active app information, move a window and send clipboard content.
 2. In the viewer, choose **Pair Mac**. Scan the QR code or enter the code manually. Check the Mac’s IPv4 or IPv6 address without a port. Pairing is saved to Keychain for that address. A hostname alone is insufficient. If you also use a VPN address, pair that address separately.
-3. Close the code on the Mac, turn **Stream** on and connect to the saved Mac. Tap the **fps / latency** indicator to open **Mac companion**. Confirm it reports a connection. If unavailable, verify the address and whether TCP 9003 is reachable on the private network. A host process restart briefly pauses the link.
+3. Close the code on the Mac, turn **Stream** on and connect to the saved Mac. Tap the **fps / latency** indicator to open **Mac companion**. Confirm it reports a connection. If unavailable, verify the address and whether TCP 9003 is reachable on the private network. Without that link the picture stays covered. **View without verifying** shows it with input off. A host process restart briefly pauses the link.
 4. Use **Forget pairing** to remove this address on the viewer. Use **Revoke access** on the Mac to retire the shared key for all viewers. Only one paired viewer can use these extra features at a time.
 
 **Viewer protection** uses the device’s Face ID, Touch ID or passcode. It disconnects the protected viewer in the background and limits exposure of saved host names in suggestions. It leaves macOS login under the Mac’s control. FastPort does not ask for a Mac login password.

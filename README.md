@@ -28,7 +28,7 @@ Open `FastPort.xcodeproj` in Xcode. Both checked-in projects build the same Appl
 | QUIC over UDP 9001 by default | Pen samples travel independently of video. Reviewed attachments use separate reliable streams on this port. |
 | Optional TLS over TCP 9003 | A paired viewer can request commands, focus information, temporary displays, clipboard text and audio. The host checks attachment to the current streaming process. |
 
-**Development transport.** The base QUIC client accepts self-signed peers without verifying host identity. Use a trusted network or private VPN. Pairing authenticates the optional companion connection. Viewer protection controls local access to the mobile app. Neither establishes trust in the base stream.
+**Development transport.** The base QUIC client accepts self-signed peers. On iPhone and iPad, an address with a pairing must then prove itself: the paired link confirms the certificate on the video connection before the picture is shown or any input is sent. Other addresses, and the macOS viewer, are not verified. The Mac does not verify the viewer in either case, so use a trusted network or private VPN. Viewer protection only controls local access to the mobile app.
 
 ## Verify
 
