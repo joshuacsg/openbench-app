@@ -1022,8 +1022,12 @@ public final class StreamSession: ObservableObject {
         }
     }
 
+    /// Every accepted input, before it is sent. Must not send anything itself.
+    var onViewerInput: ((ControlMessage) -> Void)?
+
     func sendViewerInput(_ message: ControlMessage) {
         guard acceptsViewerInput(message) else { return }
+        onViewerInput?(message)
         sendControl(message)
     }
 

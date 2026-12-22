@@ -100,9 +100,22 @@ private protocol MacAudioCapture: AnyObject {
     func stop()
 }
 
+/// What is known about a failure. macOS has no public way to ask whether
+/// system audio recording is allowed, so `permission` is where to look first.
+enum MacAudioStop: String, Codable, Sendable {
+    case output, permission, capture
+
+    init(_ error: Error) {
+        if let error = error as? MacAudioError { self = error.cause }
+        else if (error as? SCStreamError)?.code == .userDeclined { self = .permission }
+        else { self = .capture }
+    }
+}
+
 private struct MacAudioError: LocalizedError {
     let errorDescription: String?
-    init(_ message: String) { errorDescription = message }
+    let cause: MacAudioStop
+    init(_ message: String, _ cause: MacAudioStop = .capture) { (errorDescription, self.cause) = (message, cause) }
 }
 
 /// Both backends supply native Float32 mono. The producer copies callback-owned
@@ -192,7 +205,7 @@ final class MacAudioEncoder: @unchecked Sendable {
     func drain() throws -> Data? {
         let frames = try cursor.withLock { state in
             guard !state.invalid else {
-                throw MacAudioError("System audio format changed. Start listening again.")
+                throw MacAudioError("System audio format changed. Start listening again.", .output)
             }
             let dst = input.floatChannelData![0]
             let first = min(state.count, samples.count - state.read)
@@ -238,7 +251,7 @@ private final class SystemAudioTap: MacAudioCapture, @unchecked Sendable {
                fail: @escaping @MainActor (Error) -> Void) throws {
         try Task.checkCancellation()
         let description = MacAudioSource.tapDescription(quiet: quiet)
-        try check(AudioHardwareCreateProcessTap(description, &tap), "create the system audio tap")
+        try check(AudioHardwareCreateProcessTap(description, &tap), "create the system audio tap", .permission)
         try Task.checkCancellation()
 
         var format = AudioStreamBasicDescription()
@@ -263,7 +276,7 @@ private final class SystemAudioTap: MacAudioCapture, @unchecked Sendable {
         try check(AudioHardwareCreateAggregateDevice(properties as CFDictionary, &device), "create tap device")
         try installIO(encoder)
         try Task.checkCancellation()
-        try check(AudioDeviceStart(device, proc), "start system audio")
+        try check(AudioDeviceStart(device, proc), "start system audio", .permission)
         try Task.checkCancellation()
     }
 
@@ -277,9 +290,9 @@ private final class SystemAudioTap: MacAudioCapture, @unchecked Sendable {
         }, "attach system audio reader")
     }
 
-    private func check(_ status: OSStatus, _ action: String) throws {
+    private func check(_ status: OSStatus, _ action: String, _ cause: MacAudioStop = .capture) throws {
         guard status == noErr else {
-            throw MacAudioError("Couldn’t \(action) (\(status)). Check System Audio Recording access in Privacy & Security.")
+            throw MacAudioError("Couldn’t \(action) (\(status)). Check System Audio Recording access in Privacy & Security.", cause)
         }
     }
 

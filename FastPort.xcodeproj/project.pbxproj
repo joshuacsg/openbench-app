@@ -95,6 +95,12 @@
 		1FB400159DD0CEF742FDF811 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */; };
 		1A7012C699AAFE148B0BD9E8 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */; };
 		2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 272CE6A158C36727F7E76480 /* HostFeatures.swift */; };
+		C7AB241D8070B2FC4B6D4760 /* DisplayHint.swift in Sources */ = {isa = PBXBuildFile; fileRef = E25E9141F5F081C13C193263 /* DisplayHint.swift */; };
+		112A9917FF9533FFFDD5DFF3 /* WorkspaceStart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B65527CDB46AB1201DAEA85 /* WorkspaceStart.swift */; };
+		B2402A0F425E9FA37DF2FF5D /* AudioStopFeature.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6744C89A05A417B1D2E2FFD /* AudioStopFeature.swift */; };
+		0B547EDCAF3EEFEC45EFC00D /* FocusDisplayFeature.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36826C0B450DE964F59B6DA5 /* FocusDisplayFeature.swift */; };
+		7DDDE2CB706448FB0DC891C8 /* DisplayGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4969E05838547DCA82AC1779 /* DisplayGuide.swift */; };
+		973EDEA19C3A4DA161F54DFF /* ListeningCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79874F26FCEC49CFDD589F17 /* ListeningCard.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -218,6 +224,12 @@
 		FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "iOS/AppShortcuts.xcstrings"; sourceTree = "<group>"; };
 		097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "MacHost/InfoPlist.xcstrings"; sourceTree = "<group>"; };
 		272CE6A158C36727F7E76480 /* HostFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostFeatures.swift"; sourceTree = SOURCE_ROOT; };
+		E25E9141F5F081C13C193263 /* DisplayHint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/DisplayHint.swift"; sourceTree = SOURCE_ROOT; };
+		4B65527CDB46AB1201DAEA85 /* WorkspaceStart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/WorkspaceStart.swift"; sourceTree = SOURCE_ROOT; };
+		A6744C89A05A417B1D2E2FFD /* AudioStopFeature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/AudioStopFeature.swift"; sourceTree = SOURCE_ROOT; };
+		36826C0B450DE964F59B6DA5 /* FocusDisplayFeature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/FocusDisplayFeature.swift"; sourceTree = SOURCE_ROOT; };
+		4969E05838547DCA82AC1779 /* DisplayGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/DisplayGuide.swift"; sourceTree = SOURCE_ROOT; };
+		79874F26FCEC49CFDD589F17 /* ListeningCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ListeningCard.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -295,6 +307,9 @@
 				A8EBF4AA767B310550A6DF33 /* ExternalDisplayControls.swift */,
 				C225B0759129979A0FAD0383 /* ExternalDisplayScene.swift */,
 				CAFECE000000000000000000 /* CompanionBridge.swift */,
+				4B65527CDB46AB1201DAEA85 /* WorkspaceStart.swift */,
+				4969E05838547DCA82AC1779 /* DisplayGuide.swift */,
+				79874F26FCEC49CFDD589F17 /* ListeningCard.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -314,6 +329,7 @@
 				BB0000FA57704700000000F1 /* ClipboardBlobSender.swift */,
 				F288A358E2BC0C047EC292A5 /* VideoDecoder.swift */,
 				4402BD0AD87BC4431C4B1F7E /* Views */,
+				E25E9141F5F081C13C193263 /* DisplayHint.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -336,6 +352,8 @@
 				094B4563336F21AB0BA2096A /* VirtualDisplayManager.swift */,
 				3CBD0EC5B75E07530DA24D10 /* CGVirtualDisplayPrivate.h */,
 				272CE6A158C36727F7E76480 /* HostFeatures.swift */,
+				A6744C89A05A417B1D2E2FFD /* AudioStopFeature.swift */,
+				36826C0B450DE964F59B6DA5 /* FocusDisplayFeature.swift */,
 			);
 			path = Host;
 			sourceTree = "<group>";
@@ -601,6 +619,10 @@
 				CAFECE000000000000000014 /* CompanionBridge.swift in Sources */,
 				CAFECE000000000000000015 /* ViewerIntent.swift in Sources */,
 				CAFECE000000000000000018 /* RemoteProtocol.swift in Sources */,
+				C7AB241D8070B2FC4B6D4760 /* DisplayHint.swift in Sources */,
+				112A9917FF9533FFFDD5DFF3 /* WorkspaceStart.swift in Sources */,
+				7DDDE2CB706448FB0DC891C8 /* DisplayGuide.swift in Sources */,
+				973EDEA19C3A4DA161F54DFF /* ListeningCard.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -649,6 +671,8 @@
 				E6C16C38B30D7D03328B0DE1 /* VirtualDisplay.swift in Sources */,
 				B1F374EE3369E4FEDD5DAB6E /* VirtualDisplayManager.swift in Sources */,
 				2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */,
+				B2402A0F425E9FA37DF2FF5D /* AudioStopFeature.swift in Sources */,
+				0B547EDCAF3EEFEC45EFC00D /* FocusDisplayFeature.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

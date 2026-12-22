@@ -585,6 +585,9 @@ struct StreamView: View {
     @State private var showKeys = false
     @State private var compactChrome = false
     @State private var pictureSize: CGSize = .zero
+    @StateObject private var guide = DisplayGuide()
+    /// Someone picked another display and its first picture is still due.
+    @State private var choosingDisplay = false
     private var topInset: CGFloat {
         compactChrome ? 0 : (hSizeClass == .compact ? 104 : 58)
     }
@@ -594,6 +597,58 @@ struct StreamView: View {
         guard !monitorAttached else { return nil }
         return AdaptiveRequest(size: pictureSize, longEdge: profile.displaySize,
                                followsViewport: profile.followViewport)
+    }
+
+    private struct ResizeInput: Equatable {
+        let request: AdaptiveRequest?
+        let automatic: Bool
+        let ready: Bool
+    }
+
+    private var focusScene: DisplayHint.Scene {
+        DisplayHint.Scene(viewing: selectedDisplayID, focused: companion.focusedDisplay,
+                          displays: session.availableDisplays.map(\.id),
+                          enabled: profile.pointToDialogs && companion.reportsFocusedDisplay && !monitorAttached)
+    }
+
+    private var startConditions: WorkspaceStart.Conditions {
+        let status = companion.status
+        let showing = status.displayID != nil && status.displayID == selectedDisplayID && session.videoReady
+        let refused = companion.ready && !companion.resizing && status.displayID == nil
+        return WorkspaceStart.Conditions(
+            streaming: session.state == .connected, ready: companion.ready, supported: status.supportsDisplay,
+            present: status.displayID != nil, monitorAttached: monitorAttached, request: adaptiveRequest,
+            settled: showing || refused)
+    }
+
+    private var currentSpot: ViewerSpot? {
+        selectedDisplayID.map {
+            ViewerSpot(display: $0, scale: viewportScale, offset: viewportOffset,
+                       canvas: session.canvasSize, bounds: pictureSize)
+        }
+    }
+
+    private func followHint() {
+        guard let spot = currentSpot, let target = guide.follow(from: spot) else { return }
+        selectDisplay(target, remember: false)
+    }
+
+    private func goBack() {
+        guard let spot = guide.goBack() else {
+            companion.show(String(localized: "That display is no longer connected."))
+            return
+        }
+        selectDisplay(spot.display, remember: false)
+    }
+
+    /// Selecting a display fits it, so put the earlier view back once that
+    /// display's own picture is here. A new shape allows only a close match.
+    private func restoreSpot() {
+        guard let spot = guide.hint.returning, spot.display == selectedDisplayID, session.videoReady else { return }
+        viewportScale = spot.scale
+        viewportOffset = spot.canvas == session.canvasSize && spot.bounds == pictureSize
+            ? spot.offset : minimapOffset(for: spot.offset, scale: spot.scale)
+        guide.arrived()
     }
 
     private var presentingControls: Bool {
@@ -701,7 +756,9 @@ struct StreamView: View {
                 if phase != .active { watchPreviewEnabled = false }
                 if phase == .background {
                     cancelAttachmentSend()
-                    companion.stop()
+                    guide.cancelStart()
+                    companion.stopMedia(because: .background)
+                    companion.stop(keepingResume: true)
                     cancelInput()
                 } else if phase == .active, session.state == .connected {
                     connectCompanion()
@@ -715,7 +772,20 @@ struct StreamView: View {
                     restoreDisplay(session.availableDisplays.filter { $0.id != old })
                 }
             }
-            .onChange(of: adaptiveRequest) { _, next in companion.resize(next) }
+            .onChange(of: ResizeInput(request: adaptiveRequest, automatic: profile.resizesItself,
+                                      ready: companion.ready)) { _, next in
+                companion.viewportChanged(next.request, automatic: next.automatic)
+            }
+            .modifier(DisplayGuidance(guide: guide, companion: companion, scene: focusScene,
+                                      conditions: startConditions))
+            .overlay(alignment: .top) {
+                if session.videoReady || monitorDrivesInput {
+                    DisplayNotices(guide: guide, companion: companion, displays: session.availableDisplays,
+                                   companionReachable: companion.state == .connecting || companion.ready || companion.resizing,
+                                   follow: followHint, goBack: goBack)
+                        .padding(.top, compactChrome ? 56 : topInset + 8)
+                }
+            }
             .onChange(of: companion.status.textFocused) { _, focused in
                 guard focused, profile.autoKeyboard, !showKeys, !presentingControls,
                       viewerPhase == .active, pillSession.videoReady else { return }
@@ -885,7 +955,11 @@ struct StreamView: View {
             if !ready {
                 cancelAttachmentSend()
                 cancelInput()
-                if companion.listening || companion.sharingMicrophone { companion.stopMedia() }
+                companion.pictureStopped(streaming: pillSession.state == .connected, choosingDisplay: choosingDisplay)
+            } else {
+                choosingDisplay = false
+                companion.pictureReturned()
+                restoreSpot()
             }
         }
         .onChange(of: pillSession.state) { _, state in
@@ -929,6 +1003,10 @@ struct StreamView: View {
             session.connect(endpoint: host.endpoint, hostName: host.name, penPort: host.penPort)
 
 #if canImport(UIKit)
+            guide.begin = { [weak companion] in companion?.resizeNow($0, starting: true) }
+            session.onViewerInput = { [weak guide] in if $0.isWork { guide?.cancelStart() } }
+            if profile.startAdaptive { guide.arm() }
+
             // Wire the InputManager's send callback to whichever session
             // has input: the iPad's, or the external monitor's while the
             // iPad is its trackpad.
@@ -1015,6 +1093,8 @@ struct StreamView: View {
 #if canImport(UIKit)
             cancelAttachmentSend()
             cancelInput()
+            guide.begin = nil
+            session.onViewerInput = nil
             companion.clipboard.receive = nil
             companion.stop()
             CompanionBridge.shared.removeSession(watchSessionID)
@@ -1135,6 +1215,7 @@ struct StreamView: View {
     private func selectDisplay(_ displayID: UInt32?, remember: Bool = true) {
 #if canImport(UIKit)
         cancelInput()
+        choosingDisplay = displayID != selectedDisplayID
 #endif
         selectedDisplayID = displayID
         var persistent = remember
@@ -1251,6 +1332,15 @@ struct StreamView: View {
                 .accessibilityLabel("Fit entire display")
                 .accessibilityValue(Text(viewportScale, format: .percent))
                 .padding(8)
+            }
+        }
+        .overlay(alignment: showMinimap ? .topLeading : .bottomTrailing) {
+            // Opposite the overview, which starts at the bottom right.
+            if companion.offersResize(to: adaptiveRequest, monitorAttached: monitorAttached) {
+                ResizeToFitButton(companion: companion, request: adaptiveRequest)
+                    .font(.subheadline.weight(.medium))
+                    .buttonStyle(GlassButtonStyle())
+                    .padding(8)
             }
         }
         .overlay(alignment: .topTrailing) {

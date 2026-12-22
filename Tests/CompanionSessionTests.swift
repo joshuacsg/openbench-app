@@ -87,9 +87,11 @@ final class VirtualDisplayManager {
     var isAdaptive = false
     var sizes: [(edge: Int, aspect: Double)] = []
     var restores = 0
+    var created = 0
 
     func beginAdaptiveDisplay(longEdge: Int, aspect: Double) throws -> UInt32 {
         sizes.append((longEdge, aspect))
+        if !isAdaptive { created += 1 }
         isAdaptive = true
         return id
     }
@@ -112,12 +114,21 @@ final class MicrophoneOutput {
     func stop() { active = false }
 }
 
+enum MacAudioStop: String, Codable {
+    case output, permission, capture
+    init(_ error: Error) { self = error as? SourceFailure == .route ? .output : .permission }
+}
+
+enum SourceFailure: Error { case route, refused }
+
 @MainActor
 final class MacAudioSource {
-    var onInterruption: ((Error?) -> Void)?
+    var onInterruption: ((Error) -> Void)?
     var emit: ((Data) -> Void)?
     var quiet = false
+    var refuses = false
     func start(quiet: Bool, send: @escaping (Data) -> Void) async throws {
+        if refuses { throw SourceFailure.refused }
         self.quiet = quiet
         emit = send
     }
@@ -126,12 +137,19 @@ final class MacAudioSource {
 
 @MainActor
 final class ViewerAudio {
-    var onInterruption: ((Error?) -> Void)?
+    var onInterruption: ((AudioStop) -> Void)?
     var emit: ((Data) -> Void)?
     var starts = 0
     var playing = false
     var received: [Data] = []
-    func startListening() throws { playing = true }
+    var route = AudioRoute([(AudioRoute.builtInSpeaker, "Speaker")])
+    var lastRoute = AudioRoute()
+    var refusal: ListeningRefusal?
+    func startListening(avoidingSpeaker: Bool = false) throws {
+        if let refusal { throw refusal }
+        playing = true
+        lastRoute = route
+    }
     func stopListening() { playing = false }
     func play(_ bytes: Data) { received.append(bytes) }
     func startMicrophone(send: @escaping (Data) -> Void) async throws { starts += 1; emit = send }
@@ -145,6 +163,11 @@ private extension HostCompanion {
         return port
     }
     var peer: CompanionLink? { link }
+    /// Every packet that really arrived, on its way to the production handler.
+    func watch(_ log: @escaping (CompanionMessage) -> Void) {
+        let forward = link?.onMessage
+        link?.onMessage = { log($0); forward?($0) }
+    }
     var source: MacAudioSource { audio }
     var sink: MicrophoneOutput { output }
     var canResize: Bool { lastResize.map { $0.duration(to: .now) >= .milliseconds(450) } ?? true }
@@ -159,6 +182,7 @@ private extension ViewerCompanion {
     func injectStaleStatus(_ value: CompanionStatus) { receive(.status(value)) }
     var device: ViewerAudio { audio }
     var channel: CompanionLink? { link }
+    func forgetDisplayChange() { displayChanged = nil }
     var context: ShortcutContext {
         ShortcutContext(bundle: status.bundleID, manual: .general, paths: menuPaths)
     }
@@ -191,6 +215,8 @@ private final class CompanionSessionTests {
     lazy var host = HostCompanion(displays: displays)
     let viewer = ViewerCompanion()
     let sample = SampleFeature()
+    var macFocus: UInt32?
+    var focusReads = 0
     let certificate = URL(fileURLWithPath: CommandLine.arguments[1])
     // Parsing fixture only. Zero EC point and dummy signature, no private key.
     var alternateSerial = false
@@ -211,7 +237,7 @@ private final class CompanionSessionTests {
 
     static func main() async {
         // Independent of the main actor, so a stalled callback cannot hang CI.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 65) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + 110) {
             FileHandle.standardError.write(Data("Companion session watchdog expired\n".utf8))
             exit(2)
         }
@@ -244,6 +270,13 @@ private final class CompanionSessionTests {
         try check(!fingerprint.isEmpty, "invalid PEM fixture")
         try pem.write(to: certificate, atomically: true, encoding: .utf8)
         host.register(sample)
+        let audioStop = AudioStopFeature()
+        host.register(audioStop)
+        host.onAudioStop = { audioStop.report(MacAudioStop($0)) }
+        host.register(FocusDisplayFeature(every: .milliseconds(40)) { [weak self] in
+            self?.focusReads += 1
+            return self?.macFocus
+        })
         try await pair()
         try await features()
         try await copyText()
@@ -254,6 +287,11 @@ private final class CompanionSessionTests {
         try await disconnect()
         try await leaseExpiry()
         try await directReplacement()
+        try await rotation()
+        try await resumeListening()
+        try await focusedDisplay()
+        try await workspaceStart()
+        try await olderViewer()
         try await terminate()
     }
 
@@ -391,10 +429,10 @@ private final class CompanionSessionTests {
     }
 
     func adaptive() async throws {
-        viewer.resize(landscape, starting: true)
+        viewer.resizeNow(landscape, starting: true)
         try await wait("adaptive begin") { viewer.status.displayID == displays.id && !viewer.resizing }
         try check(displays.sizes.count == 1 && displays.sizes[0] == (1280, 1.6), "initial display geometry")
-        viewer.resize(portrait)
+        viewer.viewportChanged(portrait, automatic: true)
         try await wait("adaptive resize acknowledgement") { displays.sizes.count >= 2 && !viewer.resizing }
         try check(displays.sizes.count == 2 && displays.sizes[1] == (960, 0.625) &&
                   viewer.status.displayID == displays.id, "portrait geometry")
@@ -406,7 +444,7 @@ private final class CompanionSessionTests {
 
     func startWorkspace() async throws {
         try await wait("resize cooldown") { host.canResize }
-        viewer.resize(landscape, starting: true)
+        viewer.resizeNow(landscape, starting: true)
         try await wait("temporary workspace") {
             displays.isAdaptive && viewer.status.displayID == displays.id && !viewer.resizing
         }
@@ -451,7 +489,7 @@ private final class CompanionSessionTests {
         }
         try check(viewer.device.emit == nil && !host.sink.active && !viewer.status.defaultInput &&
                   viewer.listening && KeyClicks.shared.isMuted, "microphone loss affected playback")
-        host.source.onInterruption?(nil)
+        host.source.onInterruption?(SourceFailure.route)
         try await wait("source interruption") { !viewer.listening && !viewer.status.listening }
         try checkSilent()
     }
@@ -477,7 +515,7 @@ private final class CompanionSessionTests {
         let peer = host.peer
         let oldMic = viewer.device.emit
         let oldSource = host.source.emit
-        viewer.resize(portrait)
+        viewer.viewportChanged(portrait, automatic: true)
         viewer.pause()
         try await wait("paused duplex session") { !host.connected && host.hasLease }
         try checkSilent()
@@ -552,13 +590,303 @@ private final class CompanionSessionTests {
         try checkSilent()
     }
 
+    func packets() -> () -> [CompanionMessage] {
+        var log: [CompanionMessage] = []
+        host.watch { message in
+            switch message {
+            case .resize, .restore, .listen, .microphone, .feature: log.append(message)
+            default: break
+            }
+        }
+        return { log }
+    }
+
+    /// F04: turning the phone changes nothing on the Mac until someone asks.
+    func rotation() async throws {
+        try await startWorkspace()
+        viewer.setListening(true, quiet: true)
+        try await wait("audio before rotation") { viewer.status.listening }
+        let sent = packets()
+        let (created, resized, restores) = (displays.created, displays.sizes.count, displays.restores)
+        var sequence: [Data] = []
+        viewer.device.received = []
+        func play() {
+            let next = Data([UInt8(sequence.count), 1])
+            sequence.append(next)
+            host.source.emit?(next)
+        }
+        let keyboard = AdaptiveRequest(size: CGSize(width: 500, height: 420), longEdge: 1280, followsViewport: true)!
+        for turn in 0..<15 {
+            let shape = turn < 10 ? (turn.isMultiple(of: 2) ? portrait : landscape)
+                                  : (turn.isMultiple(of: 2) ? keyboard : portrait)
+            viewer.viewportChanged(shape, automatic: false)
+            try check(viewer.offersResize(to: shape, monitorAttached: false) == (shape != landscape), "offer \(turn)")
+            play()
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        try await Task.sleep(for: .milliseconds(1300)) // Past the automatic delay.
+        play()
+        try await wait("unbroken audio") { viewer.device.received.count == sequence.count }
+        try check(viewer.device.received == sequence && viewer.listening && viewer.device.playing, "audio gap")
+        try check(sent().isEmpty && displays.sizes.count == resized && displays.created == created &&
+                  displays.restores == restores && !viewer.resizing, "rotation reached the Mac")
+
+        try await wait("resize cooldown") { host.canResize }
+        let taps = (0..<5).map { _ in viewer.resizeNow(portrait) }
+        try check(taps == [true, false, false, false, false], "repeated taps")
+        try check(!viewer.offersResize(to: landscape, monitorAttached: false), "offer while resizing")
+        try await wait("explicit resize") { !viewer.resizing && displays.sizes.count == resized + 1 }
+        try check(sent() == [.resize(longEdge: portrait.longEdge, aspect: portrait.aspect)] &&
+                  viewer.appliedRequest == portrait && !viewer.offersResize(to: portrait, monitorAttached: false),
+                  "one explicit resize")
+        // Too soon after the last one: the Mac refuses and keeps the display.
+        try check(viewer.resizeNow(landscape), "second resize not sent")
+        try await wait("refused resize") { !viewer.resizing }
+        try check(viewer.appliedRequest == portrait && viewer.offersResize(to: landscape, monitorAttached: false) &&
+                  viewer.notice != nil && displays.sizes.count == resized + 1, "refusal must offer the button again")
+        try await Task.sleep(for: .milliseconds(1300))
+        try check(sent().count == 2, "refused resize was retried")
+
+        // Automatic matching sends once, after the shape settles.
+        for shape in [landscape, keyboard, landscape, keyboard, landscape] {
+            viewer.viewportChanged(shape, automatic: true)
+        }
+        try await wait("automatic resize") { displays.sizes.count == resized + 2 && !viewer.resizing }
+        try check(sent().count == 3 && viewer.appliedRequest == landscape, "automatic resize count")
+        viewer.setListening(false, quiet: false)
+        viewer.restoreDisplay()
+        try await wait("workspace restored") { viewer.status.displayID == nil && !viewer.resizing }
+        try check(viewer.resume == nil, "listening turned off by hand left a card")
+    }
+
+    /// F05: one tap, one listen request with the earlier choice, no microphone.
+    func resumeListening() async throws {
+        enum Cause: CaseIterable { case link, stream, display }
+        let expected: [Cause: AudioStop] = [.link: .unknown, .stream: .stream, .display: .display]
+        let speaker = AudioRoute([(AudioRoute.builtInSpeaker, "Speaker")])
+        for quiet in [true, false] {
+            for cause in Cause.allCases {
+                viewer.setListening(true, quiet: quiet)
+                viewer.setMicrophone(true, useAsDefault: false)
+                try await wait("audio before \(cause)") { viewer.status.listening && viewer.status.microphone }
+                let starts = viewer.device.starts
+                switch cause {
+                case .link:
+                    viewer.channel?.close()
+                    try check(!viewer.listening && viewer.state == .offline, "link loss left audio on")
+                case .stream:
+                    // Clear of the earlier display change.
+                    viewer.forgetDisplayChange()
+                    viewer.pause()
+                    try replaceCertificate()
+                case .display:
+                    try await wait("cooldown") { host.canResize }
+                    viewer.resizeNow(landscape, starting: true)
+                    try await wait("display change") { !viewer.resizing }
+                    viewer.pictureStopped(streaming: false, choosingDisplay: false)
+                    viewer.pause()
+                    try replaceCertificate()
+                }
+                try check(viewer.resume?.reason == expected[cause] && viewer.resume?.quiet == quiet &&
+                          viewer.resume?.hadMicrophone == true, "\(cause): \(String(describing: viewer.resume))")
+                try check(viewer.resumeListening() && viewer.resumeProblem == .waiting && !viewer.listening,
+                          "resume without a companion")
+                try await wait("lost session") { !host.connected }
+                try await attach()
+                try await Task.sleep(for: .milliseconds(60))
+                try check(!viewer.listening && viewer.resume != nil && viewer.resumeProblem == nil,
+                          "resumed by itself after \(cause)")
+                let sent = packets()
+                try check(viewer.resumeListening() && viewer.listening && viewer.resume == nil, "resume after \(cause)")
+                try await wait("audio after \(cause)") { viewer.status.listening }
+                _ = viewer.resumeListening()
+                try await Task.sleep(for: .milliseconds(60))
+                try check(sent() == [.listen(enabled: true, quiet: quiet)] && viewer.status.quiet == quiet &&
+                          viewer.device.starts == starts && !viewer.sharingMicrophone && !viewer.status.microphone,
+                          "\(cause), quiet \(quiet): \(sent())")
+            }
+        }
+
+        // Headphones disappeared. Ask before the speaker, twice if needed.
+        viewer.device.lastRoute = AudioRoute([("BluetoothA2DPOutput", "AirPods Pro")])
+        viewer.device.route = speaker
+        viewer.device.onInterruption?(.deviceLost)
+        viewer.device.onInterruption?(.background)
+        try check(viewer.resume?.reason == .deviceLost, "the first cause must stay")
+        try await wait("stopped on the Mac") { !viewer.status.listening }
+        var sent = packets()
+        try check(!viewer.resumeListening() && !viewer.listening && viewer.resume != nil, "speaker needs a yes")
+        viewer.device.route = AudioRoute([("Headphones", "Headphones")])
+        viewer.device.refusal = .speaker // Moved during activation.
+        try check(!viewer.resumeListening() && viewer.resume != nil, "route must be checked again")
+        viewer.device.refusal = .inUse
+        try check(viewer.resumeListening(allowSpeaker: true) && viewer.resumeProblem == .inUse && viewer.resume != nil,
+                  "busy audio must keep the card")
+        viewer.device.refusal = nil
+        viewer.device.route = speaker
+        try check(sent().isEmpty, "a refused resume reached the Mac")
+        try check(viewer.resumeListening(allowSpeaker: true) && viewer.resume == nil, "agreed to the speaker")
+        try await wait("audio on the speaker") { viewer.status.listening }
+
+        // The Mac's own reasons, and a host that cannot give one.
+        host.source.onInterruption?(SourceFailure.route)
+        try await wait("Mac output change") { viewer.resume?.reason == .macOutput }
+        host.source.refuses = true
+        try check(viewer.resumeListening(), "resume after Mac output change")
+        try await wait("refused capture") { viewer.resume?.reason == .permission && !viewer.listening }
+        sent = packets()
+        try await Task.sleep(for: .milliseconds(200))
+        try check(!sent().contains(.listen(enabled: true, quiet: false)), "retried after a refusal")
+        let report = host.onAudioStop
+        host.onAudioStop = nil
+        try check(viewer.resumeListening(), "second try")
+        try await wait("older host") { viewer.resume?.reason == .unknown }
+        host.onAudioStop = report
+        host.source.refuses = false
+
+        // A Mac that lost quiet mode still plays, and says so.
+        viewer.setListening(true, quiet: true)
+        viewer.stopMedia(because: .picture)
+        var limited = viewer.status
+        limited.supportsQuiet = false
+        viewer.injectStaleStatus(limited)
+        sent = packets()
+        try check(viewer.resumeListening() && viewer.notice != nil, "resume without quiet mode")
+        try await wait("plain audio") { sent().contains(.listen(enabled: true, quiet: false)) }
+
+        // Choosing another display is a short gap, not an end.
+        viewer.pictureStopped(streaming: true, choosingDisplay: true)
+        try check(viewer.listening && viewer.resume == nil, "display choice stopped audio at once")
+        viewer.pictureReturned()
+        // Stopped on purpose: dictation, the toggle and leaving.
+        viewer.stopMedia()
+        try check(viewer.resume == nil, "dictation left a card")
+        viewer.setListening(true, quiet: false)
+        viewer.stop()
+        try check(viewer.resume == nil, "leaving left a card")
+        try await wait("left") { host.idle }
+        try await attach()
+        try checkSilent()
+    }
+
+    /// F06: a display number, only while asked for, never to an older host.
+    func focusedDisplay() async throws {
+        let sent = packets()
+        try await Task.sleep(for: .milliseconds(150))
+        try check(focusReads == 0, "looked before the viewer asked")
+        macFocus = 2
+        viewer.wantsFocusedDisplay = true
+        try await wait("focused display") { viewer.focusedDisplay == 2 }
+        macFocus = nil // A password manager, for example.
+        try await wait("private app") { viewer.focusedDisplay == nil }
+        macFocus = 3
+        try await wait("third display") { viewer.focusedDisplay == 3 }
+        viewer.pause()
+        try check(viewer.focusedDisplay == nil, "stale display after a pause")
+        try await wait("paused") { !host.connected }
+        var reads = focusReads
+        try await Task.sleep(for: .milliseconds(150))
+        try check(focusReads == reads, "kept looking after the viewer left")
+        try await attach()
+        try await wait("asked again after the restart") { viewer.focusedDisplay == 3 }
+        viewer.wantsFocusedDisplay = false
+        try check(viewer.focusedDisplay == nil, "switched off but still pointing")
+        try await Task.sleep(for: .milliseconds(100))
+        reads = focusReads
+        try await Task.sleep(for: .milliseconds(150))
+        try check(focusReads == reads, "kept looking after it was switched off")
+        let asked = sent().filter { if case .feature("focus-display", _) = $0 { true } else { false } }.count
+        try check(asked == 3, "requests to the Mac: \(sent())")
+
+        var older = viewer.status
+        older.features = nil
+        viewer.injectStaleStatus(older)
+        viewer.wantsFocusedDisplay = true
+        viewer.wantsFocusedDisplay = false
+        let before = sent().count
+        try await Task.sleep(for: .milliseconds(100))
+        try check(sent().count == before && host.connected, "sent to a host without the feature")
+        viewer.stop()
+        try await wait("left the older host") { host.idle }
+        try await attach()
+    }
+
+    /// A viewer from before features decodes none of them and would hang up.
+    func olderViewer() async throws {
+        viewer.stop()
+        try await wait("newer viewer left") { host.idle }
+        guard let key = MemoryKey.load(account: MemoryKey.viewerAccount(address: Loopback.address)) else {
+            throw Failure(description: "missing pairing")
+        }
+        let old = CompanionLink(NWConnection(host: .init(Loopback.address), port: Loopback.port,
+                                             using: Loopback.parameters(key: key)))
+        var received: [CompanionMessage] = []
+        old.onMessage = { received.append($0) }
+        old.start()
+        defer { old.close() }
+        try await wait("older viewer link") { old.ready && host.peer != nil }
+        old.send(.attach(fingerprint: fingerprint))
+        old.send(.listen(enabled: true, quiet: false))
+        try await wait("older viewer audio") { host.status.listening }
+        macFocus = 2
+        host.source.onInterruption?(SourceFailure.route)
+        try await wait("older viewer issue") { received.contains(.issue(.audioUnavailable)) }
+        try await Task.sleep(for: .milliseconds(150))
+        let features = received.filter { if case .feature = $0 { true } else { false } }
+        try check(features.isEmpty && old.ready, "sent a feature nobody asked for: \(features)")
+        old.close()
+        try await wait("older viewer left") { host.idle }
+        try await attach()
+    }
+
+    /// B12: one display per connection, whatever the stream does afterwards.
+    func workspaceStart() async throws {
+        var machine = WorkspaceStart()
+        var streaming = true
+        func feed() {
+            let status = viewer.status
+            let refused = viewer.ready && !viewer.resizing && status.displayID == nil
+            let now = WorkspaceStart.Conditions(streaming: streaming, ready: viewer.ready,
+                supported: status.supportsDisplay, present: status.displayID != nil, request: landscape,
+                settled: refused || viewer.ready && status.displayID != nil)
+            if let request = machine.update(now, at: .now) { viewer.resizeNow(request, starting: true) }
+        }
+        func settle(_ message: String, until condition: () -> Bool) async throws {
+            try await wait(message) { feed(); return condition() }
+        }
+        let created = displays.created
+        try await wait("cooldown") { host.canResize }
+        machine.arm()
+        try await settle("started once") { viewer.status.displayID == displays.id && machine.phase == .done }
+        try check(displays.created == created + 1, "display count on connect")
+        for _ in 0..<2 {
+            streaming = false
+            viewer.pause()
+            feed()
+            try replaceCertificate()
+            streaming = true
+            machine.arm()
+            try await attach()
+            for _ in 0..<20 { feed(); try await Task.sleep(for: .milliseconds(20)) }
+        }
+        try check(displays.created == created + 1 && viewer.status.displayID == displays.id, "restart made another")
+        viewer.restoreDisplay()
+        try await settle("restored by hand") { viewer.status.displayID == nil && !viewer.resizing }
+        viewer.pause()
+        try await wait("paused after restore") { !host.connected }
+        try await attach()
+        for _ in 0..<25 { feed(); try await Task.sleep(for: .milliseconds(20)) }
+        try check(displays.created == created + 1 && !displays.isAdaptive, "started again without being asked")
+    }
+
     func terminate() async throws {
+        let restores = displays.restores
         try await startWorkspace()
         try await startAudio()
         NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
         try await wait("host termination") { host.stopped && viewer.state == .offline }
         try checkCleared(.offline)
-        try check(displays.restores == 4, "termination did not restore exactly once")
+        try check(displays.restores == restores + 1, "termination did not restore exactly once")
         viewer.forget()
         host.revoke()
         try checkCleared(.unpaired)
