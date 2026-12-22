@@ -472,10 +472,23 @@ struct GlassButtonStyle: ButtonStyle {
 private struct StreamSettingsMenu: View, Equatable {
     let session: StreamSession
     @Binding var practicing: Bool
+    #if os(iOS)
+    let priority: StreamPriorityControl
+    #endif
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.session === rhs.session }
 
     var body: some View {
+        #if os(iOS)
+        var settings = settings
+        settings.priority = priority
+        return settings
+        #else
+        settings
+        #endif
+    }
+
+    private var settings: StreamSettingsView {
         StreamSettingsView(onPracticeChange: { practicing = $0 }) { fps, bitrateKbps, maxDimension in
             session.sendControl(.setStreamSettings(
                 fps: fps,
@@ -486,6 +499,8 @@ private struct StreamSettingsMenu: View, Equatable {
             // Also reach the external-monitor session (the iPad's own is
             // paused in Trackpad mode). Read through `.shared` at call
             // time so this view still doesn't observe the controller.
+            priority.settingsEdited()
+            ExternalDisplayController.shared.temporarySettings = nil
             ExternalDisplayController.shared.applyStreamSettings(
                 fps: fps,
                 bitrateKbps: bitrateKbps,
@@ -769,6 +784,7 @@ struct StreamView: View {
     @State private var showCommands = false
     @StateObject private var companion = ViewerCompanion()
     @StateObject private var sharingEnd = SharingEnd()
+    @StateObject private var priority = StreamPriorityControl()
     @State private var showKeys = false
     @State private var compactChrome = false
     @AppStorage(ToolbarMode.key) private var toolbarMode = ToolbarMode.all
@@ -955,6 +971,7 @@ struct StreamView: View {
                                   monitorAttached: monitorAttached, identity: session.identity, sharingEndsAt: sharingEnd.endsAt)
             }
             .sharingEnd(sharingEnd, companion: companion, disconnect: session.disconnect)
+            .streamPriorityTrial(priority, companion: companion, session: session, external: external)
             .onChange(of: viewerPhase) { _, phase in
                 if phase != .active { watchPreviewEnabled = false }
                 if phase == .background {
@@ -2076,7 +2093,11 @@ struct StreamView: View {
 
     /// Stream quality menu (resolution / fps / bitrate).
     private var streamSettingsButton: some View {
+#if canImport(UIKit)
+        StreamSettingsMenu(session: session, practicing: $practicing, priority: priority).equatable()
+#else
         StreamSettingsMenu(session: session, practicing: $practicing).equatable()
+#endif
     }
 
     /// External monitor menu (what the monitor and iPad show), only while
@@ -2235,7 +2256,7 @@ struct StreamView: View {
         }
             .buttonStyle(.plain)
             .accessibilityLabel("Mac companion and connection status")
-            .accessibilityValue([statusText, session.identity.label].compactMap(\.self).joined(separator: ", "))
+            .accessibilityValue([statusText, priorityNote, session.identity.label].compactMap(\.self).joined(separator: ", "))
             .accessibilityFocused($controlsFocused)
     }
 
@@ -2309,6 +2330,14 @@ struct StreamView: View {
                 .font(.system(.caption, design: .rounded, weight: .medium))
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.9))
+#if canImport(UIKit)
+            if let priorityNote {
+                Text(priorityNote)
+                    .lineLimit(2).minimumScaleFactor(0.72)
+                    .font(.system(.caption2, design: .rounded))
+                    .foregroundStyle(.yellow)
+            }
+#endif
         }
         .padding(.horizontal, 10)
         .frame(minHeight: 36)
@@ -2319,6 +2348,17 @@ struct StreamView: View {
                 .strokeBorder(.white.opacity(0.12), lineWidth: 0.5)
         )
     }
+
+#if canImport(UIKit)
+    /// Only during the priority trial.
+    private var priorityNote: String? {
+        let id = monitorDrivesInput ? external.monitorDisplayID : selectedDisplayID
+        let display = pillSession.availableDisplays.first { $0.id == id }
+        guard priority.isReduced(picture: pillSession.canvasSize,
+                                 display: display.map { CGSize(width: $0.width, height: $0.height) }) else { return nil }
+        return String(localized: "Detail reduced by the connection.")
+    }
+#endif
 
     private var statusColor: Color {
         switch pillSession.state {
@@ -2344,6 +2384,11 @@ struct StreamView: View {
             // Host pipeline delay (capture → encode done), shown only
             // when the host emits FrameTiming (FLUX_FRAME_TIMING set).
             let pd = pillSession.stats.hostPdMs.map { " · pd \(Int($0.rounded()))ms" } ?? ""
+#if canImport(UIKit)
+            if let detail = priority.detail(picture: pillSession.canvasSize, fps: pillSession.stats.presentedFps) {
+                return "\(detail)\(rtt)"
+            }
+#endif
             return "\(fps) fps\(rtt)\(pd)"
         case .connecting: return String(localized: "Connecting…")
         case .disconnected: return String(localized: "Disconnected")

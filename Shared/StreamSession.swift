@@ -197,6 +197,8 @@ public final class StreamSession: ObservableObject {
         public var framesDecoded: UInt64 = 0
         public var bytesReceived: UInt64 = 0
         public var currentFps: Double = 0
+        /// Pictures that reached the glass in the last second.
+        public var presentedFps: Double = 0
         /// Host pipeline delay (capture → encode done), in ms, rolling.
         /// Only populated when the host emits FrameTiming (FLUX_FRAME_TIMING).
         /// `nil` until the first correlated frame arrives, so the HUD can
@@ -321,6 +323,7 @@ public final class StreamSession: ObservableObject {
         /// previous display can still be presented, but proves nothing.
         var recent: [UInt64] = []
         var presented: (captureUs: UInt64, time: TimeInterval)?
+        var presentedCount = 0
         var covered = false
 
         mutating func forgetFrames() {
@@ -388,6 +391,10 @@ public final class StreamSession: ObservableObject {
     /// a secondary session (external monitor) so it doesn't overwrite the
     /// user's preferences.
     public var persistsStreamSettings = true
+
+    /// Asked for each Welcome before that happens. False leaves the stored
+    /// settings alone. See StreamPriority.
+    var storesWelcome: ((_ fps: Int, _ maxDimension: Int) -> Bool)?
 
     /// Invoked serially on the decoder thread. The renderer must be safe
     /// to call off-main and must not synchronously wait for the main actor.
@@ -552,11 +559,12 @@ public final class StreamSession: ObservableObject {
             guard let self else { timer.invalidate(); return }
             MainActor.assumeIsolated {
                 guard self.pixelConnection === conn else { return }
-                let n = self.output.withLock { state in
-                    defer { state.count = 0 }
-                    return state.count
+                let (n, presented) = self.output.withLock { state in
+                    defer { state.count = 0; state.presentedCount = 0 }
+                    return (state.count, state.presentedCount)
                 }
                 self.stats.currentFps = Double(n)
+                self.stats.presentedFps = Double(presented)
                 self.stats.framesDecoded += UInt64(n)
             }
         }
@@ -637,7 +645,10 @@ public final class StreamSession: ObservableObject {
 
     /// The renderer calls this off the main thread once a frame was on the glass.
     nonisolated func picturePresented(captureUs: UInt64, at time: TimeInterval) {
-        output.withLock { $0.present(captureUs, at: time) }
+        output.withLock {
+            $0.presentedCount += 1
+            $0.present(captureUs, at: time)
+        }
     }
 
     private func checkFreshness(at now: TimeInterval) {
@@ -1913,7 +1924,8 @@ public final class StreamSession: ObservableObject {
                     // Two-way settings: adopt the host's current settings into
                     // the picker (the host is the source of truth). Only when
                     // the host actually reports them — older hosts omit them.
-                    if session.persistsStreamSettings, let hostFps = fps {
+                    if session.persistsStreamSettings, let hostFps = fps,
+                       session.storesWelcome?(hostFps, dimension) ?? true {
                         UserDefaults.standard.set(hostFps, forKey: "stream.fps")
                         if let hostBitrate = bitrate {
                             UserDefaults.standard.set(hostBitrate, forKey: "stream.bitrateKbps")

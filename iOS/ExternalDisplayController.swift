@@ -566,10 +566,17 @@ final class ExternalDisplayController: ObservableObject {
             ?? displays.first)?.id
     }
 
+    /// A preset that lasts for one session. See StreamPriority.
+    var temporarySettings: (fps: UInt32, bitrateKbps: UInt32, maxDimension: UInt32)?
+
     /// Mirror the viewer's persisted stream settings (StreamSettingsView
     /// keys and defaults) onto the monitor connection, as the iPad
     /// session does on connect.
     private func applyStreamSettings() {
+        if let preset = temporarySettings {
+            applyStreamSettings(fps: preset.fps, bitrateKbps: preset.bitrateKbps, maxDimension: preset.maxDimension)
+            return
+        }
         let defaults = UserDefaults.standard
         let fps = defaults.object(forKey: "stream.fps") as? Int ?? 30
         let bitrate = defaults.object(forKey: "stream.bitrateKbps") as? Int ?? 5_000
