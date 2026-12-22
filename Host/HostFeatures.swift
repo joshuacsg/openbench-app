@@ -31,5 +31,15 @@ enum HostFeatures {
         companion.register(TextSelection())
         companion.register(NearbyControls())
         HostFileTransfers.shared.install(on: companion)
+        let power = HostPowerActions(runner: PowerRunner(system: MacPowerSystem()))
+        power.follow(pairing: companion.$enabled)
+        power.runner.beforeSleep = { [weak companion, weak manager] in
+            companion?.stopAudio()
+            companion?.stopPhoneMicrophone()
+            manager?.sharedText.setSharing(false)
+            screenCover.restore(nil)
+            companion?.removeTemporaryDisplay()
+        }
+        companion.register(power)
     }
 }

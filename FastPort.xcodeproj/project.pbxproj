@@ -229,6 +229,16 @@
 		C28E5E7C0BFBC54D773D9C88 /* StreamPriority.swift in Sources */ = {isa = PBXBuildFile; fileRef = E779C125875D599C5F6A005B /* StreamPriority.swift */; };
 		CC08E68CAD7CBA3EB9E846A8 /* StreamPriorityControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B2E15DF47342F5CBDBB3551 /* StreamPriorityControl.swift */; };
 		92D0A0A18DDB68E3065216CB /* StreamPriorityTrial.swift in Sources */ = {isa = PBXBuildFile; fileRef = 787D3A57CCA4858DBD4BFAF5 /* StreamPriorityTrial.swift */; };
+		33CACA1CA3BA3F97F688505B /* HostPowerActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC96A1D37690A5410092E237 /* HostPowerActions.swift */; };
+		410218CA46E7264BC4200C42 /* HostPowerListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = 063D1A65F046CC94948A18D5 /* HostPowerListener.swift */; };
+		C69EDB6859299B8A1C42AF1A /* HostPowerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B21FBB9708B9998B1B767C61 /* HostPowerView.swift */; };
+		3DE8550A401CB10F135715CF /* MacPowerSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45EAC4F291EBE8315ADA7498 /* MacPowerSystem.swift */; };
+		E034EA98A05EF371EC4B3745 /* PowerRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5E9087D1C686AB81926409B /* PowerRunner.swift */; };
+		A0409EA2E85DFA5FA3A3B203 /* PowerAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC368E3AB55B5AF66E97AAAB /* PowerAction.swift */; };
+		918FC22DB55876F9F3D9510A /* PowerAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC368E3AB55B5AF66E97AAAB /* PowerAction.swift */; };
+		63AFBF5992F68470BC10E399 /* PowerLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9484840688E2A8007F24729C /* PowerLink.swift */; };
+		B7663EEC9A2E052A63CBD1C1 /* PowerSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C3ABF49D386E73188A498D7 /* PowerSection.swift */; };
+		CF995AF44267C9C82E974EFC /* ViewerPower.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4912AF0B25172315E1091A18 /* ViewerPower.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -463,6 +473,15 @@
 		E779C125875D599C5F6A005B /* StreamPriority.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/StreamPriority.swift"; sourceTree = SOURCE_ROOT; };
 		6B2E15DF47342F5CBDBB3551 /* StreamPriorityControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/StreamPriorityControl.swift"; sourceTree = SOURCE_ROOT; };
 		787D3A57CCA4858DBD4BFAF5 /* StreamPriorityTrial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/StreamPriorityTrial.swift"; sourceTree = SOURCE_ROOT; };
+		DC96A1D37690A5410092E237 /* HostPowerActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostPowerActions.swift"; sourceTree = SOURCE_ROOT; };
+		063D1A65F046CC94948A18D5 /* HostPowerListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostPowerListener.swift"; sourceTree = SOURCE_ROOT; };
+		B21FBB9708B9998B1B767C61 /* HostPowerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostPowerView.swift"; sourceTree = SOURCE_ROOT; };
+		45EAC4F291EBE8315ADA7498 /* MacPowerSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/MacPowerSystem.swift"; sourceTree = SOURCE_ROOT; };
+		A5E9087D1C686AB81926409B /* PowerRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/PowerRunner.swift"; sourceTree = SOURCE_ROOT; };
+		DC368E3AB55B5AF66E97AAAB /* PowerAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/PowerAction.swift"; sourceTree = SOURCE_ROOT; };
+		9484840688E2A8007F24729C /* PowerLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/PowerLink.swift"; sourceTree = SOURCE_ROOT; };
+		1C3ABF49D386E73188A498D7 /* PowerSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/PowerSection.swift"; sourceTree = SOURCE_ROOT; };
+		4912AF0B25172315E1091A18 /* ViewerPower.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerPower.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -585,6 +604,8 @@
 				67BBCD834F4A606E59C49683 /* ViewerMenuSearch.swift */,
 				6B2E15DF47342F5CBDBB3551 /* StreamPriorityControl.swift */,
 				787D3A57CCA4858DBD4BFAF5 /* StreamPriorityTrial.swift */,
+				1C3ABF49D386E73188A498D7 /* PowerSection.swift */,
+				4912AF0B25172315E1091A18 /* ViewerPower.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -628,6 +649,8 @@
 				1203ACDE968476728FEDD8A6 /* PictureDiff.swift */,
 				45C558A65975C39073DC6E4E /* ScreenCoverMessage.swift */,
 				E779C125875D599C5F6A005B /* StreamPriority.swift */,
+				DC368E3AB55B5AF66E97AAAB /* PowerAction.swift */,
+				9484840688E2A8007F24729C /* PowerLink.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -692,6 +715,11 @@
 				429A2EFCBE5FD4029655D412 /* SharedJob.swift */,
 				BFF11E078FBF7B217CC36397 /* TextSelection.swift */,
 				34B2D69BAA7A3921ED2283B1 /* StreamPriorityFeature.swift */,
+				DC96A1D37690A5410092E237 /* HostPowerActions.swift */,
+				063D1A65F046CC94948A18D5 /* HostPowerListener.swift */,
+				B21FBB9708B9998B1B767C61 /* HostPowerView.swift */,
+				45EAC4F291EBE8315ADA7498 /* MacPowerSystem.swift */,
+				A5E9087D1C686AB81926409B /* PowerRunner.swift */,
 			);
 			path = Host;
 			sourceTree = "<group>";
@@ -1026,6 +1054,9 @@
 				2930DDB5589491EACE17D349 /* StreamPriority.swift in Sources */,
 				CC08E68CAD7CBA3EB9E846A8 /* StreamPriorityControl.swift in Sources */,
 				92D0A0A18DDB68E3065216CB /* StreamPriorityTrial.swift in Sources */,
+				A0409EA2E85DFA5FA3A3B203 /* PowerAction.swift in Sources */,
+				B7663EEC9A2E052A63CBD1C1 /* PowerSection.swift in Sources */,
+				CF995AF44267C9C82E974EFC /* ViewerPower.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1139,6 +1170,13 @@
 				DCF5AA0D855C7C4DE849F38C /* ScreenCoverMessage.swift in Sources */,
 				B8956FB3DCD97FD159B189B5 /* StreamPriorityFeature.swift in Sources */,
 				C28E5E7C0BFBC54D773D9C88 /* StreamPriority.swift in Sources */,
+				33CACA1CA3BA3F97F688505B /* HostPowerActions.swift in Sources */,
+				410218CA46E7264BC4200C42 /* HostPowerListener.swift in Sources */,
+				C69EDB6859299B8A1C42AF1A /* HostPowerView.swift in Sources */,
+				3DE8550A401CB10F135715CF /* MacPowerSystem.swift in Sources */,
+				E034EA98A05EF371EC4B3745 /* PowerRunner.swift in Sources */,
+				918FC22DB55876F9F3D9510A /* PowerAction.swift in Sources */,
+				63AFBF5992F68470BC10E399 /* PowerLink.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

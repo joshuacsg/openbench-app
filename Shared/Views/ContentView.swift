@@ -800,6 +800,7 @@ struct StreamView: View {
     @StateObject private var macFiles = MacFiles()
     @StateObject private var recall = ViewRecall()
     @StateObject private var priority = StreamPriorityControl()
+    @StateObject private var power = ViewerPower()
     @State private var showKeys = false
     @State private var compactChrome = false
     @AppStorage(ToolbarMode.key) private var toolbarMode = ToolbarMode.all
@@ -1002,6 +1003,7 @@ struct StreamView: View {
                 CompanionSettings(companion: companion, profile: $profile, name: host.displayName,
                                   displays: session.availableDisplays, request: adaptiveRequest,
                                   monitorAttached: monitorAttached, identity: session.identity, sharingEndsAt: sharingEnd.endsAt,
+                                  power: power,
                                   check: RemoteCheckSource(session: session, mac: host.name,
                                                            displayID: selectedDisplayID ?? (session.availableDisplays.count == 1
                                                                ? session.availableDisplays.first?.id : nil)),
@@ -1012,6 +1014,7 @@ struct StreamView: View {
                               again: macFiles.fetcher.askForSelection)
             }
             .sharingEnd(sharingEnd, companion: companion, disconnect: session.disconnect)
+            .powerNotice(power, companion: companion, session: session, sheet: $showCompanion)
             .modifier(FailureRecording(companion: companion, session: session))
             .streamPriorityTrial(priority, companion: companion, session: session, external: external)
             .onChange(of: viewerPhase) { _, phase in

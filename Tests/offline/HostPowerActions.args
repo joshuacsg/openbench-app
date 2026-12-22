@@ -1,0 +1,17 @@
+-import-objc-header
+Host/CGVirtualDisplayPrivate.h
+Host/VirtualDisplay.swift
+Host/VirtualDisplayManager.swift
+Shared/CompanionLink.swift
+Shared/HostIdentity.swift
+Shared/PowerAction.swift
+Host/HostCompanion.swift
+Host/MacAudioSource.swift
+Host/MicrophoneOutput.swift
+Host/MacCommands.swift
+Host/LocalOwner.swift
+Host/PowerRunner.swift
+Host/HostPowerActions.swift
+Host/MacPowerSystem.swift
+Tests/FakePowerSystem.swift
+Tests/HostPowerActionsTests.swift

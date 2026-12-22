@@ -9,6 +9,7 @@ struct CompanionSettings: View {
     let monitorAttached: Bool
     let identity: HostIdentity
     var sharingEndsAt: Date? = nil
+    var power: ViewerPower? = nil
     let check: RemoteCheckSource
     let files: MacFiles
     let metered: Bool
@@ -50,6 +51,7 @@ struct CompanionSettings: View {
                     sound
                     mic
                 }
+                if let power { PowerSection(power: power, viewOnly: companion.viewOnly) }
                 if companion.state != .unpaired && companion.state != .missingCertificate {
                     Section {
                         Button("Forget pairing", role: .destructive) { confirmingForget = true }

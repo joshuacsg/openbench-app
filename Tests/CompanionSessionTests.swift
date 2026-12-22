@@ -382,6 +382,7 @@ private final class CompanionSessionTests {
         try await media()
         try await stopsOnTheMac()
         try await endTime()
+        try await power()
         try await restart()
         try await disconnect()
         try await leaseExpiry()
@@ -500,6 +501,184 @@ private final class CompanionSessionTests {
         (displays.sizes, displays.restores) = (sizes, restores)
     }
 
+    let mac = FakePowerSystem()
+    var powerClock = Duration.zero
+    var powerActions: HostPowerActions?
+
+    /// B08 over the real link, with a Mac that only counts.
+    func power() async throws {
+        let (sizes, restores) = (displays.sizes, displays.restores)
+        let phone = ViewerPower(patience: .milliseconds(600), sleepLimit: .seconds(3))
+        phone.use(viewer)
+        var outcomes: [ViewerPower.Outcome] = []
+        let watching = phone.$report.sink { if let outcome = $0?.outcome { outcomes.append(outcome) } }
+        defer { watching.cancel(); viewer.onFeature(PowerWire.feature, nil); viewer.acceptsInput = { true } }
+        var asked = 0
+        // The link stays open through every pause below.
+        host.watch { if case .feature(PowerWire.feature, _) = $0 { asked += 1 } }
+
+        // A Mac from before this feature is never sent it.
+        phone.refresh()
+        phone.perform(.lock)
+        try await Task.sleep(for: .milliseconds(150))
+        try check(asked == 0 && phone.allowed.isEmpty && outcomes.isEmpty && viewer.ready, "sent to an older Mac")
+
+        let suite = "companion-session-\(UUID().uuidString)"
+        let defaults = Foundation.UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var limits = PowerRunner.Limits()
+        limits.lockConfirmation = .milliseconds(300)
+        limits.fallingAsleep = .milliseconds(300)
+        limits.beforeSleep = .milliseconds(100)
+        let runner = PowerRunner(system: mac, limits: limits) { [unowned self] in .now.advanced(by: powerClock) }
+        runner.beforeSleep = { [unowned self] in
+            host.stopAudio()
+            host.stopPhoneMicrophone()
+            host.removeTemporaryDisplay()
+        }
+        let actions = HostPowerActions(runner: runner, defaults: defaults) { _ in true }
+        actions.follow(pairing: host.$enabled)
+        host.register(actions)
+        powerActions = actions
+        func again() async throws {
+            viewer.pause()
+            try await wait("paused host") { !host.connected }
+            try await attach()
+        }
+        try await again()
+        try check(viewer.supports(PowerWire.feature), "not advertised")
+        phone.refresh()
+        try await wait("the Mac's list") { asked == 1 }
+        phone.perform(.lock)
+        phone.perform(.sleep)
+        try await Task.sleep(for: .milliseconds(150))
+        try check(asked == 1 && phone.allowed.isEmpty && outcomes.isEmpty, "offered without consent")
+
+        await actions.allow(.lock)
+        try await wait("lock offered") { phone.allowed == [.lock] }
+        phone.perform(.sleep)
+        // These act on the Mac, so a stale picture stops them before they leave,
+        // also between the two steps.
+        viewer.acceptsInput = { false }
+        phone.perform(.lock)
+        try check(outcomes == [.stale], "stale picture \(outcomes)")
+        try await Task.sleep(for: .milliseconds(100))
+        try check(asked == 1 && mac.calls == 0, "sent over a stale picture")
+        var gate = [true, false]
+        viewer.acceptsInput = { gate.removeFirst() }
+        phone.perform(.lock)
+        try await wait("late refusal") { !phone.busy }
+        try check(outcomes == [.stale, .asking, .stale] && asked == 2 && mac.calls == 0, "ran over a stale picture")
+        viewer.acceptsInput = { true }
+
+        outcomes = []
+        phone.perform(.lock)
+        phone.perform(.lock)
+        try await wait("locked") { !phone.busy }
+        try check(outcomes == [.asking, .requested, .confirmed] && mac.locks == 1 && asked == 4,
+                  "lock \(outcomes), \(mac.locks) calls, \(asked) packets")
+        phone.perform(.lock)
+        try await wait("pace") { !phone.busy }
+        try check(outcomes.last == .tooSoon && mac.locks == 1 && asked == 5, "ignored the pace")
+
+        // The link goes before the Mac can confirm.
+        mac.isLocked = false
+        mac.obeys = false
+        powerClock += .seconds(10)
+        phone.perform(.lock)
+        try await wait("requested") { outcomes.last == .requested }
+        viewer.pause()
+        try check(outcomes.last == .noAnswer && !phone.busy && phone.allowed.isEmpty, "lost link \(outcomes)")
+        try check(phone.hasSection, "the warning went away with the buttons")
+        try await Task.sleep(for: .milliseconds(400))
+        try await again()
+        try await wait("offered again") { phone.allowed == [.lock] }
+        try check(mac.locks == 2 && !phone.busy && outcomes.last == .noAnswer, "repeated after a reconnect")
+
+        // Refused by macOS: awake, and an ordinary loss later is not a sleep.
+        await actions.allow(.sleep)
+        try await wait("sleep offered") { phone.allowed == [.lock, .sleep] }
+        powerClock += .seconds(10)
+        phone.perform(.sleep)
+        try await wait("awake") { !phone.busy }
+        try check(outcomes.last == .failed && mac.sleeps == 1 && !phone.streamLost() && !phone.slept, "awake \(outcomes)")
+
+        // The link goes, the stream stays, and nobody says what happened.
+        mac.obeys = true
+        powerClock += .seconds(10)
+        phone.perform(.sleep)
+        try await wait("sleep requested") { outcomes.last == .requested }
+        viewer.pause()
+        try check(phone.hasSection && outcomes.last == .requested, "lost link after sleep \(outcomes)")
+        try await wait("no word") { !phone.busy }
+        try check(outcomes.last == .noAnswer && !phone.streamLost(), "kept saying requested \(outcomes)")
+        try await again()
+        try await wait("offered again") { phone.allowed == [.lock, .sleep] }
+
+        // View only has its own words, because trying again can't help.
+        viewer.acceptsInput = { [unowned self] in !viewer.viewOnly } // As StreamSession.admitInput() does.
+        powerClock += .seconds(10)
+        let calls = mac.calls
+        engine.viewOnly = true
+        try await wait("view only") { viewer.viewOnly }
+        let packets = asked
+        phone.perform(.lock)
+        try check(outcomes.last == .viewOnly && !phone.busy, "view only \(outcomes)")
+        // A viewer that ignores the notice gets nothing either.
+        viewer.send(PowerWire.Request.ask(id: UUID(), action: .lock), to: PowerWire.feature)
+        try await wait("refused by the Mac") { asked == packets + 1 }
+        engine.viewOnly = false
+        try await wait("view only lifted") { !viewer.viewOnly }
+        // Switched on while the first or the second step is on its way.
+        for (step, outcome) in [(1, ViewerPower.Outcome.viewOnly), (2, .noAnswer)] {
+            var steps = 0
+            viewer.acceptsInput = { [unowned self] in
+                steps += 1
+                if steps == step { engine.viewOnly = true }
+                return true
+            }
+            phone.perform(.lock)
+            try await wait("no lock in view only") { !phone.busy }
+            try check(steps == step && mac.calls == calls && outcomes.last == outcome, "step \(step) in view only \(outcomes)")
+            engine.viewOnly = false
+            try await wait("view only lifted") { !viewer.viewOnly }
+        }
+
+        // The owner takes back the last consent after the question was asked.
+        actions.withdraw(.sleep)
+        try await wait("one left") { phone.allowed == [.lock] }
+        var last = [true]
+        viewer.acceptsInput = { [unowned self] in
+            if last.popLast() == true { DispatchQueue.main.async { self.powerActions?.withdraw(.lock) } }
+            return true
+        }
+        phone.perform(.lock)
+        try await wait("refused") { !phone.busy && phone.allowed.isEmpty }
+        try check(outcomes.last == .refused && phone.hasSection && mac.calls == calls, "refusal hidden \(outcomes)")
+        viewer.acceptsInput = { true }
+        for action in PowerAction.allCases { await actions.allow(action) }
+        try await wait("both offered") { phone.allowed == [.lock, .sleep] }
+
+        try await startWorkspace()
+        try await startAudio()
+        powerClock += .seconds(10)
+        phone.perform(.sleep)
+        try await wait("asleep") { mac.sleeps == 3 }
+        try check(outcomes.last == .requested && !displays.isAdaptive, "sleep \(outcomes)")
+        try checkSilent()
+        viewer.pause()
+        try check(phone.streamLost() && phone.slept && phone.report == nil, "loss without its reason")
+        try check(!phone.streamLost(), "a second loss was called sleep")
+        phone.streamStarted()
+        try check(!phone.slept && mac.calls == 5, "unexpected calls")
+
+        await actions.allow(.lock)
+        try await wait("paused host") { !host.connected }
+        try await attach()
+        try await startWorkspace()
+        (displays.sizes, displays.restores) = (sizes, restores)
+    }
+
     func lostDevice() async throws {
         let account = MemoryKey.viewerAccount(address: Loopback.address)
         func start() async throws {
@@ -517,10 +696,16 @@ private final class CompanionSessionTests {
         busy.stop()
         busy.attach(address: Loopback.address, fingerprint: fingerprint)
 
+        guard let powerActions else { throw Failure(description: "power test order") }
+        for action in PowerAction.allCases { await powerActions.allow(action) }
+        try check(powerActions.consents == [.lock, .sleep], "consents")
+        let calls = mac.calls
+
         let began = ContinuousClock.now
         host.stop()
         try check(!host.isListening, "listener survived")
         try check(host.revoke() && host.keyPresence == .absent, "key survived")
+        try check(powerActions.consents.isEmpty, "a lost device kept lock or sleep")
         try await wait("both links closed") { viewer.state == .offline && busy.channel == nil }
         try check(began.duration(to: .now) < .seconds(1), "links closed late")
         busy.stop()
@@ -539,6 +724,7 @@ private final class CompanionSessionTests {
         guard let next = host.pairingCode(address: Loopback.address), next != code else {
             throw Failure(description: "paired again with the old key")
         }
+        try check(powerActions.paired && powerActions.consents.isEmpty && mac.calls == calls, "a new pairing inherited consent")
         try await start()
         try await refused(10)
 
