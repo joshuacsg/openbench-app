@@ -319,16 +319,20 @@ struct SendToMacMenu: View {
         .disabled(loading)
         // Menu items are transient. Present from the persistent toolbar item.
         .photosPicker(isPresented: $photos, selection: $selection, matching: source.filter)
-        .task(id: selection) {
-            guard let selection else { return }
+        .onChange(of: selection) { _, picked in
+            guard let picked else { return }
             loading = true
-            defer { loading = false; self.selection = nil }
-            do {
-                guard let media = try await selection.loadTransferable(type: SelectedMedia.self) else {
-                    throw AttachmentFailure.unreadable
-                }
-                if !Task.isCancelled { stage(media.item) }
-            } catch { if !Task.isCancelled { warning = error.localizedDescription } }
+            // Not tied to this view: the toolbar can move this button while a
+            // picture is still loading.
+            Task {
+                defer { loading = false; selection = nil }
+                do {
+                    guard let media = try await picked.loadTransferable(type: SelectedMedia.self) else {
+                        throw AttachmentFailure.unreadable
+                    }
+                    stage(media.item)
+                } catch { warning = error.localizedDescription }
+            }
         }
         .fileImporter(isPresented: $files, allowedContentTypes: [.item]) { result in
             loading = true
