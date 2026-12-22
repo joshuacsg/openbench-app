@@ -34,8 +34,9 @@ final class SharedJobModel: ObservableObject {
             ended = false
             job = status
         case .ended(let id):
-            // Without an ID nothing was shared to begin with.
-            if job != nil, id == nil || id == job?.id { ended = true }
+            // An answer about another job says nothing about this one.
+            guard id == nil || id == job?.id else { return }
+            if job != nil { ended = true }
             job = nil
         case .windowResult(let id, let shown):
             guard id == job?.id else { return }

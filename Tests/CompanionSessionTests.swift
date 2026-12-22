@@ -211,7 +211,7 @@ private final class CompanionSessionTests {
 
     static func main() async {
         // Independent of the main actor, so a stalled callback cannot hang CI.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 65) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + 240) {
             FileHandle.standardError.write(Data("Companion session watchdog expired\n".utf8))
             exit(2)
         }
@@ -244,8 +244,10 @@ private final class CompanionSessionTests {
         try check(!fingerprint.isEmpty, "invalid PEM fixture")
         try pem.write(to: certificate, atomically: true, encoding: .utf8)
         host.register(sample)
+        try installFiles()
         try await pair()
         try await features()
+        try await files()
         try await copyText()
         try await actions()
         try await adaptive()
@@ -255,6 +257,7 @@ private final class CompanionSessionTests {
         try await leaseExpiry()
         try await directReplacement()
         try await terminate()
+        try filesRevoked()
     }
 
     func features() async throws {

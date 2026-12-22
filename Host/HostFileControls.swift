@@ -46,8 +46,9 @@ struct HostFileControls: View {
     @ObservedObject private var fetch: FileFetchFeature
     private let jobs: SharedJobFeature
 
-    init(companion: HostCompanion, files: HostFileTransfers = .shared) {
+    init(companion: HostCompanion, files: HostFileTransfers? = nil) {
         self.companion = companion
+        let files = files ?? .shared
         (inbox, fetch, jobs) = (files.inbox, files.fetch, files.jobs)
     }
 
