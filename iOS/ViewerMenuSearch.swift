@@ -21,9 +21,15 @@ final class ViewerMenuSearch: ObservableObject {
     private var searchID: UUID?
     private var runID: UUID?
     private var waiting: Task<Void, Never>?
+    private var asked = ContinuousClock.now
     private let patience: Duration
+    /// The Mac forgets its results after 30 seconds.
+    private let freshness: Duration
 
-    init(patience: Duration = .seconds(4)) { self.patience = patience }
+    init(patience: Duration = .seconds(4), freshness: Duration = .seconds(25)) {
+        self.patience = patience
+        self.freshness = freshness
+    }
 
     func connect(_ send: @escaping (Message.Request) -> Bool) { self.send = send }
 
@@ -67,7 +73,7 @@ final class ViewerMenuSearch: ObservableObject {
     /// is part of the key, so results for another app are never kept.
     func search(_ text: String, app: String, delay: Duration = .milliseconds(250)) async {
         guard offered, let query = Message.query(text) else { return clear() }
-        guard shown != [app, query] else { return }
+        guard shown != [app, query] || asked.duration(to: .now) > freshness else { return }
         if shown?.first != app { phase = .idle }
         note = nil
         do { try await Task.sleep(for: delay) } catch { return }
@@ -78,6 +84,7 @@ final class ViewerMenuSearch: ObservableObject {
         let id = UUID()
         searchID = id
         shown = [app, query]
+        asked = .now
         if case .results = phase {} else { phase = .searching }
         guard send?(.search(id: id, query: query)) == true else { return phase = .unavailable }
         wait { [weak self] in

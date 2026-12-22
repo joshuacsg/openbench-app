@@ -192,12 +192,12 @@ final class NearbyControls: HostFeature {
     private var listing: Listing?
     private var forgetting: Task<Void, Never>?
 
-    init(access: Access = .live, option: HostOption = .nearbyControls,
+    init(access: Access? = nil, option: HostOption? = nil,
          now: @escaping () -> ContinuousClock.Instant = { .now }) {
-        self.access = access
-        self.option = option
+        self.access = access ?? .live
+        self.option = option ?? .nearbyControls
         self.now = now
-        option.onChange = { [weak self] in self?.optionChanged() }
+        self.option.onChange = { [weak self] in self?.optionChanged() }
     }
 
     func attached(_ reply: HostFeatureReply) { attach { reply.send($0) } }

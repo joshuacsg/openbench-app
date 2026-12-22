@@ -180,8 +180,8 @@ final class TextSelection: HostFeature {
     private var session: Session?
     private var send: ((TextSelectionMessage.State) -> Void)?
 
-    init(access: Access = .live, budget: Duration = .milliseconds(150)) {
-        self.access = access
+    init(access: Access? = nil, budget: Duration = .milliseconds(150)) {
+        self.access = access ?? .live
         self.budget = budget
     }
 

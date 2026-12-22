@@ -15,7 +15,7 @@ private enum MacAccessViewerTests {
     static func data<Value: Encodable>(_ value: Value) throws -> Data { try JSONEncoder().encode(value) }
 
     static func menus() async throws {
-        let model = ViewerMenuSearch(patience: .milliseconds(120))
+        let model = ViewerMenuSearch(patience: .milliseconds(120), freshness: .milliseconds(400))
         var sent: [MenuSearchMessage.Request] = []
         var linked = true
         model.connect { sent.append($0); return linked }
@@ -69,6 +69,14 @@ private enum MacAccessViewerTests {
         model.receive(nil)
         precondition(!model.offered && model.phase == .idle && model.note == nil)
         model.receive(try data(MenuSearchMessage.Reply.offered(true)))
+        // Old results are asked for again when the list is opened later.
+        await model.search("save", app: "org.example.Editor", delay: .zero)
+        let searches = sent.count
+        await model.search("save", app: "org.example.Editor", delay: .zero)
+        precondition(sent.count == searches)
+        try await Task.sleep(for: .milliseconds(450))
+        await model.search("save", app: "org.example.Editor", delay: .zero)
+        precondition(sent.count == searches + 1)
         linked = false
         await model.search("close", app: "org.example.Editor", delay: .zero)
         precondition(model.phase == .unavailable)

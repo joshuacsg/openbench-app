@@ -147,12 +147,12 @@ final class MenuSearch: HostFeature {
     private var listing: [UUID: Listed] = [:]
     private var forgetting: Task<Void, Never>?
 
-    init(access: Access = .live, option: HostOption = .menuSearch,
+    init(access: Access? = nil, option: HostOption? = nil,
          now: @escaping () -> ContinuousClock.Instant = { .now }) {
-        self.access = access
-        self.option = option
+        self.access = access ?? .live
+        self.option = option ?? .menuSearch
         self.now = now
-        option.onChange = { [weak self] in self?.optionChanged() }
+        self.option.onChange = { [weak self] in self?.optionChanged() }
     }
 
     func attached(_ reply: HostFeatureReply) { attach { reply.send($0) } }
