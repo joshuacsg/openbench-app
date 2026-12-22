@@ -29,6 +29,8 @@ enum Handoff {
         case refused(id: UUID, reason: Refusal)
         /// Attach now, on this link.
         case enter(id: UUID, view: HandoffView?)
+        /// To the device that handed over, or as the answer to `returning` if
+        /// its link broke before it heard this.
         case moved(name: String)
     }
 }

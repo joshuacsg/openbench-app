@@ -30,6 +30,8 @@ final class HostHandoff: ObservableObject, SessionDoor {
     /// The attached device's name, once it has proved which device it is.
     @Published private(set) var holderName: String?
     private(set) var owner = SessionOwner()
+    /// Where the last move went.
+    private var movedTo = ""
 
     private weak var companion: HostCompanion?
     private var reply: HostFeatureReply?
@@ -79,6 +81,7 @@ final class HostHandoff: ObservableObject, SessionDoor {
     // MARK: - The door
 
     var isOpen: Bool { owner.isFree }
+    var isKept: Bool { owner.isKept }
     var holder: String? { reply != nil && owner.askable != nil ? holderName : nil }
 
     func entered() {
@@ -137,11 +140,14 @@ final class HostHandoff: ObservableObject, SessionDoor {
         case .welcomeBack:
             waiting = Waiting(link: link, id: id, device: device, name: proof.name)
             tell(link, .enter(id: id, view: nil))
+        case .refused(.handedOver):
+            // Its link broke before the notice got there.
+            tell(link, .moved(name: holderName ?? movedTo))
         case .refused(let reason):
             let reason: Handoff.Refusal = switch reason {
             case .anotherRequest: .anotherRequest
             case .declined: .declined
-            case .unavailable, .replayed: .unavailable
+            case .unavailable, .replayed, .handedOver: .unavailable
             }
             tell(link, .refused(id: id, reason: reason))
         }
@@ -156,6 +162,7 @@ final class HostHandoff: ObservableObject, SessionDoor {
         // The last thing the old viewer hears.
         if before != waiting.device { reply?.send(Handoff.FromMac.moved(name: waiting.name)) }
         holderName = waiting.name
+        movedTo = waiting.name
         known.insert(waiting.device)
         schedule()
         return true

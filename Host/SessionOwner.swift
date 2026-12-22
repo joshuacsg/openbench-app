@@ -22,6 +22,8 @@ struct SessionOwner {
         let id: UUID
         let device: Device
         var deadline: Instant
+        /// Who was asked. Nil for a device that takes back its own place.
+        var from: Device?
     }
 
     enum Phase: Equatable {
@@ -49,7 +51,11 @@ struct SessionOwner {
         case refused(Refusal)
     }
 
-    enum Refusal: Equatable { case unavailable, anotherRequest, declined, replayed }
+    enum Refusal: Equatable {
+        case unavailable, anotherRequest, declined, replayed
+        /// It gave the place away, and may not have heard that the move happened.
+        case handedOver
+    }
 
     enum Expiry: Equatable {
         case unanswered(Request)
@@ -63,6 +69,8 @@ struct SessionOwner {
     private var movedHere = false
     private var used = Set<UUID>()
     private var declined: [Device: Instant] = [:]
+    /// Gave the place away and haven't had it since.
+    private var handedOver = Set<Device>()
 
     /// The one device that may act, if any.
     var controller: Device? {
@@ -96,6 +104,14 @@ struct SessionOwner {
     /// Whether any viewer may simply take the place.
     var isFree: Bool { phase == .free }
 
+    /// Nobody is attached, yet the place isn't free. Over within seconds.
+    var isKept: Bool {
+        switch phase {
+        case .kept, .moving(owner: nil, _): true
+        default: false
+        }
+    }
+
     var deadline: Instant? {
         switch phase {
         case .asked(_, let request), .moving(_, let request): request.deadline
@@ -116,7 +132,10 @@ struct SessionOwner {
 
     /// The attached viewer proved who it is. It can't become another device.
     mutating func identify(_ device: Device) -> Bool {
-        if phase == .owned(nil) { phase = .owned(device) }
+        if phase == .owned(nil) {
+            phase = .owned(device)
+            handedOver.remove(device)
+        }
         return askable == device
     }
 
@@ -154,12 +173,18 @@ struct SessionOwner {
         default: break
         }
         // Coming back on its own never disturbs anyone.
-        guard !returning else { return .refused(.unavailable) }
+        guard !returning else {
+            switch phase {
+            case .asked, .moving: return .refused(.anotherRequest) // Not settled yet.
+            default: return .refused(handedOver.contains(device) ? .handedOver : .unavailable)
+            }
+        }
         switch phase {
         case .asked, .moving: return .refused(.anotherRequest)
         case .owned(let owner?) where owner != device:
             if let until = declined[device], now < until { return .refused(.declined) }
-            phase = .asked(owner: owner, Request(id: id, device: device, deadline: now.advanced(by: Limit.answer)))
+            phase = .asked(owner: owner, Request(id: id, device: device, deadline: now.advanced(by: Limit.answer),
+                                                 from: owner))
             return .prompt
         default: return .refused(.unavailable)
         }
@@ -182,6 +207,8 @@ struct SessionOwner {
         guard case .moving(let owner, let request) = phase, request.id == id, now < request.deadline else { return false }
         phase = .owned(request.device)
         if owner != request.device { movedHere = true }
+        if let from = request.from { handedOver.insert(from) }
+        handedOver.remove(request.device)
         return true
     }
 

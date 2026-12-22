@@ -87,6 +87,8 @@ final class HostFeatureReply {
 protocol SessionDoor: HostFeature {
     /// False while the place is kept for a viewer whose link just broke.
     var isOpen: Bool { get }
+    /// Nobody is attached, but the place is spoken for during a few seconds.
+    var isKept: Bool { get }
     /// The attached device, if it can be asked to hand over.
     var holder: String? { get }
     func entered()
@@ -418,7 +420,8 @@ final class HostCompanion: ObservableObject {
                 return
             }
             guard let payload = try? JSONEncoder().encode(HostIdentityAnswer(
-                fingerprint: current, matches: asked == current, holder: self.door?.holder)) else { return }
+                fingerprint: current, matches: asked == current, holder: self.door?.holder,
+                kept: self.door?.isKept == true ? true : nil)) else { return }
             answered = true
             candidate.send(.feature(name: HostIdentityAnswer.feature, payload: payload))
         }

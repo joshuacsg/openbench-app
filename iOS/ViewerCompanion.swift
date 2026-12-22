@@ -147,9 +147,9 @@ final class ViewerCompanion: ObservableObject {
         retryNow()
     }
 
-    /// Another viewer has the link. `holder` is its name if it can be asked to
-    /// hand over. Returning true keeps this link open to wait on it. See Handoff.
-    var onBusy: (_ holder: String?) -> Bool = { _ in false }
+    /// Another viewer has the link, or its place is kept. Returning true keeps
+    /// this link open to wait on it. See Handoff.
+    var onBusy: (_ answer: HostIdentityAnswer) -> Bool = { _ in false }
     /// The Mac's packets while waiting. Nil once that link is gone.
     var onWaiting: (Data?) -> Void = { _ in }
     private var waiting = false
@@ -186,6 +186,7 @@ final class ViewerCompanion: ObservableObject {
     func standDown() {
         let old = link
         link = nil
+        waiting = false
         old?.close()
         for work in [retry, attachmentCheck, answering, verifying, resizeWork] { work?.cancel() }
         answering = nil
@@ -204,7 +205,7 @@ final class ViewerCompanion: ObservableObject {
         answering = nil
         if let answer, answer.matches, answer.fingerprint == fingerprint {
             waiting = true
-            if onBusy(answer.holder) { conclude(.verified); return }
+            if onBusy(answer) { conclude(.verified); return }
             waiting = false
         }
         link?.close()

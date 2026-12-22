@@ -43,6 +43,9 @@ final class ViewerHandoff: ObservableObject {
     private var attached = false
     private var arriving: HandoffView?
     private var lastHolder: String?
+    /// Nobody had the companion, but the Mac kept its place for a moment.
+    private var kept = false
+    private var comingBack: Task<Void, Never>?
     private var watching: AnyCancellable?
 
     init(name: String, identity: @escaping () -> DeviceIdentity? = DeviceIdentity.saved) {
@@ -65,6 +68,7 @@ final class ViewerHandoff: ObservableObject {
 
     /// These closures hold the view that owns this object.
     func release() {
+        comingBack?.cancel()
         currentView = { nil }
         hasPicture = { false }
         open = { _ in }
@@ -82,6 +86,7 @@ final class ViewerHandoff: ObservableObject {
 
     func cancel() {
         wanted = false
+        comingBack?.cancel()
         if let asking { companion?.sendWaiting(Handoff.FromViewer.cancel(id: asking), to: Handoff.feature) }
         asking = nil
         phase = holder.map { .elsewhere($0) } ?? .none
@@ -96,11 +101,17 @@ final class ViewerHandoff: ObservableObject {
     }
 
     /// Returns whether to keep waiting on this link.
-    private func busy(_ holder: String?) -> Bool {
-        lastHolder = holder
+    private func busy(_ answer: HostIdentityAnswer) -> Bool {
+        let holder = answer.holder
+        (lastHolder, kept) = (holder, answer.kept == true)
         arriving = nil
-        // It was ours until the link broke. The Mac may have kept the place.
-        if attached, movedTo == nil { return request(returning: true) }
+        // It was ours until the link broke. A kept place can be ours as well,
+        // from before this viewer was opened.
+        if movedTo == nil, attached || kept {
+            if request(returning: true) { return true }
+            if kept { comeBackSoon() }
+            return false
+        }
         guard wanted else {
             phase = holder.map { .elsewhere($0) } ?? .none
             return false
@@ -128,12 +139,8 @@ final class ViewerHandoff: ObservableObject {
         guard let id = asking else { return }
         guard let payload else {
             asking = nil
-            guard returning else { refuse(.interrupted); return }
             // The network may still be coming back, and so may this device.
-            Task { [weak companion] in
-                try? await Task.sleep(for: .seconds(1))
-                if companion?.state == .busy { companion?.retryNow() }
-            }
+            if returning { comeBackSoon() } else { refuse(.interrupted) }
             return
         }
         guard let message = try? JSONDecoder().decode(Handoff.FromMac.self, from: payload) else { return }
@@ -142,9 +149,20 @@ final class ViewerHandoff: ObservableObject {
             phase = .asking(holder ?? "", code: code)
         case .refused(id, let reason):
             asking = nil
-            // Somebody else has it by now. Coming back never asks them.
-            if returning { attached = false; phase = lastHolder.map { .elsewhere($0) } ?? .none } else { refuse(reason) }
             companion?.stopWaiting()
+            guard returning else { refuse(reason); return }
+            // A move is under way, or the place is kept for another device.
+            // Either is over in seconds.
+            if reason == .anotherRequest || kept { comeBackSoon(); return }
+            // Somebody else has it by now. Coming back never asks them.
+            attached = false
+            phase = lastHolder.map { .elsewhere($0) } ?? .none
+        case .moved(let name):
+            // It went to the other device while this one had no link. A viewer
+            // opened since then never had it, and only waits.
+            asking = nil
+            companion?.stopWaiting()
+            if attached { left(for: name) } else { comeBackSoon() }
         case .enter(id, let view):
             guard returning || hasPicture() else { cancel(); refuse(.interrupted); return }
             asking = nil
@@ -152,6 +170,24 @@ final class ViewerHandoff: ObservableObject {
             companion?.enter()
         default: break
         }
+    }
+
+    private func comeBackSoon() {
+        comingBack?.cancel()
+        comingBack = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            if let companion = self?.companion, companion.state == .busy { companion.retryNow() }
+        }
+    }
+
+    private func left(for name: String) {
+        prompt = nil
+        attached = false
+        wanted = false
+        movedTo = name
+        phase = .elsewhere(name)
+        companion?.standDown()
+        UIAccessibility.post(notification: .announcement, argument: String(localized: "Moved to \(name)"))
     }
 
     private func refuse(_ reason: Handoff.Refusal) {
@@ -193,13 +229,7 @@ final class ViewerHandoff: ObservableObject {
                                  argument: String(localized: "\(name) wants to use the Mac companion."))
         case .settled(let id):
             if prompt?.id == id { prompt = nil }
-        case .moved(let name):
-            prompt = nil
-            attached = false
-            movedTo = name
-            phase = .elsewhere(name)
-            companion?.standDown()
-            UIAccessibility.post(notification: .announcement, argument: String(localized: "Moved to \(name)"))
+        case .moved(let name): left(for: name)
         case .waiting, .refused, .enter: break
         }
     }

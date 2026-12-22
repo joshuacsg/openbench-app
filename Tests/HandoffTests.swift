@@ -30,7 +30,7 @@ private final class VolatileDefaults: UserDefaults {
 @MainActor
 private final class Device {
     let name: String
-    let identity = DeviceIdentity()
+    let identity: DeviceIdentity
     let companion = ViewerCompanion()
     let handoff: ViewerHandoff
     var opened: [HandoffView] = []
@@ -38,9 +38,9 @@ private final class Device {
     var holding = InputLease()
     private let lease = InputLeaseSender()
 
-    init(_ name: String) {
-        self.name = name
-        let identity = identity
+    /// Pass an identity for the same device with a viewer that was opened again.
+    init(_ name: String, identity: DeviceIdentity = DeviceIdentity()) {
+        (self.name, self.identity) = (name, identity)
         handoff = ViewerHandoff(name: name) { identity }
         companion.verifiedHosts = VerifiedHosts(load: { [] }, save: { _ in })
         handoff.use(companion)
@@ -83,14 +83,14 @@ private final class HandoffTests {
     func release(_ name: String) { released.append(name); held.remove(name) }
 
     static func main() async {
-        DispatchQueue.global().asyncAfter(deadline: .now() + 150) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + 240) {
             FileHandle.standardError.write(Data("Handoff watchdog expired\n".utf8))
             exit(2)
         }
         let test = HandoffTests()
         do {
             try await test.run()
-            print("Handoff passed (loopback TLS: move, refusals, forgery, 20 transfers, return, older viewer, stop)")
+            print("Handoff passed (loopback TLS: move, refusals, forgery, 20 transfers, missed notice, reopened viewer, return, older viewer, stop)")
         } catch {
             FileHandle.standardError.write(Data("Handoff failed: \(error)\n".utf8))
             exit(1)
@@ -136,6 +136,8 @@ private final class HandoffTests {
         try await forgeries()
         try await stubbornViewer()
         try await transfers()
+        try await missedNotice()
+        try await reopening()
         try await comingBack()
         try await olderViewer()
         try await stopping()
@@ -432,6 +434,100 @@ private final class HandoffTests {
                       !to.companion.sharingMicrophone && !from.companion.listening && !from.companion.sharingMicrophone,
                       "audio after round \(round)")
             swap(&from, &to)
+        }
+    }
+
+    /// The old device's link breaks around the move, so the one notice is lost.
+    func missedNotice() async throws {
+        let (from, to) = owns(pad, phone) ? (pad, phone) : (phone, pad)
+        try check(owns(from, to), "nobody owns it")
+
+        // Between the approval and the arrival, and it is back before that.
+        to.handoff.ask()
+        try await wait("question") { from.handoff.prompt != nil }
+        let link = to.companion.channel!, deliver = link.onMessage
+        var late: [CompanionMessage] = []
+        link.onMessage = { late.append($0) }
+        from.handoff.answer(true)
+        try await wait("approval") { if case .moving = desk.owner.phase { !late.isEmpty } else { false } }
+        from.companion.channel?.close()
+        try await wait("the owner's link gone") { desk.owner.isKept }
+        try await wait("the owner asking") { from.companion.state == .busy }
+        try await Task.sleep(for: .milliseconds(300))
+        try check(from.handoff.movedTo == nil && desk.owner.isKept, "told before the move was certain")
+        link.onMessage = deliver
+        for message in late { deliver?(message) }
+        try await wait("move without the owner") { to.companion.ready && desk.owner.controller == to.identity.id }
+        try await wait("late notice") { from.handoff.movedTo == to.name && from.handoff.phase == .elsewhere(to.name) }
+        try await wait("agreement") { owns(to, from) }
+        try await Task.sleep(for: .milliseconds(2_500))
+        try check(owns(to, from) && from.companion.channel == nil && to.handoff.prompt == nil, "it didn't stay away")
+
+        // From the Mac's menu, for a device whose link dies as the other arrives.
+        from.handoff.ask()
+        try await wait("question") { desk.asking != nil && to.handoff.prompt != nil }
+        from.handoff.hasPicture = { to.companion.channel?.close(); return true }
+        desk.settleHere(desk.asking!.id, accept: true)
+        try await wait("move back") { from.companion.ready && desk.owner.controller == from.identity.id }
+        try await wait("second late notice") { to.handoff.movedTo == from.name && owns(from, to) }
+        from.handoff.hasPicture = { true }
+        // Asking for it back works from there.
+        to.handoff.ask()
+        try await wait("question") { from.handoff.prompt != nil }
+        from.handoff.answer(true)
+        try await wait("asked back") { owns(to, from) }
+    }
+
+    /// The person closes the viewer and opens it again while the Mac keeps the
+    /// place. Everything but the device's key is new then.
+    func reopening() async throws {
+        let (owner, other) = owns(pad, phone) ? (pad, phone) : (phone, pad)
+        owner.companion.stop()
+        try await wait("kept") { if case .kept = desk.owner.phase { true } else { false } }
+        let again = Device(owner.name, identity: owner.identity)
+        defer { again.companion.stop() }
+        attach(again)
+        try await wait("the same device") { owns(again, other) }
+        try check(again.handoff.phase == .none && again.opened.isEmpty && other.handoff.prompt == nil, "it had to ask")
+
+        // Others that open a viewer in those seconds wait for the place to be
+        // free, the device that gave it away included. Nobody is asked.
+        for visitor in [Device("iPad 3"), Device(other.name, identity: other.identity)] {
+            if !again.companion.ready { attach(again) }
+            try await wait("owner") { owns(again, other) || desk.owner.isFree }
+            try await makeMoved(again, other)
+            again.companion.stop()
+            try await wait("kept") { if case .kept = desk.owner.phase { true } else { false } }
+            attach(visitor)
+            try await wait("busy") { visitor.companion.state == .busy }
+            try await Task.sleep(for: .milliseconds(1_500))
+            try check(!visitor.companion.ready && desk.owner.isKept && visitor.handoff.movedTo == nil,
+                      "took a kept place, or was told it had moved")
+            skew += .seconds(11)
+            desk.expire()
+            try await wait("the free place") { visitor.companion.ready && desk.owner.controller == visitor.identity.id }
+            visitor.companion.stop()
+            try await wait("free") { desk.owner.isFree && host.idle }
+        }
+        attach(owner)
+        try await wait("owner") { owner.companion.ready && desk.owner.controller == owner.identity.id }
+        try await makeMoved(owner, other)
+    }
+
+    /// Only a device that got here by a move has its place kept.
+    func makeMoved(_ device: Device, _ other: Device) async throws {
+        for (from, to) in [(device, other), (other, device)] {
+            if !from.companion.ready { attach(from) }
+            try await wait("owner") { owns(from, to) }
+            attach(to)
+            // Until its link is gone, its state can still be the one from before.
+            try await wait("waiting") {
+                to.companion.state == .busy && to.companion.channel == nil && to.handoff.phase != .none
+            }
+            to.handoff.ask()
+            try await wait("question") { from.handoff.prompt != nil }
+            from.handoff.answer(true)
+            try await wait("move") { owns(to, from) }
         }
     }
 

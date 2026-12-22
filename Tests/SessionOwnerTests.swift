@@ -25,6 +25,7 @@ struct SessionOwnerTests {
         refusing()
         failing()
         comingBack()
+        missedNotice()
         lending()
         random()
         randomLending()
@@ -114,7 +115,9 @@ struct SessionOwnerTests {
         owner.leave(now: at(10))
         check(!owner.isFree && !owner.enter() && owner.controller == "b", "place not kept")
         check(owner.ask(UUID(), from: "a", now: at(11)) == .refused(.unavailable) &&
-              owner.ask(UUID(), from: "a", returning: true, now: at(11)) == .refused(.unavailable), "given to another device")
+              owner.ask(UUID(), from: "c", returning: true, now: at(11)) == .refused(.unavailable) &&
+              owner.ask(UUID(), from: "a", returning: true, now: at(11)) == .refused(.handedOver) && owner.isKept,
+              "given to another device")
         let back = UUID()
         check(owner.ask(back, from: "b", returning: true, now: at(12)) == .welcomeBack && owner.arrive(back, now: at(13))
               && owner.controller == "b", "return")
@@ -123,10 +126,47 @@ struct SessionOwnerTests {
 
         // Back before the old link was missed. Another device can't use this.
         owner = moved()
-        check(owner.ask(UUID(), from: "a", returning: true, now: at(1)) == .refused(.unavailable), "returning to another's place")
+        check(owner.ask(UUID(), from: "a", returning: true, now: at(1)) == .refused(.handedOver) &&
+              owner.ask(UUID(), from: "c", returning: true, now: at(1)) == .refused(.unavailable), "returning to another's place")
         let early = UUID()
         check(owner.ask(early, from: "b", returning: true, now: at(1)) == .welcomeBack && owner.controller == "b" &&
               owner.arrive(early, now: at(2)) && owner.controller == "b", "early return")
+        check(owner.ask(UUID(), from: "b", returning: true, now: at(2)) == .welcomeBack, "its own return counted as handing over")
+    }
+
+    /// The device that gave the place away has to learn it, even if its link
+    /// broke first. Nobody else hears that.
+    static func missedNotice() {
+        var owner = owned(by: "a")
+        let id = UUID()
+        _ = owner.ask(id, from: "b", now: at(0))
+        check(owner.ask(UUID(), from: "a", returning: true, now: at(0)) == .refused(.anotherRequest), "asked")
+        _ = owner.answer(id, accept: true, now: at(1))
+        owner.leave(now: at(1))
+        check(owner.isKept && !owner.isFree, "approved, and nobody attached")
+        check(owner.ask(UUID(), from: "a", returning: true, now: at(2)) == .refused(.anotherRequest),
+              "told before the move was certain")
+        check(owner.arrive(id, now: at(3)) && !owner.isKept, "arrival")
+        check(owner.ask(UUID(), from: "a", returning: true, now: at(4)) == .refused(.handedOver), "never told")
+        check(owner.ask(UUID(), from: "c", returning: true, now: at(4)) == .refused(.unavailable), "told a stranger")
+
+        // It got the place back in the ordinary way, so that is over.
+        owner.leave(now: at(5))
+        _ = owner.expire(now: at(15))
+        check(owner.enter() && owner.identify("a"), "free place")
+        owner.leave(now: at(16))
+        check(owner.enter() && owner.identify("c"), "next viewer")
+        check(owner.ask(UUID(), from: "a", returning: true, now: at(17)) == .refused(.unavailable), "an old move counted")
+
+        // The other device never arrived: nothing was handed over.
+        var kept = owned(by: "a")
+        let lost = UUID()
+        _ = kept.ask(lost, from: "b", now: at(0))
+        _ = kept.answer(lost, accept: true, now: at(0))
+        kept.leave(now: at(1))
+        _ = kept.expire(now: at(5))
+        check(kept.enter() && kept.identify("c") &&
+              kept.ask(UUID(), from: "a", returning: true, now: at(6)) == .refused(.unavailable), "a failed move counted")
     }
 
     static func lending() {
@@ -165,7 +205,7 @@ struct SessionOwnerTests {
         for _ in 0..<10_000 {
             var owner = Bool.random(using: &generator) ? SessionOwner() : owned(by: "a")
             var time = 0.0
-            var approved: Set<UUID> = [], ids: [UUID] = [UUID()]
+            var approved: Set<UUID> = [], ids: [UUID] = [UUID()], gave: Set<String> = []
             for _ in 0..<60 {
                 time += Double.random(in: 0...(Int.random(in: 0..<5, using: &generator) == 0 ? 25 : 1), using: &generator)
                 let now = at(time), before = owner
@@ -185,9 +225,15 @@ struct SessionOwnerTests {
                         check(before.controller == device, "welcomed back a stranger")
                         approved.insert(new)
                     } else { check(owner.controller == before.controller, "a question moved control") }
+                    if answer == .refused(.handedOver) {
+                        check(returning && gave.contains(device) && before.controller != device, "handed over without a yes")
+                    }
                 case 4:
                     let accept = Bool.random(using: &generator)
-                    if owner.answer(id, accept: accept, now: now), accept { approved.insert(id) }
+                    if owner.answer(id, accept: accept, now: now), accept {
+                        approved.insert(id)
+                        gave.insert(before.controller!)
+                    }
                     check(owner.controller == before.controller, "an answer moved control")
                 case 5, 6:
                     if owner.arrive(id, now: now) {

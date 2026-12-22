@@ -870,7 +870,6 @@ struct StreamView: View {
             // An open draft stays. Sending it is refused, with the reason.
         }
         session.hostBlocksInput = blocked
-        external.monitorSession.hostBlocksInput = blocked
         // Losing the companion link says nothing about the Mac's setting.
         if blocked || companion.ready { ViewOnlyBanner.announce(blocked) }
     }
@@ -885,7 +884,6 @@ struct StreamView: View {
             showCommands = false
         }
         session.movedAway = away
-        external.monitorSession.movedAway = away
     }
 
     private func openHandedOver(_ view: HandoffView) {
@@ -893,6 +891,8 @@ struct StreamView: View {
             companion.show(String(localized: "The view couldn’t be kept."))
             return
         }
+        // This iPad is a trackpad. The monitor shows the whole display.
+        if monitorDrivesInput { external.selectMonitorDisplay(view.display); return }
         handedOver = view
         if selectedDisplayID == view.display { placeHandedOver() } else { selectDisplay(view.display, remember: false) }
     }
@@ -1384,7 +1384,10 @@ struct StreamView: View {
             reviewed.use(companion)
             clipboardUndo.use(companion)
             handoff.use(companion)
-            handoff.hasPicture = { [weak session] in session?.pictureCurrent == true }
+            handoff.hasPicture = { [weak session, weak external] in
+                guard let session else { return false }
+                return external?.showsCurrentPicture(primary: session) ?? session.pictureCurrent
+            }
             handoff.currentView = {
                 guard let id = selectedDisplayID, session.videoReady else { return nil }
                 return HandoffView(display: id, zoomed: fittedSize(scale: viewportScale), offset: viewportOffset,

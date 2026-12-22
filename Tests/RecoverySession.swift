@@ -9,6 +9,7 @@ private enum RecoveryTests {
         try await StreamSession().exerciseDecoderReplacement()
         try await StreamSession().exerciseHoldAcrossReconnect()
         try await StreamSession().exerciseMonitorHold()
+        try await StreamSession().exerciseMonitorFollowsViewer()
         try await StreamSession().exerciseAttachmentLifecycle()
         try await StreamSession().exerciseIdentityGate()
         try await StreamSession().exerciseBothGates()
@@ -280,6 +281,58 @@ private extension StreamSession {
         controller.monitorSceneDidDisconnect()
         disconnect()
         print("Passed a monitor's hold that outlives an outage and ends when the person closes")
+    }
+
+    /// The monitor's session lives as long as the app. A viewer that handed over
+    /// or was blocked by its Mac must not leave that behind for the next one.
+    func exerciseMonitorFollowsViewer() async throws {
+        persistsStreamSettings = false
+        let controller = ExternalDisplayController.shared, monitor = controller.monitorSession
+        func wait(_ what: String, _ condition: () -> Bool) async throws {
+            for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(50)) }
+            precondition(condition(), what)
+        }
+        func open(_ viewer: StreamSession) async throws {
+            viewer.persistsStreamSettings = false
+            viewer.connect(host: "127.0.0.1", port: 9000)
+            controller.attachPrimary(viewer, hostName: "Mac", endpoint: viewer.lastEndpoint!, penPort: 9001)
+            viewer.handleState(.ready, on: viewer.pixelConnection!)
+            try await wait("The monitor did not dial") { monitor.state == .connecting }
+            monitor.handleState(.ready, on: monitor.pixelConnection!)
+            monitor.rttMs = 1 // Traffic, so the monitor counts as live.
+            try await wait("The iPad is not the trackpad") { controller.inputTargetsMonitor }
+            // What the viewer does once the monitor takes over.
+            viewer.isDecodePaused = true
+        }
+        controller.iPadMode = .trackpad
+        controller.monitorSceneDidConnect(foreground: true)
+        try await open(self)
+        precondition(!controller.showsCurrentPicture(primary: self), "no picture anywhere yet")
+        try await monitor.showCurrentPicture()
+        precondition(!pictureCurrent && controller.showsCurrentPicture(primary: self),
+                     "A trackpad iPad can never take the companion")
+        try await wait("The monitor takes no input") { monitor.acceptsNewInput }
+
+        movedAway = true
+        precondition(!monitor.acceptsNewInput && !controller.inputSession(primary: self).admitInput(), "moved away")
+        movedAway = false
+        precondition(monitor.acceptsNewInput)
+        hostBlocksInput = true
+        precondition(!monitor.acceptsNewInput, "view only")
+        movedAway = true
+
+        // The person closes this viewer and opens another one.
+        controller.detachPrimary(self)
+        disconnect()
+        let next = StreamSession()
+        try await open(next)
+        try await monitor.showCurrentPicture()
+        precondition(!monitor.movedAway && !monitor.hostBlocksInput, "The last viewer's reasons outlived it")
+        try await wait("The monitor stayed closed for the next viewer") { monitor.acceptsNewInput }
+        controller.detachPrimary(next)
+        controller.monitorSceneDidDisconnect()
+        next.disconnect()
+        print("Passed the monitor following its viewer: moved away, View only, and nothing left for the next one")
     }
 
     func showTestPicture() {

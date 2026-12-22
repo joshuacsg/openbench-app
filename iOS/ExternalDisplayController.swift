@@ -247,6 +247,12 @@ final class ExternalDisplayController: ObservableObject {
         inputTargetsMonitor || cursorOnMonitor ? monitorSession : primary
     }
 
+    /// Whether the person sees a current picture where their input goes. The
+    /// iPad's own picture is off while it is the monitor's trackpad.
+    func showsCurrentPicture(primary: StreamSession) -> Bool {
+        inputSession(primary: primary).pictureCurrent
+    }
+
     /// The monitor shows a trackpad cursor (Trackpad mode, or the iPad's
     /// cursor crossed over in Second screen mode).
     var monitorShowsCursor: Bool { inputTargetsMonitor || cursorOnMonitor }
@@ -345,6 +351,14 @@ final class ExternalDisplayController: ObservableObject {
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.reconcile() }
+            .store(in: &primaryCancellables)
+        // The monitor's session outlives the viewer, so it follows the viewer's
+        // reasons to refuse input instead of being told about them.
+        session.$hostBlocksInput
+            .sink { [weak self] in self?.monitorSession.hostBlocksInput = $0 }
+            .store(in: &primaryCancellables)
+        session.$movedAway
+            .sink { [weak self] in self?.monitorSession.movedAway = $0 }
             .store(in: &primaryCancellables)
         reconcile()
     }
