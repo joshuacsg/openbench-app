@@ -11,5 +11,6 @@ enum HostFeatures {
         companion.register(FocusDisplayFeature { commands.focusedDisplay() })
         companion.register(HostPower())
         companion.register(HostSharingDeadline(period: manager.period))
+        companion.register(InputLeaseHost())
     }
 }

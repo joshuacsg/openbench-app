@@ -696,6 +696,9 @@ struct StreamView: View {
     @StateObject private var inputManager = InputManager()
     @StateObject private var clipboardManager = ClipboardManager()
     @State private var controlRepeater = ControlMessageRepeater()
+#if canImport(UIKit)
+    @State private var inputLease = InputLeaseSender()
+#endif
 
     /// Currently selected display ID (nil = Unified / host decides).
     @State private var selectedDisplayID: UInt32? = nil
@@ -803,7 +806,8 @@ struct StreamView: View {
     private var focusScene: DisplayHint.Scene {
         DisplayHint.Scene(viewing: selectedDisplayID, focused: companion.focusedDisplay,
                           displays: session.availableDisplays.map(\.id),
-                          enabled: profile.pointToDialogs && companion.reportsFocusedDisplay && !monitorAttached)
+                          enabled: profile.pointToDialogs && companion.reportsFocusedDisplay && !monitorAttached
+                              && heldSession == nil)
     }
 
     private var startConditions: WorkspaceStart.Conditions {
@@ -984,7 +988,7 @@ struct StreamView: View {
             }
             .onChange(of: companion.status.textFocused) { _, focused in
                 guard focused, profile.autoKeyboard, !showKeys, !presentingControls,
-                      viewerPhase == .active, pillSession.videoReady else { return }
+                      viewerPhase == .active, inputSession.acceptsNewInput else { return }
                 showKeyboard = true
             }
             .onChange(of: showPasteModal) { _, open in
@@ -1019,7 +1023,7 @@ struct StreamView: View {
                     inputManager: inputManager,
                     profile: profile,
                     surfaces: inputSurfaces,
-                    showKeyboard: showKeyboard && pillSession.videoReady
+                    showKeyboard: showKeyboard && pillSession.videoReady && heldSession == nil
                 )
                 .padding(.horizontal, 8)
                 .padding(.top, topInset)
@@ -1276,6 +1280,15 @@ struct StreamView: View {
 
             // Incoming ClipboardSync from host → write to local clipboard.
 #if canImport(UIKit)
+            inputLease.start(held: { [weak session, weak external] in
+                guard let session else { return InputLease() }
+                let held = (external?.inputSession(primary: session) ?? session).heldInput
+                return InputLease(buttons: held.buttons, keys: held.keys)
+            }, send: { [weak companion] in companion?.send($0, to: InputLease.feature) ?? false })
+            companion.acceptsInput = { [weak session, weak external] in
+                guard let session else { return false }
+                return (external?.inputSession(primary: session) ?? session).admitInput()
+            }
             let preferences = $profile
             companion.clipboard.receive = { [weak clipboardManager] text in
                 guard UIApplication.shared.applicationState == .active,
@@ -1303,6 +1316,7 @@ struct StreamView: View {
             guide.begin = nil
             session.onViewerInput = nil
             companion.clipboard.receive = nil
+            inputLease.stop()
             companion.stop()
             CompanionBridge.shared.removeSession(watchSessionID)
             external.detachPrimary(session)
@@ -1319,7 +1333,18 @@ struct StreamView: View {
     }
 
     private var canTransfer: Bool {
-        session.state == .connected && pillSession.videoReady
+        session.state == .connected && inputSession.acceptsNewInput
+    }
+
+    /// A sheet that sends to the Mac or the keyboard is open, or files are on
+    /// their way. The keyboard has its own window, so its touches are not seen
+    /// in time, and losing the first letter of a word is worse than losing a tap.
+    private var composing: Bool {
+#if canImport(UIKit)
+        showKeyboard || showPasteModal || showCommands || transferID != nil
+#else
+        false
+#endif
     }
 
     private var streamingView: some View {
@@ -1370,8 +1395,36 @@ struct StreamView: View {
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: pendingPasteItems.count)
 #endif
-        .allowsHitTesting(pillSession.pictureReady)
-        .accessibilityHidden(!pillSession.pictureReady)
+        .allowsHitTesting(pillSession.pictureReady && heldSession == nil)
+        .accessibilityHidden(!pillSession.pictureReady || heldSession != nil)
+        // The gate is shut by now. Then let go of what was held.
+        .onChange(of: heldSession == nil) { _, free in
+            if !free { releaseInput() }
+        }
+        .overlay {
+            if pillSession.pictureReady, let held = heldSession {
+                PictureHoldCard(session: held, onMonitor: held !== session, close: disconnectViewer,
+                                resume: resumeHeld)
+                    .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            StaleInputHint(session: inputSession).id(ObjectIdentifier(inputSession))
+        }
+#if canImport(UIKit)
+        .background {
+            TouchDownWatcher { [weak session, weak external] in
+                guard let session else { return }
+                (external?.inputSession(primary: session) ?? session).expectInput()
+            }
+        }
+#endif
+        .onChange(of: composing) { _, open in
+            session.isComposing = open
+#if canImport(UIKit)
+            external.monitorSession.isComposing = open
+#endif
+        }
         .overlay {
             if !pillSession.pictureReady {
                 ZStack {
@@ -1411,6 +1464,27 @@ struct StreamView: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
         .padding()
         .environment(\.colorScheme, .dark)
+    }
+
+    /// The frozen session that stopped input: where input goes, or what is shown.
+    private var heldSession: StreamSession? {
+        [inputSession, pillSession].first { $0.inputHold != nil }
+    }
+
+    private func resumeHeld() {
+        // Whatever was pressed over the frozen picture stays unsent.
+        releaseInput()
+        heldSession?.resumeInput()
+    }
+
+    /// Release buttons, keys, gestures, a pen stroke and drag lock, and drop
+    /// work that would act on the Mac.
+    private func releaseInput() {
+#if canImport(UIKit)
+        cancelAttachmentSend()
+        cancelInput()
+#endif
+        inputManager.releaseHeld()
     }
 
     private func restoreDisplay(_ displays: [DisplayInfo]) {
@@ -1494,7 +1568,7 @@ struct StreamView: View {
                 canvasSize: session.canvasSize,
                 profile: profile,
                 surfaces: inputSurfaces,
-                showKeyboard: showKeyboard && session.videoReady,
+                showKeyboard: showKeyboard && session.videoReady && heldSession == nil,
                 trackpadMode: trackpadMode,
                 trackpadGestures: session.trackpadGestures,
                 viewportScale: viewportScale,
@@ -1603,7 +1677,7 @@ struct StreamView: View {
 
     private var watchRegistration: WatchRegistration {
         let available = viewerPhase == .active && !presentingControls && pendingPasteItems.isEmpty && session.trustPrompt == nil
-        return WatchRegistration(connected: pillSession.videoReady && available,
+        return WatchRegistration(connected: inputSession.acceptsNewInput && available,
                                  enabled: watchEnabled, monitor: monitorDrivesInput,
                                  preview: watchEnabled && watchPreviewEnabled)
     }
@@ -1620,8 +1694,10 @@ struct StreamView: View {
         }
         CompanionBridge.shared.setSession(watchSessionID, connected: registration.connected,
             allowed: registration.enabled ? Set(WatchAction.allCases) : [],
-            preview: capture) { [weak target, weak inputManager] action in
-            guard let inputManager, target?.videoReady == true,
+            preview: capture) { [weak session, weak external, weak inputManager] action in
+            // Ask the session that gets the input now, which may have changed.
+            guard let inputManager, let session,
+                  (external?.inputSession(primary: session) ?? session).admitInput(),
                   UserDefaults.standard.bool(forKey: "watch.controls") else { return false }
             switch action {
             case .previousSlide: inputManager.tapHostAction("ArrowLeft")
@@ -1660,6 +1736,10 @@ struct StreamView: View {
         monitorDrivesInput ? external.monitorSession : session
     }
 
+    /// Session that receives input. Not `pillSession` once the cursor crossed
+    /// onto the monitor in Second screen mode.
+    private var inputSession: StreamSession { external.inputSession(primary: session) }
+
     /// Hand the iPad session to the external-monitor coordinator.
     private func attachExternalDisplay() {
         external.iPadDisplayID = selectedDisplayID
@@ -1669,6 +1749,7 @@ struct StreamView: View {
     private var monitorDrivesInput: Bool { false }
     private var monitorAttached: Bool { false }
     private var pillSession: StreamSession { session }
+    private var inputSession: StreamSession { session }
 #endif
 
 #if canImport(UIKit)
@@ -1759,7 +1840,7 @@ struct StreamView: View {
     /// Keep the Mac pasteboard from being overwritten by concurrent transfers.
     private func sendNextAttachment(_ id: UUID) {
         guard transferID == id else { return }
-        guard viewerPhase == .active, canTransfer,
+        guard viewerPhase == .active, canTransfer, inputSession.admitInput(),
               let index = pendingPasteItems.firstIndex(where: \.isSending) else {
             cancelAttachmentSend()
             return
@@ -1793,9 +1874,9 @@ struct StreamView: View {
     private var pasteModalContent: some View {
 #if canImport(UIKit)
         PasteModalView(destination: host.displayName, initialText: draftText,
-                       connected: canTransfer, history: $dictationHistory,
-                       companion: companion) { text in
-            inputManager.textInput(text)
+                       connected: canTransfer, session: inputSession, resume: resumeHeld,
+                       history: $dictationHistory, companion: companion) { text in
+            inputSession.sendViewerInput(.textInput(text: text))
         }
 #else
         EmptyView()
@@ -2072,8 +2153,9 @@ struct StreamView: View {
             ViewerCommandBar(hostKey: ViewerProfile.key(for: host),
                              bundleID: companion.status.bundleID, appName: companion.status.appName,
                              menuPaths: companion.menuPaths,
-                             connected: viewerPhase == .active && pillSession.videoReady,
-                             input: inputManager, isPresented: $showCommands,
+                             connected: viewerPhase == .active && inputSession.acceptsNewInput,
+                             input: inputManager, session: inputSession, resume: resumeHeld,
+                             isPresented: $showCommands,
                              refresh: companion.requestCommands, runMenu: companion.runMenu)
 
         case .overview:
@@ -2359,9 +2441,13 @@ struct MetalVideoView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> MetalHostView {
         let view = MetalHostView()
-        session.onDecodedFrame = { [weak renderer = view.renderer] pb, _ in
-            renderer?.enqueue(pb)
+        session.onDecodedFrame = { [weak renderer = view.renderer] pb, captureUs in
+            renderer?.enqueue(pb, captureUs: captureUs)
         }
+        view.renderer?.onPresented = { [weak session] captureUs, time in
+            session?.picturePresented(captureUs: captureUs, at: time)
+        }
+        session.isPictureCovered = { [weak view] in view?.isCovered ?? true }
         return view
     }
 
@@ -2369,6 +2455,8 @@ struct MetalVideoView: UIViewRepresentable {
 
     class MetalHostView: UIView {
         var renderer: MetalRenderer?
+        /// Under a sheet, or out of the window behind a full-screen one.
+        var isCovered: Bool { window?.rootViewController.map { $0.presentedViewController != nil } ?? true }
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -2423,9 +2511,13 @@ struct MetalVideoView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> MetalHostView {
         let view = MetalHostView()
-        session.onDecodedFrame = { [weak renderer = view.renderer] pb, _ in
-            renderer?.enqueue(pb)
+        session.onDecodedFrame = { [weak renderer = view.renderer] pb, captureUs in
+            renderer?.enqueue(pb, captureUs: captureUs)
         }
+        view.renderer?.onPresented = { [weak session] captureUs, time in
+            session?.picturePresented(captureUs: captureUs, at: time)
+        }
+        session.isPictureCovered = { [weak view] in view?.isCovered ?? true }
         return view
     }
 
@@ -2433,6 +2525,8 @@ struct MetalVideoView: NSViewRepresentable {
 
     class MetalHostView: NSView {
         var renderer: MetalRenderer?
+        /// Minimized, on another Space or fully behind other windows.
+        var isCovered: Bool { window.map { !$0.occlusionState.contains(.visible) } ?? true }
 
         override init(frame: CGRect) {
             super.init(frame: frame)

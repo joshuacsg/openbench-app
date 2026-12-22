@@ -55,7 +55,12 @@ final class ViewerCompanion: ObservableObject {
     private var link: CompanionLink?
     let clipboard = CompanionClipboard()
 
+    /// The stream's input gate. Menu, window and clipboard actions reach the
+    /// Mac without the stream, so they ask here as well.
+    var acceptsInput: () -> Bool = { true }
+
     func sendText(_ text: String, completion: @escaping (Bool) -> Void) {
+        guard acceptsInput() else { completion(false); return }
         clipboard.send(text, over: ready ? link : nil, completion: completion)
     }
 
@@ -358,6 +363,7 @@ final class ViewerCompanion: ObservableObject {
     }
 
     func runMenu(path: [String], bundleID: String) {
+        guard acceptsInput() else { return }
         guard ready, !bundleID.isEmpty, bundleID == status.bundleID, menuPaths.contains(path) else {
             show(String(localized: "The active app changed. Refresh the menu and try again."))
             return
@@ -366,7 +372,7 @@ final class ViewerCompanion: ObservableObject {
     }
 
     func moveWindow(to displayID: UInt32?) {
-        guard ready, status.accessibility else { return }
+        guard ready, status.accessibility, acceptsInput() else { return }
         link?.send(.moveWindow(displayID: displayID))
     }
 

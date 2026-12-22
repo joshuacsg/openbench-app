@@ -106,9 +106,14 @@ struct PasteModalView: View {
     let destination: String
     let initialText: String
     let connected: Bool
+    /// Where the text goes.
+    @ObservedObject var session: StreamSession
+    let resume: () -> Void
     @Binding var history: [String]
     @ObservedObject var companion: ViewerCompanion
-    let onSend: (String) -> Void
+    /// Returns whether it was sent. If not, the draft stays.
+    let onSend: (String) -> Bool
+    @State private var refused = false
     @State private var copying = false
     @State private var copyFailed = false
     @StateObject private var voice = ReviewDictation()
@@ -187,9 +192,13 @@ struct PasteModalView: View {
                     }
                     .disabled(voice.listening || voice.requesting)
                 }
-                Text(statusMessage)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                if session.inputHold != nil {
+                    PictureHoldNotice(session: session, resume: resume)
+                } else {
+                    Text(statusMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 row {
                     Button("Type") { prepare(returnKey: false) }.buttonStyle(.bordered)
                     if !stacked { Spacer() }
@@ -246,11 +255,14 @@ struct PasteModalView: View {
                 if voice.listening { voice.stop() }
             }
             .onDisappear { voice.stop() }
+            .onChange(of: voice.draft) { refused = false }
+            .onChange(of: session.inputHold) { refused = false }
         }
     }
 
     private var statusMessage: String {
-        if !connected { return String(localized: "Waiting for the Mac to reconnect.") }
+        if !session.videoReady { return String(localized: "Waiting for the Mac to reconnect.") }
+        if refused { return String(localized: "Not sent. The picture was out of date. Try again.") }
         if let warning = voice.warning { return warning }
         if companion.ready, !fits, CompanionClipboard.valid(voice.draft) {
             return String(localized: "Too long to type. Use Copy to Mac to put this text on its clipboard.")
@@ -274,12 +286,15 @@ struct PasteModalView: View {
     }
 
     private func send() {
-        guard connected && fits && !voice.draft.isEmpty else { return }
+        guard fits && !voice.draft.isEmpty else { return }
+        guard connected, onSend(voice.draft + (appendReturn ? "\n" : "")) else {
+            refused = true
+            return
+        }
         if voice.usedVoice {
             history.removeAll { $0 == voice.draft }
             history = Array(([voice.draft] + history).prefix(100))
         }
-        onSend(voice.draft + (appendReturn ? "\n" : ""))
         dismiss()
     }
 }

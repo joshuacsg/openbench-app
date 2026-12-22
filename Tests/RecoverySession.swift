@@ -7,8 +7,11 @@ private enum RecoveryTests {
         try await session.exerciseRecovery()
         try await StreamSession().exerciseReceiveReplacement()
         try await StreamSession().exerciseDecoderReplacement()
+        try await StreamSession().exerciseHoldAcrossReconnect()
+        try await StreamSession().exerciseMonitorHold()
         try await StreamSession().exerciseAttachmentLifecycle()
         try await StreamSession().exerciseIdentityGate()
+        try await StreamSession().exerciseBothGates()
         print("StreamSession recovery checks passed")
     }
 }
@@ -18,12 +21,69 @@ private enum RecoveryTests {
 private extension StreamSession {
     /// Unstarted connections present no certificate, so supply one. Everything
     /// after that is the production path, up to the call into Network.framework.
-    func present(_ fingerprint: String) {
+    func present(_ fingerprint: String) async throws {
         handleState(.ready, on: pixelConnection!)
         connectedPeerFingerprint = fingerprint
         identity.connect(required: requiresIdentity?(remoteHostIP) ?? false, fingerprint: fingerprint)
-        hasVideoFrame = true
+        try await showCurrentPicture()
         sentPackets = []
+    }
+
+    func showCurrentPicture() async throws {
+        showTestPicture()
+        for _ in 0..<100 where !(hasVideoFrame && freshness.isProven) { try await Task.sleep(for: .milliseconds(10)) }
+        precondition(hasVideoFrame && freshness.isProven, "no current picture")
+        showTestPicture()
+        checkFreshness(at: ProcessInfo.processInfo.systemUptime)
+    }
+
+    func waitForHold() async throws {
+        for _ in 0..<100 where inputHold != .waiting { expectInput(); try await Task.sleep(for: .milliseconds(50)) }
+        precondition(inputHold == .waiting, "a dead picture did not stop input")
+    }
+
+    /// A stopped picture and an unconfirmed Mac each hold input on their own.
+    /// A button that was down is let go of as soon as the Mac may be told.
+    func exerciseBothGates() async throws {
+        persistsStreamSettings = false
+        let ours = String(repeating: "a", count: 64)
+        let up = ControlMessage.mouseButton(button: 0, pressed: false).toJSON()!
+        func releases() -> Int { sentPackets.filter { $0.dropFirst() == up }.count }
+        requiresIdentity = { _ in true }
+        connect(host: "127.0.0.1", port: 9000)
+        try await present(ours)
+        identify(.verified, for: ours)
+        precondition(sendViewerInput(.mouseButton(button: 0, pressed: true)))
+
+        // Picture first, then the certificate.
+        try await waitForHold()
+        fail(pixelConnection!, "Stream stopped responding")
+        retryNow()
+        try await present(ours)
+        try await Task.sleep(for: .milliseconds(120))
+        precondition(identity.phase == .checking && inputHold != nil && !acceptsNewInput)
+        precondition(pressEverything() == 0 && releases() == 0, "a release went to an unconfirmed Mac")
+        identify(.verified, for: ours)
+        precondition(videoReady && !acceptsNewInput, "the certificate ended the hold of the picture")
+        precondition(releases() == 1, "the held button was not let go of: \(releases())")
+        try await showCurrentPicture()
+        resumeInput()
+        try await showCurrentPicture()
+        precondition(inputHold == nil && acceptsNewInput && gate.owed.isEmpty)
+
+        // The other way round. A good picture must not open an unconfirmed Mac.
+        sendViewerInput(.mouseMove(x: 1, y: 1, absolute: true))
+        precondition(sendViewerInput(.mouseButton(button: 0, pressed: true)))
+        fail(pixelConnection!, "Stream stopped responding")
+        retryNow()
+        try await present(ours)
+        try await Task.sleep(for: .milliseconds(120))
+        precondition(pictureCurrent && inputHold == nil && !acceptsNewInput, "a current picture opened input")
+        precondition(!gate.owed.isEmpty && pressEverything() == 0, "the owed release was forgotten")
+        identify(.verified, for: ours)
+        precondition(releases() == 1 && acceptsNewInput, "\(releases())")
+        disconnect()
+        print("Passed both gates together: each holds alone, and owed releases wait for the certificate")
     }
 
     /// Every way a person's input can leave this device.
@@ -62,11 +122,11 @@ private extension StreamSession {
         handleState(.ready, on: pixelConnection!)
         precondition(asked == ["127.0.0.1"], "the policy was not asked about the dialed address")
         precondition(state == .connected && identity.phase == .unreachable(.certificate), "no certificate, yet open")
-        hasVideoFrame = true
+        try await showCurrentPicture()
         sentPackets = []
         precondition(!videoReady && pressEverything() == 0 && canRetry)
         connect(host: "127.0.0.1", port: 9000)
-        present(ours)
+        try await present(ours)
         precondition(identity.phase == .checking && !pictureReady && !videoReady)
         precondition(pressEverything() == 0, "input left before the Mac was verified")
         sendClipboardBlob(blob) { transfers.append($0) }
@@ -88,6 +148,8 @@ private extension StreamSession {
         precondition(transfers == [false, false])
 
         // The same calls do reach the network once the Mac is verified.
+        try await showCurrentPicture()
+        sentPackets = []
         identify(.verified, for: ours)
         precondition(videoReady && saved == ["100.64.0.1"])
         precondition(pressEverything() == 26 + 5, "\(sentPackets.count)")
@@ -100,7 +162,7 @@ private extension StreamSession {
         precondition(retryDate != nil && identity.phase == .unpaired)
         retryNow()
         precondition(state == .connecting)
-        present(ours)
+        try await present(ours)
         precondition(identity.phase == .checking && pressEverything() == 0)
 
         // Another Mac: closed for good, until the person asks again.
@@ -112,7 +174,7 @@ private extension StreamSession {
         try await Task.sleep(for: .milliseconds(1200))
         precondition(pixelConnection == nil && retryDate == nil, "retried a wrong Mac on its own")
         retryNow()
-        present(other)
+        try await present(other)
 
         // A dying connection to a Mac that just restarted is an outage, not an impostor.
         lastReceiveTime = ProcessInfo.processInfo.systemUptime - 4
@@ -122,10 +184,80 @@ private extension StreamSession {
 
         requiresIdentity = { _ in false }
         connect(host: "127.0.0.1", port: 9000)
-        present(ours)
+        try await present(ours)
         precondition(identity.phase == .unpaired && videoReady && pressEverything() == 26 + 5)
         disconnect()
         print("Passed identity gate: input, clipboard, stylus, attachments, view only, reconnect and mismatch")
+    }
+}
+
+/// The controller only names this UIKit type.
+enum InputCaptureView {
+    struct TrackpadLink {
+        var localRect: CGRect, remoteRect: CGRect, remoteCanvasSize: CGSize
+    }
+}
+
+private extension StreamSession {
+    /// The iPad's session and the real monitor coordinator lose the network
+    /// together, and only the monitor had shown the freeze.
+    func exerciseMonitorHold() async throws {
+        persistsStreamSettings = false
+        let controller = ExternalDisplayController.shared, monitor = controller.monitorSession
+        func wait(_ what: String, _ condition: () -> Bool) async throws {
+            for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(50)) }
+            precondition(condition(), what)
+        }
+        func ready(_ session: StreamSession) { session.handleState(.ready, on: session.pixelConnection!) }
+        func freeze() async throws {
+            monitor.showTestPicture()
+            try await wait("The monitor's picture did not open input") { monitor.acceptsNewInput }
+            monitor.expectInput()
+            try await wait("The monitor's dead picture did not stop input") { monitor.inputHold == .waiting }
+        }
+        connect(host: "127.0.0.1", port: 9000)
+        controller.iPadMode = .secondScreen
+        controller.attachPrimary(self, hostName: "Mac", endpoint: lastEndpoint!, penPort: 9001)
+        controller.monitorSceneDidConnect(foreground: true)
+        ready(self)
+        try await wait("The monitor did not dial") { monitor.state == .connecting }
+        ready(monitor)
+        showTestPicture()
+        try await wait("The iPad's picture did not open input") { acceptsNewInput }
+
+        // The cursor crossed over. The monitor takes the input and has the say.
+        controller.setCursorOnMonitor(true)
+        let target = controller.inputSession(primary: self)
+        precondition(target === monitor)
+        try await freeze()
+        showTestPicture()
+        try await wait("The iPad's own picture is fine") { checkFreshness(at: ProcessInfo.processInfo.systemUptime); return freshness.acceptsInput }
+        precondition(acceptsNewInput && !target.admitInput() && !target.sendViewerInput(.textInput(text: "draft")),
+                     "The iPad's session answered for the monitor's")
+
+        fail(pixelConnection!, "Stream stopped responding")
+        try await wait("The monitor did not stand down") { monitor.state == .disconnected }
+        precondition(monitor.inputHold == .waiting, "The outage ended the monitor's hold")
+        retryNow()
+        ready(self)
+        try await wait("The monitor did not dial again") { monitor.state == .connecting }
+        ready(monitor)
+        monitor.showTestPicture()
+        try await wait("The monitor did not offer Resume") { monitor.inputHold == .ready }
+        precondition(!monitor.acceptsNewInput, "Input came back on the monitor without Resume")
+
+        // The person closes the viewer. The next Mac starts without a hold.
+        controller.detachPrimary(self)
+        precondition(monitor.inputHold == nil && !monitor.keepsHold && monitor.state == .disconnected)
+        controller.monitorSceneDidDisconnect()
+        disconnect()
+        print("Passed a monitor's hold that outlives an outage and ends when the person closes")
+    }
+
+    func showTestPicture() {
+        let captureUs = UInt64(ProcessInfo.processInfo.systemUptime * 1_000_000)
+        pipeline.withLockUnchecked { $0.decoder.onDecodedFrame! }(Self.testBuffer(), captureUs)
+        picturePresented(captureUs: captureUs, at: ProcessInfo.processInfo.systemUptime)
     }
 
     func exerciseAttachmentLifecycle() async throws {
@@ -263,7 +395,7 @@ private extension StreamSession {
         precondition(canvasSize == CGSize(width: 16, height: 12))
         precondition(output.withLock { $0.count == 1 })
         precondition(videoReady && !canRetry)
-        checkPenIsInput()
+        try await checkPenIsInput()
         resetDecodePipeline()
         precondition(!videoReady && canRetry)
         // A refresh queued before a second display change is stale even
@@ -288,14 +420,16 @@ private extension StreamSession {
 
     /// A pending workspace start ends on the first input, so a stroke has to be
     /// reported on the pen connection as well as on the mouse fallback.
-    func checkPenIsInput() {
+    func checkPenIsInput() async throws {
         func sample(_ phase: UInt8, predicted: Bool = false) -> StylusSampleData {
             StylusSampleData(strokeId: 1, seq: 0, phase: phase, x: 8, y: 6, pressure: 0.5, tiltX: 0, tiltY: 0,
                              predicted: predicted, timestampUs: 0)
         }
         let connection = (penConnection, penReady)
         defer { (penConnection, penReady) = connection; onViewerInput = nil }
+        onDecodedFrame = nil // The caller's insists on the receive queue.
         for ready in [false, true] {
+            try await showCurrentPicture()
             penConnection = NWConnection(host: "127.0.0.1", port: 1, using: .udp)
             penReady = ready
             var work = 0
@@ -310,9 +444,60 @@ private extension StreamSession {
             sendStylusSample(sample(1))
             precondition(work == 2, "A stroke that is not sent is not input")
             isDecodePaused = false
-            hasVideoFrame = true
         }
         print("Passed pen strokes reported as input on both paths")
+    }
+
+    /// A freeze the person saw outlives the connection it happened on.
+    func exerciseHoldAcrossReconnect() async throws {
+        persistsStreamSettings = false
+        func present() { showTestPicture() }
+        func wait(_ what: String, _ condition: () -> Bool) async throws {
+            for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(50)) }
+            precondition(condition(), what)
+        }
+        connect(host: "127.0.0.1", port: 9000)
+        let original = pixelConnection!
+        handleState(.ready, on: original)
+        present()
+        try await wait("A presented picture did not open input") { acceptsNewInput }
+        try await Task.sleep(for: .milliseconds(20))
+        freshness.input(at: ProcessInfo.processInfo.systemUptime)
+        try await wait("A dead picture did not stop input") { inputHold == .waiting }
+        precondition(canRetry && !acceptsNewInput && !acceptsViewerInput(.textInput(text: "test")))
+        retryNow()
+        precondition(pixelConnection !== original && inputHold != nil)
+        handleState(.ready, on: pixelConnection!)
+        precondition(inputHold == .waiting && !acceptsNewInput)
+        resumeInput()
+        precondition(inputHold == .waiting, "Resumed without a current picture")
+        present()
+        try await wait("The new picture did not offer Resume") { inputHold == .ready }
+        precondition(!acceptsNewInput, "A reconnect brought input back by itself")
+        // The external display controller closes the monitor's session when the
+        // iPad's connection fails, and dials again as a new connection.
+        standDown()
+        precondition(state == .disconnected && inputHold == .waiting && !canRetry)
+        connect(host: "127.0.0.1", port: 9000)
+        handleState(.ready, on: pixelConnection!)
+        precondition(inputHold == .waiting && !acceptsNewInput, "A new connection forgot the hold")
+        present()
+        try await wait("The monitor did not offer Resume") { inputHold == .ready }
+        resumeInput()
+        precondition(inputHold == .checking && !acceptsNewInput, "Resumed on a picture from before the tap")
+        present()
+        try await wait("Resume did not work") { inputHold == nil && acceptsNewInput }
+
+        // The person closes it, or picks another Mac.
+        try await wait("A dead picture did not stop input") { freshness.input(at: ProcessInfo.processInfo.systemUptime); return inputHold == .waiting }
+        standDown()
+        precondition(keepsHold && inputHold != nil)
+        disconnect()
+        precondition(!keepsHold && inputHold == nil && !acceptsNewInput)
+        connect(host: "127.0.0.1", port: 9000)
+        precondition(inputHold == nil)
+        disconnect()
+        print("Passed a hold that outlives a reconnect and still needs Resume")
     }
 
     func exerciseRecovery() async throws {

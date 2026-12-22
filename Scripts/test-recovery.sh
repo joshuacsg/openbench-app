@@ -15,6 +15,6 @@ sed -e '/^        conn.start(queue: receiveQueue)$/d' \
 cat Tests/RecoverySession.swift >> "$work/Session.swift"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     -module-cache-path "$work/cache" -parse-as-library \
-    "$work/Session.swift" Shared/{HostIdentity,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
+    "$work/Session.swift" iOS/ExternalDisplayController.swift Shared/{HostIdentity,PictureFreshness,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
     -o "$work/recovery"
 "$work/recovery"

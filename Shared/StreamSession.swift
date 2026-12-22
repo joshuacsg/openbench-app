@@ -65,6 +65,53 @@ public final class StreamSession: ObservableObject {
     var requiresIdentity: ((_ address: String?) -> Bool)?
     /// From the Welcome of a Mac that is not verified yet.
     private var heldTailscaleAddress: String?
+
+    /// The picture on screen was proven current. See PictureFreshness.
+    @Published public private(set) var pictureCurrent = false
+    /// Set after a freeze until the person taps Resume.
+    @Published public private(set) var inputHold: InputHold?
+    public enum InputHold: Equatable {
+        /// Still no current picture.
+        case waiting
+        /// A current picture is back. Input stays off until `resumeInput()`.
+        case ready
+        /// Resume was tapped. One more current frame ends the hold.
+        case checking
+    }
+    /// Counts actions refused only because the picture had aged. For a hint.
+    @Published public private(set) var staleRefusals = 0
+
+    /// The lasting reasons to refuse input. Each stands on its own, and ending
+    /// one never ends another. Add another line here, not a second check at the
+    /// call sites. Controls on screen follow this. Sending asks `admitInput()`.
+    public var acceptsNewInput: Bool {
+        guard videoReady else { return false }
+        guard pictureCurrent, inputHold == nil else { return false }
+        return true
+    }
+
+    /// The one gate for an action happening now: no lasting reason, and a frame
+    /// was presented within `PictureFreshness.acceptedAge`. Otherwise the action
+    /// is dropped, never queued, and a frame is requested at once.
+    func admitInput(hint: Bool = true) -> Bool {
+        expectInput()
+        if acceptsNewInput, freshness.acceptsInput { return true }
+        // A hold and a lost picture already say so on screen, and any other
+        // reason has its own words.
+        if hint, videoReady, inputHold == nil, !freshness.acceptsInput { staleRefusals &+= 1 }
+        return false
+    }
+
+    /// A finger, pointer or key went down. Ask now, so that a current picture is
+    /// here by the time a tap is recognized.
+    func expectInput() {
+        let now = ProcessInfo.processInfo.systemUptime
+        checkFreshness(at: now)
+        if freshness.input(at: now) == .probe { pipeline.withLock { $0.probePicture() } }
+    }
+
+    /// Someone is writing or choosing something to send, so keep checking.
+    public var isComposing = false
     /// One-based scheduled/in-progress retry. Zero on a fresh dial or ready.
     @Published public private(set) var retryAttempt: Int = 0
     /// Wall-clock deadline for countdown UI, nil unless a retry is scheduled.
@@ -177,6 +224,22 @@ public final class StreamSession: ObservableObject {
     private var pendingPingNonce: UInt64?
     private var pendingPingTime: TimeInterval?
 
+    // Proof that the picture is current. All times are system uptime.
+    private var freshness = PictureFreshness()
+    private var hostClock = HostClock()
+    /// After a return, frames may have waited since before it. None of them
+    /// counts until a ping sent on the return was answered.
+    private var awaitsReturnPong = false
+    private var gate = InputGate()
+    private var lastStylus: StylusSampleData?
+    private(set) var keepsHold = false
+    private var freshnessTimer: Timer?
+
+    /// Whether a sheet or another window covers the picture, so it may never
+    /// reach the glass. A decoded frame has to do until it is visible again.
+    var isPictureCovered: (() -> Bool)?
+    private var pictureCovered = false
+
     /// True once any connection has reached `.ready`; gates the
     /// reconnect-only decode-pipeline reset. See RFC-0009 #2.
     private var hasBecomeReady = false
@@ -254,13 +317,31 @@ public final class StreamSession: ObservableObject {
         var lastThumbnailTime: CFAbsoluteTime = 0
         var canvas: CGSize = .zero
         var count = 0
+        /// Capture times of this generation's latest frames. A frame of the
+        /// previous display can still be presented, but proves nothing.
+        var recent: [UInt64] = []
+        var presented: (captureUs: UInt64, time: TimeInterval)?
+        var covered = false
+
+        mutating func forgetFrames() {
+            recent = []
+            presented = nil
+        }
+
+        mutating func present(_ captureUs: UInt64, at time: TimeInterval) {
+            guard recent.contains(captureUs) else { return }
+            presented = (captureUs, time)
+        }
 
         // Snapshot only the work for this frame. Rendering and image
         // conversion must both run after the lock has been released.
-        mutating func record(_ size: CGSize, on conn: NWConnection)
+        mutating func record(_ size: CGSize, captureUs: UInt64, on conn: NWConnection)
             -> (resize: Bool, generation: UInt64, thumbnail: Bool, snapshot: SnapshotRequest?, handler: ((CVPixelBuffer, UInt64) -> Void)?)? {
             guard connection === conn else { return nil }
             count += 1
+            recent.append(captureUs)
+            if recent.count > 32 { recent.removeFirst() }
+            if covered { present(captureUs, at: ProcessInfo.processInfo.systemUptime) }
             let resize = size.width > 0 && size.height > 0 && canvas != size
             if resize { canvas = size }
             var thumbnail = false
@@ -405,14 +486,21 @@ public final class StreamSession: ObservableObject {
             state.decoder.onDecodedFrame = { [weak self, weak conn, output] pb, ts in
                 guard let conn else { return }
                 let size = CGSize(width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb))
-                guard let frame = output.withLockUnchecked({ $0.record(size, on: conn) }) else { return }
+                guard let frame = output.withLockUnchecked({ $0.record(size, captureUs: ts, on: conn) }) else { return }
                 let generation = frame.generation
                 if frame.resize {
+                    // It may reach the glass before the main actor gets here.
+                    let decoded = ProcessInfo.processInfo.systemUptime
                     Task { @MainActor [weak self] in
                         guard let self, self.pixelConnection === conn, !self.isDecodePaused,
                               output.withLock({ $0.generation == generation }) else { return }
                         self.canvasSize = size
-                        if !self.hasVideoFrame { self.hasVideoFrame = true }
+                        if !self.hasVideoFrame {
+                            self.hasVideoFrame = true
+                            if !self.isBackgrounded {
+                                self.freshness.begin(at: decoded)
+                            }
+                        }
                     }
                 }
 #if canImport(UIKit)
@@ -490,23 +578,35 @@ public final class StreamSession: ObservableObject {
             guard let self else { timer.invalidate(); return }
             MainActor.assumeIsolated {
                 guard self.pixelConnection === conn, self.state == .connected, !self.isBackgrounded else { return }
-                let nonce = UInt64.random(in: 0...UInt64.max)
-                self.pendingPingNonce = nonce
-                self.pendingPingTime = ProcessInfo.processInfo.systemUptime
-                self.sendControl(.ping(nonce: nonce))
+                self.sendPing()
             }
         }
         RunLoop.main.add(timer, forMode: .common)
         pingTimer = timer
+        // The first answer brings the Mac's clock and the round trip.
+        sendPing()
     }
 
-    private func handlePong(_ nonce: UInt64) {
+    private func sendPing() {
+        let nonce = UInt64.random(in: 0...UInt64.max)
+        pendingPingNonce = nonce
+        pendingPingTime = ProcessInfo.processInfo.systemUptime
+        sendControl(.ping(nonce: nonce))
+    }
+
+    private func handlePong(_ nonce: UInt64, hostUs: UInt64? = nil, received: TimeInterval = 0) {
         if nonce == pendingPingNonce, let sent = pendingPingTime {
+            if let hostUs { hostClock.pong(hostUs: hostUs, sent: sent, received: received) }
             let rtt = Int(((ProcessInfo.processInfo.systemUptime - sent) * 1000).rounded())
             rttMs = rtt
             pipeline.withLock { $0.receiveRttMs = UInt32(clamping: rtt) }
             pendingPingNonce = nil
             pendingPingTime = nil
+            if awaitsReturnPong {
+                awaitsReturnPong = false
+                // Without the Mac's clock nothing dates the frames so far.
+                if hostClock.offset == nil { output.withLock { $0.forgetFrames() } }
+            }
         }
         onPong?(nonce)
     }
@@ -517,6 +617,101 @@ public final class StreamSession: ObservableObject {
         pendingPingTime = nil
         pendingPingNonce = nil
         rttMs = nil
+    }
+
+    // MARK: - Picture freshness
+
+    private func startFreshnessChecks(on conn: NWConnection) {
+        freshnessTimer?.invalidate()
+        hostClock = HostClock()
+        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            MainActor.assumeIsolated {
+                guard self.pixelConnection === conn else { return }
+                self.checkFreshness(at: ProcessInfo.processInfo.systemUptime)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        freshnessTimer = timer
+    }
+
+    /// The renderer calls this off the main thread once a frame was on the glass.
+    nonisolated func picturePresented(captureUs: UInt64, at time: TimeInterval) {
+        output.withLock { $0.present(captureUs, at: time) }
+    }
+
+    private func checkFreshness(at now: TimeInterval) {
+        guard freshness.isChecking else { return }
+        let covered = isPictureCovered?() ?? false
+        if covered != pictureCovered {
+            pictureCovered = covered
+            output.withLock {
+                $0.covered = covered
+                if !covered { $0.presented = nil }
+            }
+            // Decoded frames did while nobody could see them. No longer.
+            if !covered { freshness.uncovered(at: now) }
+        }
+        let presented = awaitsReturnPong ? nil : output.withLock { state in
+            defer { state.presented = nil }
+            return state.presented
+        }
+        // Assume a slow path until the first pong.
+        let rtt = Double(rttMs ?? 300) / 1000
+        if let presented,
+           freshness.presented(captureUs: presented.captureUs, at: presented.time, clock: hostClock, rtt: rtt) {
+            // The path works again. Say once more what is no longer held.
+            repeatReleases()
+        }
+        let arriving = freshness.firstProbe.map { probe in
+            pipeline.withLock { $0.isAnswering(since: probe, now: now) }
+        } ?? false
+        switch freshness.tick(at: now, rtt: rtt, arriving: arriving, holding: isComposing || !gate.down.isEmpty) {
+        case .probe: pipeline.withLock { $0.probePicture() }
+        case .hold: gate.freeze(at: now)
+        case nil: break
+        }
+        if freshness.isOpen, identity.allowsInput, !gate.owed.isEmpty { gate.settle() }
+        publishFreshness()
+    }
+
+    /// Close the gate before anyone reacts to the hold.
+    private func publishFreshness() {
+        if pictureCurrent != freshness.isOpen { pictureCurrent = freshness.isOpen }
+        let hold: InputHold? = !freshness.isHeld ? nil
+            : freshness.isResuming ? .checking : freshness.canResume ? .ready : .waiting
+        if inputHold != hold { inputHold = hold }
+    }
+
+    /// Only for a deliberate tap on Resume. It asks for a frame, and the hold
+    /// ends when a current one was presented after the tap. If none comes, the
+    /// hold stays and Resume can be tapped again.
+    public func resumeInput() {
+        let now = ProcessInfo.processInfo.systemUptime
+        checkFreshness(at: now)
+        guard freshness.resume(at: now) else { return }
+        repeatReleases()
+        pipeline.withLock { $0.probePicture() }
+        publishFreshness()
+    }
+
+    /// The releases sent when a hold began may have gone into a dead path. The
+    /// Mac would keep dragging. Send them again for as long as the hold lasts.
+    private func repeatReleases() {
+        for item in gate.owed {
+            switch item {
+            case .button(let button): sendControl(.mouseButton(button: button, pressed: false))
+            case .key(let key): sendControl(.keyEvent(key: key, modifiers: 0, pressed: false))
+            case .scroll: sendControl(.trackpadScroll(dx: 0, dy: 0, phase: .cancelled, vx: 0, vy: 0))
+            case .gesture(let kind): sendControl(.trackpadGesture(kind: kind, phase: .cancelled, delta: 0, velocity: 0))
+            case .stroke(let id):
+                guard var cancel = lastStylus, cancel.strokeId == id else { continue }
+                cancel.phase = 4
+                cancel.predicted = false
+                cancel.seq &+= 1
+                transmit(cancel)
+            }
+        }
     }
 
     private func startReceivePipeline(on conn: NWConnection) {
@@ -602,7 +797,7 @@ public final class StreamSession: ObservableObject {
         case .connected:
             // Nothing can confirm a connection without a certificate. Redial.
             if identity.phase == .unreachable(.certificate) { return true }
-            return !hasVideoFrame && !isDecodePaused
+            return !isDecodePaused && (!hasVideoFrame || inputHold == .waiting)
         default: return false
         }
     }
@@ -626,6 +821,8 @@ public final class StreamSession: ObservableObject {
         cancelClipboardTransfer()
         cancelRetry()
         foregroundProbe = nil
+        freshness.suspend()
+        publishFreshness()
     }
 
     private func handleForeground() {
@@ -637,7 +834,16 @@ public final class StreamSession: ObservableObject {
         case .failed, .connecting:
             reconnect()
         case .connected:
-            foregroundProbe = ProcessInfo.processInfo.systemUptime
+            let now = ProcessInfo.processInfo.systemUptime
+            foregroundProbe = now
+            hostClock = HostClock() // Either clock can stop during sleep.
+            if videoReady {
+                // A frame from before may still wait for the screen.
+                output.withLock { $0.forgetFrames() }
+                awaitsReturnPong = true
+                freshness.begin(at: now, probeNow: true)
+            }
+            if let conn = pixelConnection { startPingLoop(on: conn) }
         case .disconnected:
             break
         }
@@ -690,8 +896,10 @@ public final class StreamSession: ObservableObject {
             reconnectDelay = 0.5
             retryAttempt = 0
             resolvedEndpoint = nil
+            if !keepsHold { forgetHold() }
         }
         identity.dial(retrying: isRetry)
+        keepsHold = false
         state = .connecting
         guard !isBackgrounded else { return }
 
@@ -768,6 +976,7 @@ public final class StreamSession: ObservableObject {
             startFpsCounter(on: conn)
             startPingLoop(on: conn)
             startReceivePipeline(on: conn)
+            startFreshnessChecks(on: conn)
             startPenConnection()
             if case .hostPort(let h, let p)? = resolvedEndpoint {
                 onResolvedEndpoint?("\(h)", p.rawValue)
@@ -799,7 +1008,11 @@ public final class StreamSession: ObservableObject {
             $0.generation &+= 1
             $0.canvas = .zero
             $0.lastThumbnailTime = 0
+            $0.forgetFrames()
         }
+        // A hold already on screen outlives this. See PictureFreshness.suspend.
+        freshness.suspend()
+        publishFreshness()
         if hasVideoFrame { hasVideoFrame = false }
 #if canImport(UIKit)
         if thumbnail != nil { thumbnail = nil }
@@ -824,7 +1037,7 @@ public final class StreamSession: ObservableObject {
         if identity.phase == .mismatch {
             fail(conn, String(localized: "This isn’t your paired Mac."), retry: false)
         } else {
-            releaseHeldAddress()
+            identityChanged()
         }
     }
 
@@ -832,21 +1045,39 @@ public final class StreamSession: ObservableObject {
 
     func forgetIdentity() {
         identity.forget()
-        releaseHeldAddress()
+        identityChanged()
     }
 
-    private func releaseHeldAddress() {
-        guard identity.allowsInput, let address = heldTailscaleAddress else { return }
+    private func identityChanged() {
+        guard identity.allowsInput else { return }
+        repeatReleases()
+        guard let address = heldTailscaleAddress else { return }
         heldTailscaleAddress = nil
         onTailscaleAddress?(address)
     }
 
     public func disconnect() {
+        standDown()
+        forgetHold()
+    }
+
+    /// Close the connection for now. A hold the person saw is still there on
+    /// the next `connect`, and still needs Resume.
+    func standDown() {
         lastEndpoint = nil
         lastHostName = ""
         retryAttempt = 0
         stopTransport()
+        keepsHold = true
         state = .disconnected
+    }
+
+    /// A deliberate new or closed connection starts without a hold.
+    private func forgetHold() {
+        keepsHold = false
+        freshness = PictureFreshness()
+        gate = InputGate()
+        publishFreshness()
     }
 
     private func cancelRetry() {
@@ -860,11 +1091,15 @@ public final class StreamSession: ObservableObject {
         watchdog?.invalidate()
         watchdog = nil
         foregroundProbe = nil
+        awaitsReturnPong = false
+        gate.freeze(at: ProcessInfo.processInfo.systemUptime)
         let old = pixelConnection
         pixelConnection = nil
         cancelClipboardTransfer()
         stopFpsCounter()
         stopPingLoop()
+        freshnessTimer?.invalidate()
+        freshnessTimer = nil
         stopReceivePipeline()
         // Invalidate the previous desktop and force a new Welcome to
         // restore the selected display even when the same IDs return.
@@ -958,7 +1193,9 @@ public final class StreamSession: ObservableObject {
     private var attachment: AttachmentTransfer?
 
     public func sendClipboardBlob(_ blob: ClipboardBlobData, onComplete: ((Bool) -> Void)? = nil) {
+        // A paused session still carries files for the picture on a monitor.
         guard attachment == nil, !isBackgrounded, state == .connected, identity.allowsInput,
+              isDecodePaused || admitInput(),
               !blob.data.isEmpty, blob.data.count <= ClipboardBlobData.maxBytes,
               blob.filename.utf8.count + blob.uti.utf8.count <= 64 * 1024 - 30,
               let fingerprint = connectedPeerFingerprint,
@@ -1059,11 +1296,19 @@ public final class StreamSession: ObservableObject {
     /// mouse events (no pressure) when the pen connection is down so
     /// the Pencil always draws something.
     public func sendStylusSample(_ sample: StylusSampleData) {
-        guard identity.allowsInput, videoReady || sample.phase == 3 || sample.phase == 4 else { return }
+        let open = admitInput(hint: sample.phase == 1)
+        guard gate.admits(sample, open: open, at: ProcessInfo.processInfo.systemUptime),
+              identity.allowsInput else { return }
         // A stroke is input as well, whichever way it travels.
         if !sample.predicted, sample.phase < 3 {
             onViewerInput?(.mouseMove(x: Int32(sample.x), y: Int32(sample.y), absolute: true))
         }
+        lastStylus = sample
+        transmit(sample)
+    }
+
+    private func transmit(_ sample: StylusSampleData) {
+        guard identity.allowsInput else { return }
         if penReady, let conn = penConnection {
             conn.send(content: sample.encodeWire(), completion: .idempotent)
             return
@@ -1083,25 +1328,41 @@ public final class StreamSession: ObservableObject {
     // MARK: - Control message send
 
     /// A first responder can still deliver hardware events behind a SwiftUI
-    /// overlay. Allow pending releases through, including after display changes.
+    /// overlay. Pending releases always pass, including after display changes.
     func acceptsViewerInput(_ message: ControlMessage) -> Bool {
-        if videoReady { return true }
-        guard state == .connected, identity.allowsInput else { return false }
-        switch message {
-        case .mouseButton(_, false), .keyEvent(_, _, false): return true
-        case .trackpadScroll(_, _, let phase, _, _), .trackpadGesture(_, let phase, _, _):
-            return phase == .ended || phase == .cancelled
-        default: return false
+        let open = admitInput(hint: message.startsAction)
+        let admitted = gate.admits(message, open: open, at: ProcessInfo.processInfo.systemUptime)
+        if open, !admitted, message.startsAction { staleRefusals &+= 1 }
+        // The gate keeps count either way, but nothing leaves for a Mac that
+        // has not confirmed its certificate. Owed releases follow when it has.
+        return admitted && state == .connected && identity.allowsInput
+    }
+
+    /// What this viewer holds down on the Mac, for the paired Mac to let go of
+    /// if the viewer vanishes. A pen stroke is a held left button.
+    var heldInput: (buttons: [UInt8], keys: [String]) {
+        var buttons: Set<UInt8> = [], keys: [String] = []
+        for item in gate.down {
+            switch item {
+            case .button(let button): buttons.insert(button)
+            case .key(let key): keys.append(key)
+            case .stroke: buttons.insert(0)
+            case .scroll, .gesture: break
+            }
         }
+        return (buttons.sorted(), keys.sorted())
     }
 
     /// Every accepted input, before it is sent. Must not send anything itself.
     var onViewerInput: ((ControlMessage) -> Void)?
 
-    func sendViewerInput(_ message: ControlMessage) {
-        guard acceptsViewerInput(message) else { return }
+    /// Returns whether it was sent. A refused action is gone, so keep a draft.
+    @discardableResult
+    func sendViewerInput(_ message: ControlMessage) -> Bool {
+        guard acceptsViewerInput(message) else { return false }
         onViewerInput?(message)
         sendControl(message)
+        return true
     }
 
     /// Serialise `message` to JSON, prepend the 0x02 type byte, and send
@@ -1247,6 +1508,25 @@ public final class StreamSession: ObservableObject {
 
         /// Monotonic, under the pipeline lock. Includes control traffic when video is paused.
         var lastReceiveTime: TimeInterval = 0
+        private var lastFragmentTime: TimeInterval = 0
+        private var lastDecodeTime: TimeInterval = 0
+        private var lastKeyframeRequest: TimeInterval = 0
+
+        /// Part of a frame arrived since `probe` and the rest is still coming.
+        /// Whole frames that never get presented are not an answer.
+        func isAnswering(since probe: TimeInterval, now: TimeInterval) -> Bool {
+            lastFragmentTime > probe && now - lastFragmentTime < PictureFreshness.answer && lastDecodeTime < probe
+        }
+
+        /// Ask for a frame to prove the picture current. This is outside the
+        /// loss-recovery gate, but a recovery request just sent also serves:
+        /// the host ignores a second one within 250 ms.
+        func probePicture() {
+            let now = ProcessInfo.processInfo.systemUptime
+            guard let conn = receiveConnection, !isDecodePaused, now - lastKeyframeRequest >= 0.25 else { return }
+            lastKeyframeRequest = now
+            sendReceiveControl(.requestKeyframe, on: conn)
+        }
 
         private var receiveBytes: UInt64 = 0
         private var lastFeedbackBytes: UInt64 = 0
@@ -1464,6 +1744,7 @@ public final class StreamSession: ObservableObject {
             }
 
             do {
+                lastDecodeTime = lastReceiveTime
                 try decoder.decode(annexB: frame.data, timestampUs: frame.timestampUs)
             } catch {
                 print("[StreamSession] decode error: \(error)")
@@ -1492,6 +1773,7 @@ public final class StreamSession: ObservableObject {
             let now = ProcessInfo.processInfo.systemUptime
             guard let conn = receiveConnection, now >= nextKeyframeRequestTime else { return }
             sendReceiveControl(.requestKeyframe, on: conn)
+            lastKeyframeRequest = now
             nextKeyframeRequestTime = now + max(1.0, 3.0 * Double(receiveRttMs) / 1000.0)
         }
 
@@ -1576,6 +1858,7 @@ public final class StreamSession: ObservableObject {
                 // Video fragment — pass full datagram (including type byte)
                 // to the reassembler.
                 // Serialised against resetDecodePipeline() (main thread).
+                lastFragmentTime = lastReceiveTime
                 let frame = reassembler.push(data)
                 requestKeyframeIfLossDetected(recoveredByKeyframe: frame?.isKeyframe ?? false)
                 if let frame {
@@ -1645,7 +1928,7 @@ public final class StreamSession: ObservableObject {
                     // this Welcome field is the only way the viewer learns it.
                     if let tsIP = address, !tsIP.isEmpty {
                         session.heldTailscaleAddress = tsIP
-                        session.releaseHeldAddress()
+                        session.identityChanged()
                     }
                 }
 
@@ -1661,8 +1944,10 @@ public final class StreamSession: ObservableObject {
             case "Pong":
                 guard let fields = value as? [String: Any],
                       let nonce  = fields["nonce"] as? UInt64 else { return }
+                let hostUs = fields["host_us"] as? UInt64
+                let received = lastReceiveTime
                 publish { session in
-                    session.handlePong(nonce)
+                    session.handlePong(nonce, hostUs: hostUs, received: received)
                 }
 
             case "FrameTiming":
