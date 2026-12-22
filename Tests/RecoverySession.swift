@@ -48,8 +48,10 @@ private extension StreamSession {
     func exerciseBothGates() async throws {
         persistsStreamSettings = false
         let ours = String(repeating: "a", count: 64)
-        let up = ControlMessage.mouseButton(button: 0, pressed: false).toJSON()!
-        func releases() -> Int { sentPackets.filter { $0.dropFirst() == up }.count }
+        // The keys of two equal messages can come in a different order.
+        func fields(_ json: Data) -> NSDictionary? { try? JSONSerialization.jsonObject(with: json) as? NSDictionary }
+        let up = fields(ControlMessage.mouseButton(button: 0, pressed: false).toJSON()!)
+        func releases() -> Int { sentPackets.filter { fields(Data($0.dropFirst())) == up }.count }
         requiresIdentity = { _ in true }
         connect(host: "127.0.0.1", port: 9000)
         try await present(ours)
