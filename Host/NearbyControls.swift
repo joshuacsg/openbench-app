@@ -76,10 +76,12 @@ struct ControlFinder<Node> {
     func find(near point: CGPoint) throws -> Found? {
         guard var root = try hit(point) else { return nil }
         let area = CGRect(x: point.x, y: point.y, width: 0, height: 0).insetBy(dx: -Self.radius, dy: -Self.radius)
+        // Go up at least once. A picture or a label can fill the area and still
+        // have buttons lying over it as siblings.
         for _ in 0..<4 {
-            if try facts(root).frame?.contains(area) == true { break }
             guard let next = try parent(root) else { break }
             root = next
+            if try facts(root).frame?.contains(area) == true { break }
         }
         var found = Found()
         var remaining = Self.maximumNodes
@@ -147,7 +149,7 @@ struct ControlFinder<Node> {
 }
 
 /// Lists a few named controls near one point and presses the chosen one. Names
-/// leave the Mac only in that list, and are forgotten here after 10 seconds.
+/// leave the Mac only in that list, and are forgotten here after 30 seconds.
 @MainActor
 final class NearbyControls: HostFeature {
     static let name = NearbyControlsMessage.feature
@@ -270,9 +272,10 @@ final class NearbyControls: HostFeature {
                                               y: (frame.minY - display.minY) / display.height,
                                               w: frame.width / display.width, h: frame.height / display.height)
         }
-        listing = Listing(place: place, expires: now().advanced(by: .seconds(10)), controls: controls)
+        // Long enough to hear nine rows. The press checks everything again.
+        listing = Listing(place: place, expires: now().advanced(by: .seconds(30)), controls: controls)
         forgetting = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(10)) } catch { return }
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
             self?.listing = nil
         }
         send?(.found(id: id, items: items, unlisted: found.unlisted, truncated: found.truncated))
@@ -295,12 +298,12 @@ extension NearbyControls.Access {
             // Global points from the top left, like Accessibility.
             CGDisplayIsActive(id) != 0 ? CGDisplayBounds(id) : nil
         }, pointer: { CGEvent(source: nil)?.location }, find: { place, point, walk in
-            let ax = MacAX(milliseconds: 400)
+            let ax = MacAX(milliseconds: 400, messageTimeout: 0.2)
             guard let finder = try? ax.controls(pid: place.pid, window: place.window,
                                                 expired: { walk.cancelled || ax.expired }) else { return nil }
             return (try? finder.find(near: point))?.map(NearbyControls.Found.init)
         }, press: { place, control in
-            let ax = MacAX(milliseconds: 200)
+            let ax = MacAX(milliseconds: 200, messageTimeout: 0.05)
             do {
                 return try ax.controls(pid: place.pid, window: place.window)
                     .press(control.element.ref, was: control.facts, current: { commands.place() == place },
@@ -322,9 +325,10 @@ extension MacAX {
     /// `root` answers "what is at this point". The live host asks the whole
     /// system, so a control behind another app's window is never found.
     func controls(pid: pid_t, window: MacElement, root: AXUIElement = AXUIElementCreateSystemWide(),
+                  hitTimeout: Float = 0.1,
                   expired: @escaping () -> Bool = { false }) throws -> ControlFinder<AXUIElement> {
         _ = try application(pid: pid)
-        AXUIElementSetMessagingTimeout(root, 0.05)
+        AXUIElementSetMessagingTimeout(root, hitTimeout)
         return ControlFinder(facts: { node in
             // Never ask for AXValue. It can hold what a person typed.
             let values = try self.values(node, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute,

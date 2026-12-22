@@ -235,11 +235,11 @@ extension MenuSearch.Access {
     @MainActor static var live: Self {
         let commands = MacCommands()
         return Self(trusted: { AXIsProcessTrusted() }, place: { commands.place() }, entries: { place, walk in
-            let ax = MacAX(milliseconds: 800)
+            let ax = MacAX(milliseconds: 800, messageTimeout: 0.3)
             guard let bar = try? ax.menuBar(pid: place.pid) else { return nil }
             return ax.menus(expired: { walk.cancelled || ax.expired }).entries(in: bar)
         }, run: { place, path in
-            let ax = MacAX(milliseconds: 200)
+            let ax = MacAX(milliseconds: 200, messageTimeout: 0.05)
             do {
                 return try ax.menus().run(path, in: ax.menuBar(pid: place.pid),
                                           current: { commands.place() == place },

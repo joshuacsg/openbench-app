@@ -412,6 +412,7 @@ private struct CommandPalette: View {
     @State private var draft: ShortcutDraft?
     @State private var inlineDraft: ShortcutDraft?
     @State private var editMode = EditMode.inactive
+    @Environment(\.menuSearch) private var menuSearch
 
     private var appTitle: String { automatic ? app : context.preset.name }
     private var scopes: [String] { context.scope.isEmpty ? [""] : [context.scope, ""] }
@@ -544,7 +545,9 @@ private struct CommandPalette: View {
                 }
             }
         }
-        if !query.isEmpty && keys.isEmpty && menu.isEmpty && !pinned.contains(where: { $0.matches(query) }) {
+        if automatic { MenuSearchSection(query: query, app: appTitle, bundle: context.scope) }
+        if !query.isEmpty && keys.isEmpty && menu.isEmpty && !pinned.contains(where: { $0.matches(query) })
+            && !(automatic && MenuSearchSection.covers(query, menuSearch)) {
             ContentUnavailableView.search(text: query)
         }
     }

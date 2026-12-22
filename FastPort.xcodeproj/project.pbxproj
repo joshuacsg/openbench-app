@@ -102,6 +102,9 @@
 		1B6D79C9FB94596AFF37BFF0 /* TextSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF11E078FBF7B217CC36397 /* TextSelection.swift */; };
 		13012EBA32678C827CE2CC86 /* NearbyControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = F17A4F46A7EBC7799A502F67 /* NearbyControls.swift */; };
 		56845C2AB1DC203F98139532 /* HostAccessOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11553533BE1A1C49BF4B7745 /* HostAccessOptions.swift */; };
+		F004D3242D5615EBF38F486F /* ViewerMenuSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67BBCD834F4A606E59C49683 /* ViewerMenuSearch.swift */; };
+		50C0F330DEDF8C55EFC3A8E8 /* SelectionPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F02A7ADF5711F695FBABABC /* SelectionPanel.swift */; };
+		49A67C1C26B6FF48706E8133 /* NearbyControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A10D9E5770BE1AFB0D94BD /* NearbyControlsView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -231,6 +234,9 @@
 		BFF11E078FBF7B217CC36397 /* TextSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/TextSelection.swift"; sourceTree = SOURCE_ROOT; };
 		F17A4F46A7EBC7799A502F67 /* NearbyControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/NearbyControls.swift"; sourceTree = SOURCE_ROOT; };
 		11553533BE1A1C49BF4B7745 /* HostAccessOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostAccessOptions.swift"; sourceTree = SOURCE_ROOT; };
+		67BBCD834F4A606E59C49683 /* ViewerMenuSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerMenuSearch.swift"; sourceTree = SOURCE_ROOT; };
+		3F02A7ADF5711F695FBABABC /* SelectionPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/SelectionPanel.swift"; sourceTree = SOURCE_ROOT; };
+		D7A10D9E5770BE1AFB0D94BD /* NearbyControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/NearbyControlsView.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -308,6 +314,9 @@
 				A8EBF4AA767B310550A6DF33 /* ExternalDisplayControls.swift */,
 				C225B0759129979A0FAD0383 /* ExternalDisplayScene.swift */,
 				CAFECE000000000000000000 /* CompanionBridge.swift */,
+				67BBCD834F4A606E59C49683 /* ViewerMenuSearch.swift */,
+				3F02A7ADF5711F695FBABABC /* SelectionPanel.swift */,
+				D7A10D9E5770BE1AFB0D94BD /* NearbyControlsView.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -621,6 +630,9 @@
 				CAFECE000000000000000015 /* ViewerIntent.swift in Sources */,
 				CAFECE000000000000000018 /* RemoteProtocol.swift in Sources */,
 				AE9250798B204BF505E92DC0 /* MacAccessMessages.swift in Sources */,
+				F004D3242D5615EBF38F486F /* ViewerMenuSearch.swift in Sources */,
+				50C0F330DEDF8C55EFC3A8E8 /* SelectionPanel.swift in Sources */,
+				49A67C1C26B6FF48706E8133 /* NearbyControlsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

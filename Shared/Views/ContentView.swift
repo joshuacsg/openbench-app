@@ -582,6 +582,9 @@ struct StreamView: View {
     @State private var showCompanion = false
     @State private var showCommands = false
     @StateObject private var companion = ViewerCompanion()
+    @StateObject private var menuSearch = ViewerMenuSearch()
+    @StateObject private var selectionAdjuster = SelectionAdjuster()
+    @StateObject private var nearbyControls = NearbyControlsPicker()
     @State private var showKeys = false
     @State private var compactChrome = false
     @State private var pictureSize: CGSize = .zero
@@ -869,6 +872,8 @@ struct StreamView: View {
             }
         }
 #if canImport(UIKit)
+        .modifier(MacAccessPanels(controls: nearbyControls, selection: selectionAdjuster,
+                                  displayID: selectedDisplayID, topInset: topInset) { profile.trackpad = true })
         .sheet(isPresented: $showControls) {
             ViewerPreferences(hostName: host.displayName, profile: $profile,
                               watchPreviewEnabled: $watchPreviewEnabled)
@@ -992,6 +997,9 @@ struct StreamView: View {
             // Incoming ClipboardSync from host → write to local clipboard.
 #if canImport(UIKit)
             let preferences = $profile
+            menuSearch.connect(companion)
+            selectionAdjuster.connect(companion)
+            nearbyControls.connect(companion)
             companion.clipboard.receive = { [weak clipboardManager] text in
                 guard UIApplication.shared.applicationState == .active,
                       preferences.wrappedValue.receiveClipboard,
@@ -1241,6 +1249,13 @@ struct StreamView: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: showMinimap)
+        .overlay {
+            NearbyControlsLayer(picker: nearbyControls,
+                                viewport: TouchViewport(bounds: CGRect(origin: .zero, size: pictureSize),
+                                                        canvas: session.canvasSize, zoom: viewportScale,
+                                                        offset: viewportOffset),
+                                displayID: selectedDisplayID)
+        }
         .overlay(alignment: .bottomLeading) {
             if viewportScale > 1.01 && !showMinimap {
                 Button(action: fitDisplay) {
@@ -1657,6 +1672,16 @@ struct StreamView: View {
                          connected: viewerPhase == .active && pillSession.videoReady,
                          input: inputManager, isPresented: $showCommands,
                          refresh: companion.requestCommands, runMenu: companion.runMenu)
+            .environment(\.menuSearch, menuSearch)
+
+        if !monitorDrivesInput {
+            MacAccessButtons(companion: companion, controls: nearbyControls, selection: selectionAdjuster,
+                             displayID: selectedDisplayID) {
+                cancelInput()
+                showKeyboard = false
+                showKeys = false
+            }
+        }
 
         if !monitorDrivesInput {
             Button {

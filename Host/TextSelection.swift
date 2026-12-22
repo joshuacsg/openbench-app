@@ -174,10 +174,16 @@ final class TextSelection: HostFeature {
 
     private static let countedLength = 16_384
     private let access: Access
+    /// Time to read and decide. A change after that could surprise a person who
+    /// has moved on.
+    private let budget: Duration
     private var session: Session?
     private var send: ((TextSelectionMessage.State) -> Void)?
 
-    init(access: Access = .live) { self.access = access }
+    init(access: Access = .live, budget: Duration = .milliseconds(150)) {
+        self.access = access
+        self.budget = budget
+    }
 
     func attached(_ reply: HostFeatureReply) { attach { reply.send($0) } }
     func attach(_ send: @escaping (TextSelectionMessage.State) -> Void) { self.send = send }
@@ -266,7 +272,7 @@ final class TextSelection: HostFeature {
         }
         // The text was read in between. Check everything again before the change.
         if let outcome = difference(start) { return refuse(id, outcome) }
-        guard began.duration(to: .now) < .milliseconds(150) else { return finish(id, .unavailable) }
+        guard began.duration(to: .now) < budget else { return finish(id, .unavailable) }
         let accepted = access.select(start.field, wanted)
 
         // Some apps apply the change a moment after they accept it.

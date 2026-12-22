@@ -1,0 +1,13 @@
+-import-objc-header
+Host/CGVirtualDisplayPrivate.h
+Host/VirtualDisplay.swift
+Host/VirtualDisplayManager.swift
+Host/HostCompanion.swift
+Host/MacAudioSource.swift
+Host/MicrophoneOutput.swift
+Host/MacCommands.swift
+Host/MacAccess.swift
+Host/TextSelection.swift
+Shared/CompanionLink.swift
+Shared/MacAccessMessages.swift
+Tests/TextSelectionTests.swift
