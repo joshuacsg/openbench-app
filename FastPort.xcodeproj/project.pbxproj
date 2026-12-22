@@ -95,6 +95,8 @@
 		1FB400159DD0CEF742FDF811 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */; };
 		1A7012C699AAFE148B0BD9E8 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */; };
 		2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 272CE6A158C36727F7E76480 /* HostFeatures.swift */; };
+		9BA08B5B76A74F1F3BCE12C6 /* ReleaseNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCC9D54C840F3810EA95ECBE /* ReleaseNotes.swift */; };
+		B6C4677FBC38ECA9D0770B8F /* MediaSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B409757175E048DA595A17C /* MediaSource.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -218,6 +220,8 @@
 		FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "iOS/AppShortcuts.xcstrings"; sourceTree = "<group>"; };
 		097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "MacHost/InfoPlist.xcstrings"; sourceTree = "<group>"; };
 		272CE6A158C36727F7E76480 /* HostFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostFeatures.swift"; sourceTree = SOURCE_ROOT; };
+		FCC9D54C840F3810EA95ECBE /* ReleaseNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ReleaseNotes.swift"; sourceTree = SOURCE_ROOT; };
+		3B409757175E048DA595A17C /* MediaSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/MediaSource.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -295,6 +299,8 @@
 				A8EBF4AA767B310550A6DF33 /* ExternalDisplayControls.swift */,
 				C225B0759129979A0FAD0383 /* ExternalDisplayScene.swift */,
 				CAFECE000000000000000000 /* CompanionBridge.swift */,
+				FCC9D54C840F3810EA95ECBE /* ReleaseNotes.swift */,
+				3B409757175E048DA595A17C /* MediaSource.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -601,6 +607,8 @@
 				CAFECE000000000000000014 /* CompanionBridge.swift in Sources */,
 				CAFECE000000000000000015 /* ViewerIntent.swift in Sources */,
 				CAFECE000000000000000018 /* RemoteProtocol.swift in Sources */,
+				9BA08B5B76A74F1F3BCE12C6 /* ReleaseNotes.swift in Sources */,
+				B6C4677FBC38ECA9D0770B8F /* MediaSource.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

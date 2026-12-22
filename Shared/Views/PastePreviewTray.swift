@@ -273,6 +273,7 @@ struct SendToMacMenu: View {
     let prepareCamera: () -> Void
     @State private var selection: PhotosPickerItem?
     @State private var photos = false
+    @State private var source = MediaSource.library
     @State private var files = false
     @State private var camera = false
     @State private var warning: String?
@@ -283,7 +284,10 @@ struct SendToMacMenu: View {
             Button(action: compose) { Label("Type or dictate", systemImage: "mic") }
             Button(action: paste) { Label("Review clipboard", systemImage: "doc.on.clipboard") }
             Divider()
-            Button { photos = true } label: {
+            Button { source = .screenshots; photos = true } label: {
+                Label("Screenshots", systemImage: "camera.viewfinder")
+            }
+            Button { source = .library; photos = true } label: {
                 Label("Photos and videos", systemImage: "photo.on.rectangle")
             }
             Button { files = true } label: { Label("Files", systemImage: "folder") }
@@ -314,7 +318,7 @@ struct SendToMacMenu: View {
         .accessibilityLabel("Send to Mac")
         .disabled(loading)
         // Menu items are transient. Present from the persistent toolbar item.
-        .photosPicker(isPresented: $photos, selection: $selection, matching: .any(of: [.images, .videos]))
+        .photosPicker(isPresented: $photos, selection: $selection, matching: source.filter)
         .task(id: selection) {
             guard let selection else { return }
             loading = true

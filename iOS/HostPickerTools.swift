@@ -257,7 +257,7 @@ struct ViewerSettings: View {
     @State private var practice = false
 
     private enum Row: CaseIterable {
-        case protection, icons, watch, gestures, guide
+        case protection, icons, watch, gestures, guide, notes
 
         var keywords: String {
             switch self {
@@ -268,6 +268,10 @@ struct ViewerSettings: View {
             case .guide: [String(localized: "Connection guide"), String(localized: "Pair Mac"),
                           String(localized: "Keyboard and clipboard"), String(localized: "Pointer"),
                           String(localized: "Controls"), String(localized: "Connect by IP")].joined(separator: " ")
+            case .notes:
+                // Search typed on a keyboard usually has the straight apostrophe.
+                [String(localized: "What’s new"), String(localized: "What’s new").replacingOccurrences(of: "’", with: "'"),
+                 String(localized: "Release notes")].joined(separator: " ")
             }
         }
     }
@@ -307,13 +311,20 @@ struct ViewerSettings: View {
                         Text("Use your Watch to change slides or open Mission Control when one session is active.")
                     }
                 }
-                if rows.contains(.gestures) || rows.contains(.guide) {
+                if rows.contains(.gestures) || rows.contains(.guide) || rows.contains(.notes) {
                     Section {
                         if rows.contains(.guide) {
                             NavigationLink {
                                 ConnectionGuide()
                             } label: {
                                 Label("Connection guide", systemImage: "book")
+                            }
+                        }
+                        if rows.contains(.notes) {
+                            NavigationLink {
+                                ReleaseNotesView()
+                            } label: {
+                                Label("What’s new", systemImage: "sparkles")
                             }
                         }
                         if rows.contains(.gestures) {

@@ -66,7 +66,7 @@ Open the paperclip menu. **Type or dictate** keeps the draft on this device unti
 
 - **Copy to Mac** writes reviewed text to the paired Mac clipboard without typing it. Use this for longer drafts. Text input must fit one control datagram. Paired clipboard text is capped at 16 KiB.
 - For the reverse direction, enable **Receive copied text from Mac** in Controls. The Mac can send a single copy or share new text copies for this session. Shared copies go to the local device clipboard. Automatic sharing excludes common concealed, transient and file pasteboard types. Leave sharing off when handling sensitive text.
-- **Review clipboard**, **Photos and videos**, **Files** and, on supported devices, **Camera** stage content for review. A screenshot can be selected from Photos. Check the destination, size and active Mac app. Sending an attachment requests a paste into the focused app. Photos become PNG. Use Files to preserve original bytes.
+- **Review clipboard**, **Screenshots**, **Photos and videos**, **Files** and, on supported devices, **Camera** stage content for review. **Screenshots** opens the system picker with only your screenshots. FastPort doesn’t ask for photo library access. Check the destination, size and active Mac app. Sending an attachment requests a paste into the focused app. Photos become PNG. Use Files to preserve original bytes.
 - The tray accepts up to 50 MiB total. A metered connection prompts before transfer. Items go one at a time. Stop cancels outstanding work and leaves unsent items in the tray. **Check the Mac before retrying** because bytes already delivered cannot be recalled. Transport completion cannot confirm that the receiving app accepted the paste.
 
 ## Audio and microphone
