@@ -859,6 +859,22 @@ struct StreamView: View {
         companion.attach(address: session.remoteHostIP, fingerprint: session.connectedPeerFingerprint)
     }
 
+    /// The Mac refuses input either way. This keeps the viewer honest about it.
+    private func applyViewOnly(_ blocked: Bool) {
+        if blocked {
+            cancelAttachmentSend()
+            cancelInput()
+            showKeys = false
+            showKeyboard = false
+            showCommands = false
+            // An open draft stays. Sending it is refused, with the reason.
+        }
+        session.hostBlocksInput = blocked
+        external.monitorSession.hostBlocksInput = blocked
+        // Losing the companion link says nothing about the Mac's setting.
+        if blocked || companion.ready { ViewOnlyBanner.announce(blocked) }
+    }
+
     @discardableResult
     private func selectAdaptiveDisplay(_ displays: [DisplayInfo]) -> Bool {
         guard !monitorAttached, let id = companion.status.displayID,
@@ -975,6 +991,11 @@ struct StreamView: View {
                     restoreDisplay(session.availableDisplays.filter { $0.id != old })
                 }
             }
+            .onChange(of: companion.viewOnly) { _, blocked in applyViewOnly(blocked) }
+            .onChange(of: session.hostProvedPairing) { _, proved in
+                // The proof can be what finds this Mac's key.
+                if proved, companion.state == .unpaired, viewerPhase == .active { connectCompanion() }
+            }
             .onChange(of: ResizeInput(request: adaptiveRequest, automatic: profile.resizesItself,
                                       ready: companion.ready)) { _, next in
                 companion.viewportChanged(next.request, automatic: next.automatic)
@@ -1003,6 +1024,11 @@ struct StreamView: View {
                 if clipboardUndo.offer != nil, !showPasteModal, pillSession.videoReady {
                     ClipboardUndoBanner(undo: clipboardUndo.undo, dismiss: clipboardUndo.dismiss)
                         .padding(.bottom, 14)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if companion.viewOnly, companion.notice == nil, pillSession.videoReady {
+                    ViewOnlyBanner().padding(.bottom, 12)
                 }
             }
             .overlay(alignment: .bottom) {
@@ -1238,6 +1264,7 @@ struct StreamView: View {
             session.connect(endpoint: host.endpoint, hostName: host.name, penPort: host.penPort)
 
 #if canImport(UIKit)
+            companion.forgetCopies = { ViewerPairings.saved.forgetCopies(of: $0) }
             guide.begin = { [weak companion] in companion?.resizeNow($0, starting: true) }
             session.onViewerInput = { [weak guide] in if $0.isWork { guide?.cancelStart() } }
             if profile.startAdaptive { guide.arm() }
@@ -2126,7 +2153,11 @@ struct StreamView: View {
     }
 
 #if canImport(UIKit)
-    @ViewBuilder private func actionButton(_ item: ViewerToolbarItem) -> some View {
+    private func actionButton(_ item: ViewerToolbarItem) -> some View {
+        toolbarButton(item).disabled(companion.viewOnly && item.actsOnMac)
+    }
+
+    @ViewBuilder private func toolbarButton(_ item: ViewerToolbarItem) -> some View {
         switch item {
         case .pointerMode:
             Button {

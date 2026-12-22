@@ -21,6 +21,7 @@ enum Loopback {
 struct MemoryKey {
     private static var accounts: [String: Self] = [:]
     let value: CompanionKey
+    var data: Data { value.data }
 
     private static var byte: UInt8 = 41
     static var locked = false
@@ -211,6 +212,15 @@ private final class SampleFeature: HostFeature {
         reply?.send(Sample(value: value.value * 2))
     }
     func detached() { detaches += 1 }
+    var blocks = 0
+    func controlBlocked() { blocks += 1 }
+}
+
+/// Settings that never reach the disk.
+private final class VolatileDefaults: UserDefaults {
+    private var values: [String: Bool] = [:]
+    override func bool(forKey key: String) -> Bool { values[key] ?? false }
+    override func set(_ value: Bool, forKey key: String) { values[key] = value }
 }
 
 private struct Failure: Error, CustomStringConvertible {
@@ -223,6 +233,7 @@ private final class CompanionSessionTests {
     lazy var host = HostCompanion(displays: displays)
     let viewer = ViewerCompanion()
     let sample = SampleFeature()
+    let engine = EngineControl(defaults: VolatileDefaults())
     var macFocus: UInt32?
     var focusReads = 0
     /// In memory. The shared one writes the app's own defaults.
@@ -289,6 +300,7 @@ private final class CompanionSessionTests {
         try pem.write(to: certificate, atomically: true, encoding: .utf8)
         host.register(sample)
         host.register(lease)
+        host.register(HostViewOnly(engine: engine, companion: host))
         let audioStop = AudioStopFeature()
         host.register(audioStop)
         host.onAudioStop = { audioStop.report(MacAudioStop($0)) }
@@ -309,6 +321,7 @@ private final class CompanionSessionTests {
         try await undoCopy()
         try await actions()
         try await adaptive()
+        try await viewOnly()
         try await media()
         try await stopsOnTheMac()
         try await endTime()
@@ -385,8 +398,11 @@ private final class CompanionSessionTests {
         try check(viewer.supports(SharingEndMessage.feature), "end time not offered")
         try await Task.sleep(for: .milliseconds(200))
         try check(end.endsAt == nil, "spoke to a viewer that didn't ask, which drops an older one")
+        // Asking when sharing ends changes nothing, so it also works in View only.
+        host.blocksControl = true
         end.watch(viewer)
         try await wait("time left") { end.endsAt != nil }
+        host.blocksControl = false
         try check(abs(end.endsAt!.timeIntervalSinceNow - 1800) < 2 && end.banner == nil, "wrong end time")
         await period.extend()
         try await wait("extension") { abs(end.endsAt!.timeIntervalSinceNow - 3600) < 2 }
@@ -737,13 +753,17 @@ private final class CompanionSessionTests {
         // An older host never lists it, so it must never see a packet for it.
         var packets = 0
         let deliver = host.peer?.onMessage
-        host.peer?.onMessage = { if case .feature = $0 { packets += 1 }; deliver?($0) }
+        host.peer?.onMessage = {
+            if case .feature(ReviewedInput.feature, _) = $0 { packets += 1 }
+            deliver?($0)
+        }
         reviewed.findTarget(accept: true)
         reviewed.send("too early", returnKey: true) { states.append($0) }
         viewer.moveWindow(to: 7) // Ordered fence.
         try await wait("fence") { MacCommands.moves == [7] }
         try check(!reviewed.supported && reviewed.path == .unchecked && packets == 0 && reviewed.destination == .none && states.isEmpty &&
-                  reviewed.pending.item == nil, "older host received reviewed input")
+                  reviewed.pending.item == nil,
+                  "older host received reviewed input: \(packets) \(reviewed.path) \(reviewed.destination) \(states)")
         MacCommands.moves = []
         host.peer?.onMessage = deliver
 
@@ -1062,6 +1082,79 @@ private final class CompanionSessionTests {
         try check(viewer.resizing, "restore control not pending")
         try await wait("explicit restore") { viewer.status.displayID == nil && !viewer.resizing }
         try check(!displays.isAdaptive && displays.restores == 1, "explicit workspace restoration")
+    }
+
+    /// Every paired action that could change the Mac, sent by a viewer that
+    /// ignores the notice.
+    func viewOnly() async throws {
+        var copies: [String] = []
+        var receipts: [Bool] = []
+        host.clipboard.receive = { copies.append($0); return true }
+        defer { host.clipboard.receive = nil }
+        let before = (runs: MacCommands.runs.count, moves: MacCommands.moves.count, sizes: displays.sizes.count,
+                      restores: displays.restores, mic: host.sink.starts.count, features: sample.received.count,
+                      pcm: host.sink.received.count)
+        func untouched() -> Bool {
+            MacCommands.runs.count == before.runs && MacCommands.moves.count == before.moves &&
+                displays.sizes.count == before.sizes && !displays.isAdaptive &&
+                host.sink.starts.count == before.mic && !host.sink.active && copies.isEmpty &&
+                sample.received.count == before.features && host.sink.received.count == before.pcm
+        }
+
+        let blocks = sample.blocks
+        host.blocksControl = true
+        host.blocksControl = true // Said again when the engine starts.
+        try check(sample.blocks == blocks + 1, "a running feature was not told to stop")
+        try await wait("resize cooldown") { host.canResize }
+        viewer.channel?.send(.runMenu(bundleID: host.status.bundleID, path: MacCommands.paths[0]))
+        viewer.channel?.send(.moveWindow(displayID: 7))
+        viewer.channel?.send(.moveWindow(displayID: nil))
+        viewer.channel?.send(.resize(longEdge: 1280, aspect: 1.6))
+        viewer.channel?.send(.microphone(enabled: true, useAsDefault: true))
+        viewer.channel?.send(.pcm(Data([1, 2])))
+        viewer.channel?.send(.feature(name: SampleFeature.name, payload: Data("{\"value\":6}".utf8)))
+        viewer.sendText("blocked") { receipts.append($0) } // Also the fence for everything above.
+        try await wait("refused copy") { receipts == [false] }
+        try check(untouched(), "a blocked action reached the Mac")
+        try check(host.connected && viewer.ready && viewer.notice != nil, "refusals must keep the link and say so")
+        // Listening doesn't change the Mac.
+        viewer.setListening(true, quiet: false)
+        try await wait("listening while blocked") { viewer.status.listening }
+        viewer.setListening(false, quiet: false)
+        try await wait("listening stopped") { !viewer.status.listening }
+
+        // Lifted: nothing is replayed, and the same actions work again.
+        host.blocksControl = false
+        try await Task.sleep(for: .milliseconds(100))
+        try check(untouched(), "a refused action was replayed")
+        viewer.sendText("allowed") { receipts.append($0) }
+        viewer.moveWindow(to: 42)
+        try await wait("allowed again") { receipts == [false, true] && MacCommands.moves.count == before.moves + 1 }
+        MacCommands.moves.removeLast() // Later checks count these.
+        viewer.setMicrophone(true, useAsDefault: false)
+        try await wait("microphone") { host.sink.active && viewer.status.microphone }
+        host.blocksControl = true
+        try await wait("microphone stopped by the switch") { !host.sink.active && !viewer.status.microphone }
+        host.blocksControl = false
+        viewer.stopMedia()
+        try check(displays.restores == before.restores, "display changed")
+
+        // A viewer that attaches while input is blocked still gets the notice.
+        viewer.pause()
+        try await wait("pause before the switch") { !host.connected }
+        engine.viewOnly = true
+        try check(host.blocksControl && !viewer.viewOnly, "the switch did not reach the companion")
+        let attaches = sample.attaches
+        try await attach()
+        try await wait("notice on attaching while blocked") { viewer.viewOnly }
+        try check(sample.attaches == attaches + 1, "features did not attach while blocked")
+        try check(viewer.send(Sample(value: 7), to: SampleFeature.name), "feature send refused")
+        viewer.sendText("still blocked") { receipts.append($0) } // The fence again.
+        try await wait("refused copy") { receipts == [false, true, false] }
+        try check(sample.received.count == before.features, "a blocked feature ran")
+        try check(!viewer.resizeNow(portrait, starting: true), "offered a resize the Mac refuses")
+        engine.viewOnly = false
+        try await wait("notice lifted") { !viewer.viewOnly && !host.blocksControl }
     }
 
     func startWorkspace() async throws {

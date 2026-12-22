@@ -3011,6 +3011,65 @@
         }
       }
     },
+    "Applying…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird angewendet…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applying…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplicando…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Application…"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "लागू किया जा रहा है…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applicazione…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "適用中…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplicando…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在应用…"
+          }
+        }
+      }
+    },
     "Arrange Displays" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7971,6 +8030,65 @@
         }
       }
     },
+    "Couldn’t block input. Stream was stopped." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingaben konnten nicht blockiert werden. Der Stream wurde gestoppt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t block input. Stream was stopped."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo bloquear la entrada. Se detuvo la transmisión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de bloquer les entrées. La diffusion a été arrêtée."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इनपुट ब्लॉक नहीं हो सका। स्ट्रीम रोक दी गई।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile bloccare l’input. Lo streaming è stato interrotto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入力をブロックできませんでした。配信を停止しました。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível bloquear a entrada. A transmissão foi interrompida."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法阻止输入。串流已停止。"
+          }
+        }
+      }
+    },
     "Couldn’t change the app icon. Try again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9387,6 +9505,65 @@
         }
       }
     },
+    "FastPort Viewer for Mac and older versions of FastPort can’t connect while this is on. Changing it restarts the stream." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort Viewer für Mac und ältere FastPort-Versionen können sich nicht verbinden, solange dies aktiviert ist. Eine Änderung startet den Stream neu."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort Viewer for Mac and older versions of FastPort can’t connect while this is on. Changing it restarts the stream."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort Viewer para Mac y las versiones anteriores de FastPort no pueden conectarse mientras esté activado. Al cambiarlo se reinicia la transmisión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort Viewer pour Mac et les anciennes versions de FastPort ne peuvent pas se connecter tant que cette option est activée. La modifier redémarre la diffusion."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इसके चालू रहने पर Mac के लिए FastPort Viewer और FastPort के पुराने वर्शन कनेक्ट नहीं हो सकते। इसे बदलने पर स्ट्रीम फिर से शुरू होती है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort Viewer per Mac e le versioni precedenti di FastPort non possono connettersi mentre questa opzione è attiva. Se la modifichi, lo streaming si riavvia."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オンの間、Mac用のFastPort Viewerと以前のバージョンのFastPortは接続できません。変更すると配信が再開始されます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O FastPort Viewer para Mac e versões anteriores do FastPort não podem se conectar enquanto isto estiver ativado. Alterar reinicia a transmissão."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开此选项时，Mac 版 FastPort Viewer 和旧版 FastPort 无法连接。更改后串流会重新启动。"
+          }
+        }
+      }
+    },
     "FastPort was in the background." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9973,6 +10150,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "其中有未经验证的查看器"
+          }
+        }
+      }
+    },
+    "Input is blocked. Viewers that aren’t paired don’t see a notice." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingaben sind blockiert. Nicht gekoppelte Viewer sehen keinen Hinweis."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Input is blocked. Viewers that aren’t paired don’t see a notice."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La entrada está bloqueada. Los visores no enlazados no ven ningún aviso."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les entrées sont bloquées. Les visualiseurs non jumelés ne voient aucun avis."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इनपुट ब्लॉक है। जो व्यूअर पेयर नहीं हैं, उन्हें कोई सूचना नहीं दिखती।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’input è bloccato. I visualizzatori non abbinati non vedono alcun avviso."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入力はブロックされています。ペアリングしていないビューアには通知が表示されません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A entrada está bloqueada. Visualizadores não emparelhados não veem nenhum aviso."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输入已被阻止。未配对的查看器不会看到提示。"
           }
         }
       }
@@ -10622,6 +10858,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更多"
+          }
+        }
+      }
+    },
+    "Needs a newer streaming engine." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erfordert eine neuere Streaming-Engine."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs a newer streaming engine."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necesita un motor de transmisión más reciente."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nécessite un moteur de diffusion plus récent."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "नया स्ट्रीमिंग इंजन चाहिए।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Richiede un motore di streaming più recente."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "より新しい配信エンジンが必要です。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precisa de um mecanismo de transmissão mais recente."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要更新版本的串流引擎。"
           }
         }
       }
@@ -11334,6 +11629,124 @@
         }
       }
     },
+    "Only paired viewers can connect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur gekoppelte Viewer dürfen sich verbinden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only paired viewers can connect"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo pueden conectarse visores enlazados"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seuls les visualiseurs jumelés peuvent se connecter"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "केवल पेयर किए गए व्यूअर कनेक्ट कर सकते हैं"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo i visualizzatori abbinati possono connettersi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペアリング済みのビューアのみ接続可能"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Somente visualizadores emparelhados podem se conectar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅允许已配对的查看器连接"
+          }
+        }
+      }
+    },
+    "Only paired viewers can connect is on, but this engine can’t enforce it. Stream is off." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur gekoppelte Viewer sind erlaubt, aber diese Engine kann das nicht durchsetzen. Der Stream ist aus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only paired viewers can connect is on, but this engine can’t enforce it. Stream is off."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Está activado que solo se conecten visores enlazados, pero este motor no puede aplicarlo. La transmisión está desactivada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seuls les visualiseurs jumelés sont autorisés, mais ce moteur ne peut pas l’appliquer. La diffusion est désactivée."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "केवल पेयर किए गए व्यूअर की अनुमति है, लेकिन यह इंजन इसे लागू नहीं कर सकता। स्ट्रीम बंद है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sono consentiti solo i visualizzatori abbinati, ma questo motore non può applicarlo. Lo streaming è disattivato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペアリング済みのビューアのみ接続可能に設定されていますが、このエンジンでは適用できません。配信はオフです。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Somente visualizadores emparelhados são permitidos, mas este mecanismo não consegue aplicar isso. A transmissão está desativada."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已设为仅允许已配对的查看器连接，但此引擎无法强制执行。串流已关闭。"
+          }
+        }
+      }
+    },
     "Open draft" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11507,6 +11920,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "输出：%@"
+          }
+        }
+      }
+    },
+    "Pair a viewer first, or turn off Only paired viewers can connect." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopple zuerst einen Viewer oder deaktiviere „Nur gekoppelte Viewer dürfen sich verbinden“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pair a viewer first, or turn off Only paired viewers can connect."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enlaza primero un visor o desactiva la opción Solo pueden conectarse visores enlazados."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jumelez d’abord un visualiseur ou désactivez « Seuls les visualiseurs jumelés peuvent se connecter »."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पहले कोई व्यूअर पेयर करें या “केवल पेयर किए गए व्यूअर कनेक्ट कर सकते हैं” बंद करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abbina prima un visualizzatore o disattiva “Solo i visualizzatori abbinati possono connettersi”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先にビューアをペアリングするか、「ペアリング済みのビューアのみ接続可能」をオフにしてください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emparelhe um visualizador primeiro ou desative “Somente visualizadores emparelhados podem se conectar”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先配对查看器，或关闭“仅允许已配对的查看器连接”。"
           }
         }
       }
@@ -12274,6 +12746,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "发行说明"
+          }
+        }
+      }
+    },
+    "Remote input is on again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Ferneingabe ist wieder aktiviert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remote input is on again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La entrada remota vuelve a estar activada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les entrées à distance sont de nouveau activées."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "रिमोट इनपुट फिर से चालू है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’input remoto è di nuovo attivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リモート入力が再びオンになりました。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A entrada remota está ativada novamente."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "远程输入已重新打开。"
           }
         }
       }
@@ -17175,6 +17706,65 @@
         }
       }
     },
+    "The streaming engine didn’t respond. Stream was stopped." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Streaming-Engine hat nicht geantwortet. Der Stream wurde gestoppt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The streaming engine didn’t respond. Stream was stopped."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El motor de transmisión no respondió. Se detuvo la transmisión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le moteur de diffusion n’a pas répondu. La diffusion a été arrêtée."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्ट्रीमिंग इंजन ने जवाब नहीं दिया। स्ट्रीम रोक दी गई।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il motore di streaming non ha risposto. Lo streaming è stato interrotto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配信エンジンが応答しませんでした。配信を停止しました。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O mecanismo de transmissão não respondeu. A transmissão foi interrompida."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "串流引擎没有响应。串流已停止。"
+          }
+        }
+      }
+    },
     "This also restores the toolbar." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17348,6 +17938,124 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这不是你配对的 Mac。"
+          }
+        }
+      }
+    },
+    "This Mac couldn’t prove it’s the one you paired." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac konnte nicht nachweisen, dass er der von dir gekoppelte ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac couldn’t prove it’s the one you paired."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac no pudo demostrar que es el que enlazaste."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac n’a pas pu prouver qu’il est celui que vous avez jumelé."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह Mac साबित नहीं कर सका कि यह वही है जिसे आपने पेयर किया था।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo Mac non ha potuto dimostrare di essere quello che hai abbinato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacがペアリングしたMacであることを確認できませんでした。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac não conseguiu provar que é o que você emparelhou."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 无法证明它就是您配对的那台。"
+          }
+        }
+      }
+    },
+    "This Mac only accepts paired viewers. Pair this device in FastPort Host, then connect again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac akzeptiert nur gekoppelte Viewer. Kopple dieses Gerät in FastPort Host und verbinde dich erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac only accepts paired viewers. Pair this device in FastPort Host, then connect again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac solo acepta visores enlazados. Enlaza este dispositivo en FastPort Host y vuelve a conectarte."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac n’accepte que les visualiseurs jumelés. Jumelez cet appareil dans FastPort Host, puis reconnectez-vous."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह Mac केवल पेयर किए गए व्यूअर स्वीकार करता है। FastPort Host में इस डिवाइस को पेयर करें, फिर दोबारा कनेक्ट करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo Mac accetta solo visualizzatori abbinati. Abbina questo dispositivo in FastPort Host, poi riconnettiti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacはペアリング済みのビューアのみ受け付けます。FastPort Hostでこのデバイスをペアリングしてから、再接続してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac só aceita visualizadores emparelhados. Emparelhe este dispositivo no FastPort Host e conecte-se novamente."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 仅接受已配对的查看器。请在 FastPort Host 中配对此设备，然后重新连接。"
           }
         }
       }
@@ -43028,6 +43736,183 @@
         }
       }
     },
+    "View only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur ansehen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View only"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo ver"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture seule"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "केवल देखें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo visualizzazione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示のみ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Somente visualização"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅查看"
+          }
+        }
+      }
+    },
+    "View only is on, but this engine can’t enforce it. Stream is off." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Nur ansehen“ ist aktiviert, aber diese Engine kann es nicht durchsetzen. Der Stream ist aus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View only is on, but this engine can’t enforce it. Stream is off."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo ver está activado, pero este motor no puede aplicarlo. La transmisión está desactivada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture seule est activé, mais ce moteur ne peut pas l’appliquer. La diffusion est désactivée."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“केवल देखें” चालू है, लेकिन यह इंजन इसे लागू नहीं कर सकता। स्ट्रीम बंद है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo visualizzazione è attivo, ma questo motore non può applicarlo. Lo streaming è disattivato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「表示のみ」がオンですが、このエンジンでは適用できません。配信はオフです。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Somente visualização está ativado, mas este mecanismo não consegue aplicá-lo. A transmissão está desativada."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“仅查看”已打开，但此引擎无法强制执行。串流已关闭。"
+          }
+        }
+      }
+    },
+    "View only needs a newer streaming engine." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Nur ansehen“ erfordert eine neuere Streaming-Engine."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View only needs a newer streaming engine."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo ver necesita un motor de transmisión más reciente."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture seule nécessite un moteur de diffusion plus récent."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“केवल देखें” के लिए नया स्ट्रीमिंग इंजन चाहिए।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo visualizzazione richiede un motore di streaming più recente."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「表示のみ」には、より新しい配信エンジンが必要です。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Somente visualização precisa de um mecanismo de transmissão mais recente."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“仅查看”需要更新版本的串流引擎。"
+          }
+        }
+      }
+    },
     "View only. Input stays off until this Mac is verified." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -43083,6 +43968,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仅查看。在验证此 Mac 之前，输入保持关闭。"
+          }
+        }
+      }
+    },
+    "View only. The Mac’s owner turned off remote input." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur ansehen. Der Besitzer des Mac hat die Ferneingabe deaktiviert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View only. The Mac’s owner turned off remote input."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo ver. El dueño del Mac desactivó la entrada remota."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture seule. Le propriétaire du Mac a désactivé les entrées à distance."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "केवल देखें। Mac के मालिक ने रिमोट इनपुट बंद कर दिया है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo visualizzazione. Il proprietario del Mac ha disattivato l’input remoto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示のみ。Macの所有者がリモート入力をオフにしました。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Somente visualização. O dono do Mac desativou a entrada remota."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅查看。Mac 的主人已关闭远程输入。"
           }
         }
       }
@@ -43496,6 +44440,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "查看器保护"
+          }
+        }
+      }
+    },
+    "Viewers can see this Mac but can’t control it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viewer können diesen Mac sehen, aber nicht steuern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viewers can see this Mac but can’t control it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los visores pueden ver este Mac, pero no controlarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les visualiseurs peuvent voir ce Mac, mais pas le contrôler."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "व्यूअर इस Mac को देख सकते हैं, लेकिन नियंत्रित नहीं कर सकते।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I visualizzatori possono vedere questo Mac, ma non controllarlo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビューアはこのMacを表示できますが、操作はできません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os visualizadores podem ver este Mac, mas não controlá-lo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看器可以看到这台 Mac，但无法控制它。"
           }
         }
       }

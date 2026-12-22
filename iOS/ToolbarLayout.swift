@@ -11,6 +11,9 @@ enum ViewerToolbarItem: String, CaseIterable {
         [.pointerMode, .trackpad, .macKeys, .overview].contains(self)
     }
 
+    /// No use while the Mac's owner blocks input.
+    var actsOnMac: Bool { self != .pointerMode && self != .overview }
+
     fileprivate var position: Int { Self.allCases.firstIndex(of: self)! }
 }
 

@@ -318,6 +318,22 @@ private enum ReviewedInputTests {
         try desk.ask(.query(id: cut, binding: before.binding))
         precondition(desk.replies.last == .result(id: cut, epoch: first.epoch,
                                                   result: .init(outcome: .stopped, typed: 40, total: 100)))
+        // View only is switched on in the middle: typing stops, the viewer hears
+        // how far it got, and the target is gone.
+        let blocked = try desk.bind()
+        let halted = UUID()
+        desk.mac.pauses = 0
+        desk.mac.onPause = { if $0 == 2 { desk.feature.controlBlocked() } }
+        try desk.ask(.send(id: halted, token: blocked.token, binding: blocked.binding,
+                           text: String(repeating: "d", count: 100), returnKey: true))
+        let stopped = await desk.result(halted)
+        precondition(stopped == .init(outcome: .stopped, typed: 40, total: 100) && desk.mac.returns == [original: 1])
+        let waiting = try desk.bind()
+        desk.feature.controlBlocked()
+        let tooLate = UUID()
+        try desk.ask(.send(id: tooLate, token: waiting.token, binding: waiting.binding, text: "x", returnKey: false))
+        let gone = await desk.result(tooLate)
+        precondition(gone?.outcome == .refused(.targetLost))
         desk.mac.secure = true
         let hidden = UUID()
         try desk.ask(.bind(id: hidden))

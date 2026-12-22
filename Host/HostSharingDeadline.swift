@@ -4,6 +4,7 @@ import SwiftUI
 /// that.
 final class HostSharingDeadline: HostFeature {
     static let name = SharingEndMessage.feature
+    static let worksInViewOnly = true
     private let period: SharingPeriod
     private(set) var currentReply: HostFeatureReply?
     private var watching = false

@@ -48,6 +48,7 @@ final class HostManager: ObservableObject {
     /// Optional FastPort virtual display (extended desktop for viewers).
     let virtualDisplay = VirtualDisplayManager()
 
+    let engine = EngineControl()
     lazy var companion: HostCompanion = {
         let companion = HostCompanion(displays: virtualDisplay)
         HostFeatures.install(on: companion, manager: self)
@@ -135,6 +136,13 @@ final class HostManager: ObservableObject {
         // Off by default (production); key absent ⇒ false.
         frameTimingEnabled = defaults.bool(forKey: Self.frameTimingKey)
         checkPermissions()
+
+        engine.onRestartNeeded = { [weak self] in self?.restartDebounced() }
+        engine.onFailure = { [weak self] reason in
+            self?.isRunning = false
+            self?.statusMessage = reason
+        }
+        if let binary = findFluxHostBinary() { engine.check(binary: binary) }
 
         // flux-host's in-process display list never learns about displays
         // created after it launched (its main thread doesn't service
@@ -309,6 +317,20 @@ final class HostManager: ObservableObject {
             statusMessage = "flux-host binary not found"
             return
         }
+        // The companion supplies the key, so make sure it is wired up.
+        _ = companion
+        switch engine.prepare(binary: binary, resume: { [weak self] in
+            if self?.isRunning == true { self?.start() }
+        }) {
+        case .checking:
+            statusMessage = "Starting…"
+            return
+        case .refused(let reason):
+            isRunning = false
+            statusMessage = reason
+            return
+        case .ready: break
+        }
 
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: binary)
@@ -365,6 +387,7 @@ final class HostManager: ObservableObject {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self, let pipe, self.outputPipe === pipe else { return }
+                    if !data.isEmpty { self.engine.receive(data) }
                     self.receiveOutput(data)
                 }
             }
@@ -381,6 +404,7 @@ final class HostManager: ObservableObject {
                 // A newer subprocess already replaced this one
                 // (settings restart) — nothing to clean up.
                 if let current = self.process, current !== proc { return }
+                self.engine.detach(proc)
                 self.process = nil
                 self.outputPipe = nil
                 self.viewers = EngineViewers()
@@ -398,11 +422,13 @@ final class HostManager: ObservableObject {
         do {
             print("[HostManager] launching: \(binary)")
             print("[HostManager] args: \(proc.arguments ?? [])")
+            engine.configure(proc)
             try proc.run()
             process = proc
             if let record = EngineRecord(pid: proc.processIdentifier), let data = try? JSONEncoder().encode(record) {
                 UserDefaults.standard.set(data, forKey: EngineRecord.key)
             }
+            engine.started(proc)
             certificateURL = certificate
             if companion.enabled { _ = sharedText }
             companion.start(certificateURL: certificate)
@@ -442,6 +468,7 @@ final class HostManager: ObservableObject {
 
     private func stopSubprocess() {
         intentionalStop = true
+        engine.detach()
         companion.replacingStream()
         if let certificateURL {
             try? FileManager.default.removeItem(at: certificateURL)

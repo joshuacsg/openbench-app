@@ -174,11 +174,13 @@ struct HostApp: App {
                     .disabled(!hostManager.hasScreenRecordingPermission)
                 SharingPeriodView(period: hostManager.period, streaming: hostManager.isRunning,
                                   stopped: !hostManager.isRunning && hostManager.engineStopped)
+                ViewOnlyControl(engine: hostManager.engine)
                 HostSharingView(sharing: hostManager.sharing)
 
                 VirtualDisplayStatusView(virtualDisplay: hostManager.virtualDisplay)
                 HostCompanionControls(companion: hostManager.companion, clipboard: hostManager.sharedText,
                                       streaming: hostManager.isRunning || !hostManager.exitingProcesses.isEmpty)
+                PairedOnlyControl(engine: hostManager.engine, companion: hostManager.companion)
                 LostDeviceButton(lostDevice: hostManager.lostDevice)
 
                 Divider()

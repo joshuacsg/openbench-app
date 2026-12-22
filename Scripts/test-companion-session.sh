@@ -32,9 +32,9 @@ echo '#sourceLocation(file: "Tests/CompanionSessionTests.swift", line: 1)' >> "$
 cat Tests/CompanionSessionTests.swift >> "$session"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     -module-cache-path "$work/cache" -parse-as-library -D COMPANION_SESSION_TEST \
-    Shared/{CompanionLink,HostIdentity,InputLease,SharingEndMessage,ReviewedInputWire,PendingSubmission,ClipboardUndoWire}.swift \
+    Shared/{CompanionLink,HostIdentity,InputLease,SharingEndMessage,ReviewedInputWire,PendingSubmission,ClipboardUndoWire,ViewerAuth}.swift \
     iOS/{CommandPalette,ViewerAudio,WorkspaceStart,SharingEnd,ViewerReviewedInput,ViewerClipboardUndo}.swift \
     Host/{AudioStopFeature,FocusDisplayFeature,SharingDeadline,HostSharingDeadline,LocalOwner,InputLeaseHost}.swift \
-    Host/{ReviewedInput,ClipboardUndo,MacClipboardBridge}.swift \
+    Host/{ReviewedInput,ClipboardUndo,MacClipboardBridge,HostViewOnly,EngineControl}.swift \
     "$session" -o "$work/check"
 "$work/check" "$work/fixture.pem"

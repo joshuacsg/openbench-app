@@ -3,6 +3,7 @@
 @MainActor
 enum HostFeatures {
     static func install(on companion: HostCompanion, manager: HostManager) {
+        companion.register(HostViewOnly(engine: manager.engine, companion: companion))
         let audioStop = AudioStopFeature()
         companion.register(audioStop)
         companion.onAudioStop = { audioStop.report(MacAudioStop($0)) }

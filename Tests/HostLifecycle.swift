@@ -7,6 +7,7 @@ private struct Failure: Error, CustomStringConvertible { let description: String
 /// exists. One line in `starts` per launch.
 private let engine = """
 #!/bin/bash
+[[ "$*" == *--help* ]] && { echo "  --fps <FPS>"; exit; }
 dir=$(dirname "$0")
 [[ -e "$dir/stubborn" ]] && trap '' TERM INT
 echo "$$" >> "$dir/starts"
