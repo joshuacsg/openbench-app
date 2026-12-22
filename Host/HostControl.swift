@@ -12,6 +12,9 @@
 // 2560x1440, 3840x2160), hiDPI (on/off). Settings apply live through
 // the same path as the menu (a debounced stream restart).
 //
+// After "Lost a device?" sharing is on hold: `stream/on` is refused until
+// the owner uses the switch in the menu.
+//
 // A URL can't return anything, so each command appends one line to
 // ~/Library/Logs/fastport-host-control.log: the command and either
 // "ok …" with the resulting state or "error …". `status` just logs the

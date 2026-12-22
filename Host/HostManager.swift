@@ -219,8 +219,16 @@ final class HostManager: ObservableObject {
             let gone = await EngineProcess.end(record)
             guard let self else { return }
             if gone { self.leftover = nil }
-            if self.isRunning { self.start() }
+            self.startIfWaiting()
         }
+    }
+
+    private var startWhenStopped = false
+
+    private func startIfWaiting() {
+        guard startWhenStopped, isRunning, exitingProcesses.isEmpty else { return }
+        startWhenStopped = false
+        start()
     }
 
     /// Persist a changed setting and restart the stream (debounced) so
@@ -278,8 +286,9 @@ final class HostManager: ObservableObject {
             statusMessage = "Sharing is on hold after a lost device."
             return
         }
-        guard leftover == nil else {
-            // It still holds the ports. recoverLeftover() starts us afterwards.
+        guard leftover == nil, exitingProcesses.isEmpty else {
+            // The old engine still holds the ports.
+            startWhenStopped = true
             statusMessage = "Starting…"
             return
         }
@@ -367,6 +376,7 @@ final class HostManager: ObservableObject {
                 guard let self else { return }
                 self.exitingProcesses.remove(ObjectIdentifier(proc))
                 self.forgetEngine(proc.processIdentifier)
+                defer { self.startIfWaiting() }
                 // A newer subprocess already replaced this one
                 // (settings restart) — nothing to clean up.
                 if let current = self.process, current !== proc { return }
@@ -407,6 +417,7 @@ final class HostManager: ObservableObject {
     func stop() {
         companion.stop()
         restartWork?.cancel()
+        startWhenStopped = false
         stopSubprocess()
         currentFps = 0
         bitrateMbps = 0

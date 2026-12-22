@@ -47,6 +47,8 @@ final class HostSharingDeadline: HostFeature {
 struct SharingPeriodView: View {
     @ObservedObject var period: SharingPeriod
     let streaming: Bool
+    /// Don't say it ended while the engine may still run.
+    let stopped: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -62,13 +64,10 @@ struct SharingPeriodView: View {
             .pickerStyle(.menu)
             .controlSize(.small)
             if streaming, let end = period.endsAt {
-                HStack {
-                    Text("Sharing ends at \(end, format: .dateTime.hour().minute())").font(.callout.weight(.medium))
-                    Spacer()
-                    Button("Extend by 30 minutes") { Task { await period.extend() } }.controlSize(.small)
-                }
+                Text("Sharing ends at \(end, format: .dateTime.hour().minute())").font(.callout.weight(.medium))
+                Button("Extend by 30 minutes") { Task { await period.extend() } }.controlSize(.small)
                 caption("Viewers that aren’t paired won’t see the end time.")
-            } else if !streaming, let ended = period.endedAt {
+            } else if stopped, let ended = period.endedAt {
                 Text("Sharing ended at \(ended, format: .dateTime.hour().minute()).").font(.callout.weight(.medium))
             }
             if let notice = period.notice {

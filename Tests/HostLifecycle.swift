@@ -138,12 +138,19 @@ struct HostLifecycle {
         try await wait("restarted") { sut.livePixelPort == 9000 && sut.viewers.count == .none }
         try check(sut.sharing.log.last?.items == [.screen: .open] && sut.sharing.log.last?.endedAt == nil, "session record")
 
+        // Off and on again: the second engine waits for the first one's ports.
+        let second = starts[1]
+        sut.isRunning = false
+        sut.isRunning = true
+        try check(starts.count == 2 && sut.statusMessage == "Starting…", "two engines at once")
+        try await wait("deferred start") { starts.count == 3 && !alive(second) && sut.livePixelPort == 9000 }
+
         // An engine that ignores SIGTERM and SIGINT.
         try Data().write(to: work.appendingPathComponent("stubborn"))
         sut.isRunning = false
         try await wait("stop") { sut.engineStopped }
         sut.isRunning = true
-        try await wait("stubborn start") { starts.count == 3 && sut.livePixelPort == 9000 }
+        try await wait("stubborn start") { starts.count == 4 && sut.livePixelPort == 9000 }
         try say(connected(1))
         try await wait("viewer") { sut.viewers.count == .connected(1) }
         try await Task.sleep(for: .milliseconds(50))
@@ -151,7 +158,7 @@ struct HostLifecycle {
         sut.sharing.stop(.screen)
         try await wait("stopping row") { sut.sharing.state.rows == [.screen] && sut.sharing.state.stopping }
         try await wait("SIGKILL") { sut.engineStopped }
-        try check(stopping.duration(to: .now) < .seconds(3) && !alive(starts[2]), "engine survived")
+        try check(stopping.duration(to: .now) < .seconds(3) && !alive(starts[3]), "engine survived")
         try await wait("summary") { sut.sharing.log.last?.items == [.screen: .normal] }
         try check(sut.sharing.log.last?.endedAt != nil && sut.sharing.state.rows.isEmpty, "last session")
         try FileManager.default.removeItem(at: work.appendingPathComponent("stubborn"))

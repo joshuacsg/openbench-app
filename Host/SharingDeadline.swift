@@ -204,8 +204,8 @@ final class SharingPeriod: ObservableObject {
         }
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(250))
-            // Switched on again in that moment? Not possible: Stream is still on.
-            self?.onExpire?()
+            // Unless the owner switched it off and on again in that moment.
+            if let self, !self.running { self.onExpire?() }
         }
     }
 

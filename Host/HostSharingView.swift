@@ -56,7 +56,8 @@ struct HostSharingView: View {
     }
 
     private func screenTitle(_ state: SharingState) -> LocalizedStringKey {
-        switch state.viewers {
+        if state.stopping { return "Viewers may be connected" }
+        return switch state.viewers {
         case .none: "Screen: waiting for a viewer"
         case .connected(1): "Screen: viewer connected"
         case .connected(let count): "Screen: \(count) viewers connected"

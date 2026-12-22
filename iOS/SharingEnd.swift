@@ -98,6 +98,8 @@ private struct SharingEndNotice: ViewModifier {
                     notice(Text("Sharing ended. The Mac’s owner set a time limit."))
                 } else if let banner = sharingEnd.banner {
                     notice(Text(verbatim: banner))
+                        // The companion's own notice sits in the same place.
+                        .padding(.bottom, companion.notice == nil ? 0 : 64)
                 }
             }
     }

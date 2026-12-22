@@ -41,7 +41,7 @@ final class HostSharing: ObservableObject {
         refreshing = false
         let companion = manager.companion
         let next = SharingState(
-            streaming: manager.isRunning, stopping: !manager.exitingProcesses.isEmpty && !manager.isRunning,
+            streaming: manager.isRunning, stopping: !manager.isRunning && !manager.engineStopped,
             viewers: manager.viewers.count, attached: companion.connected,
             listening: companion.status.listening, quiet: companion.status.quiet,
             microphone: companion.status.microphone, defaultInput: companion.status.defaultInput,

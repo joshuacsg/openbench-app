@@ -172,7 +172,8 @@ struct HostApp: App {
 
                 StreamSwitch(manager: hostManager)
                     .disabled(!hostManager.hasScreenRecordingPermission)
-                SharingPeriodView(period: hostManager.period, streaming: hostManager.isRunning)
+                SharingPeriodView(period: hostManager.period, streaming: hostManager.isRunning,
+                                  stopped: !hostManager.isRunning && hostManager.engineStopped)
                 HostSharingView(sharing: hostManager.sharing)
 
                 VirtualDisplayStatusView(virtualDisplay: hostManager.virtualDisplay)
