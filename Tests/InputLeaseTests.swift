@@ -28,6 +28,7 @@ private enum InputLeaseTests {
         try await renewalAndRelease()
         try await detach()
         rejectsUnknownInput()
+        eventShapes()
         try await sender()
         print("InputLease checks passed")
     }
@@ -111,6 +112,22 @@ private enum InputLeaseTests {
             + (1...12).map { "F\($0)" } + (33...126).map { String(UnicodeScalar($0)!) }
         for name in names { precondition(InputLeaseHost.keyCode(name) != nil, "No key code for \(name)") }
         print("Unknown and oversized leases are refused, \(names.count) key names map")
+    }
+
+    /// Built and inspected, never posted.
+    @MainActor static func eventShapes() {
+        let types: [CGEventType] = [.leftMouseUp, .rightMouseUp, .otherMouseUp]
+        for button in UInt8(0)...2 {
+            let event = HeldInput.buttonUp(button, at: CGPoint(x: 12, y: 34))!
+            precondition(event.type == types[Int(button)] && event.location == CGPoint(x: 12, y: 34))
+            precondition(event.getIntegerValueField(.mouseEventButtonNumber) == Int64(button))
+        }
+        let letter = HeldInput.keyUp(12)!
+        precondition(letter.type == .keyUp && letter.getIntegerValueField(.keyboardEventKeycode) == 12 && letter.flags.isEmpty)
+        let shift = HeldInput.keyUp(56)!
+        precondition(shift.getIntegerValueField(.keyboardEventKeycode) == 56 && !shift.flags.contains(.maskShift),
+                     "Shift would stay down")
+        print("Release events name the right button and key")
     }
 
     @MainActor static func sender() async throws {

@@ -17,21 +17,25 @@ struct HeldInput {
         },
         isKeyDown: { CGEventSource.keyState(.combinedSessionState, key: $0) },
         releaseButton: { button in
-            guard let which = CGMouseButton(rawValue: UInt32(button)) else { return }
-            let type: CGEventType = switch which {
-            case .left: .leftMouseUp
-            case .right: .rightMouseUp
-            default: .otherMouseUp
-            }
-            let position = CGEvent(source: nil)?.location ?? .zero
-            CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: position, mouseButton: which)?
-                .post(tap: .cghidEventTap)
+            buttonUp(button, at: CGEvent(source: nil)?.location ?? .zero)?.post(tap: .cghidEventTap)
         },
-        releaseKey: { code in
-            let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)
-            event?.flags = []
-            event?.post(tap: .cghidEventTap)
-        })
+        releaseKey: { keyUp($0)?.post(tap: .cghidEventTap) })
+
+    static func buttonUp(_ button: UInt8, at position: CGPoint) -> CGEvent? {
+        guard let which = CGMouseButton(rawValue: UInt32(button)) else { return nil }
+        let type: CGEventType = switch which {
+        case .left: .leftMouseUp
+        case .right: .rightMouseUp
+        default: .otherMouseUp
+        }
+        return CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: position, mouseButton: which)
+    }
+
+    static func keyUp(_ code: CGKeyCode) -> CGEvent? {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)
+        event?.flags = []
+        return event
+    }
 }
 
 /// Lets go of what a vanished viewer left held. The stream's own releases
@@ -46,8 +50,8 @@ final class InputLeaseHost: HostFeature {
     private var keys: [CGKeyCode] = []
     private var expiry: Task<Void, Never>?
 
-    init(input: HeldInput = .system, lifetime: Duration = InputLease.lifetime) {
-        self.input = input
+    init(input: HeldInput? = nil, lifetime: Duration = InputLease.lifetime) {
+        self.input = input ?? .system
         self.lifetime = lifetime
     }
 

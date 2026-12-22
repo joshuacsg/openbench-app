@@ -7,6 +7,7 @@ private enum RecoveryTests {
         try await session.exerciseRecovery()
         try await StreamSession().exerciseReceiveReplacement()
         try await StreamSession().exerciseDecoderReplacement()
+        try await StreamSession().exerciseHoldAcrossReconnect()
         try await StreamSession().exerciseAttachmentLifecycle()
         print("StreamSession recovery checks passed")
     }
@@ -168,6 +169,43 @@ private extension StreamSession {
         retryNow()
         precondition(state == .connecting && !videoReady)
         print("Passed decoder generation, canvas inference and off-main renderer delivery")
+    }
+
+    /// A freeze the person saw outlives the connection it happened on.
+    func exerciseHoldAcrossReconnect() async throws {
+        persistsStreamSettings = false
+        func present() {
+            let captureUs = UInt64(ProcessInfo.processInfo.systemUptime * 1_000_000)
+            pipeline.withLockUnchecked { $0.decoder.onDecodedFrame! }(Self.testBuffer(), captureUs)
+            picturePresented(captureUs: captureUs, at: ProcessInfo.processInfo.systemUptime)
+        }
+        func wait(_ what: String, _ condition: () -> Bool) async throws {
+            for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(50)) }
+            precondition(condition(), what)
+        }
+        connect(host: "127.0.0.1", port: 9000)
+        let original = pixelConnection!
+        handleState(.ready, on: original)
+        present()
+        try await wait("A presented picture did not open input") { acceptsNewInput }
+        try await Task.sleep(for: .milliseconds(20))
+        freshness.input(at: ProcessInfo.processInfo.systemUptime)
+        try await wait("A dead picture did not stop input") { inputHold == .waiting }
+        precondition(canRetry && !acceptsNewInput && !acceptsViewerInput(.textInput(text: "test")))
+        retryNow()
+        precondition(pixelConnection !== original && inputHold != nil)
+        handleState(.ready, on: pixelConnection!)
+        precondition(inputHold == .waiting && !acceptsNewInput)
+        resumeInput()
+        precondition(inputHold == .waiting, "Resumed without a current picture")
+        present()
+        try await wait("The new picture did not offer Resume") { inputHold == .ready }
+        precondition(!acceptsNewInput, "A reconnect brought input back by itself")
+        resumeInput()
+        precondition(inputHold == nil && acceptsNewInput)
+        disconnect()
+        precondition(inputHold == nil && !acceptsNewInput)
+        print("Passed a hold that outlives a reconnect and still needs Resume")
     }
 
     func exerciseRecovery() async throws {

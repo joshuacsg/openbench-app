@@ -191,6 +191,11 @@ private final class CompanionSessionTests {
     lazy var host = HostCompanion(displays: displays)
     let viewer = ViewerCompanion()
     let sample = SampleFeature()
+    var released: [String] = []
+    lazy var lease = InputLeaseHost(input: HeldInput(
+        isButtonDown: { _ in true }, isKeyDown: { _ in true },
+        releaseButton: { [unowned self] in released.append("button \($0)") },
+        releaseKey: { [unowned self] in released.append("key \($0)") }))
     let certificate = URL(fileURLWithPath: CommandLine.arguments[1])
     // Parsing fixture only. Zero EC point and dummy signature, no private key.
     var alternateSerial = false
@@ -244,8 +249,10 @@ private final class CompanionSessionTests {
         try check(!fingerprint.isEmpty, "invalid PEM fixture")
         try pem.write(to: certificate, atomically: true, encoding: .utf8)
         host.register(sample)
+        host.register(lease)
         try await pair()
         try await features()
+        try await heldInput()
         try await copyText()
         try await actions()
         try await adaptive()
@@ -281,6 +288,34 @@ private final class CompanionSessionTests {
         viewer.channel?.send(.feature(name: SampleFeature.name, payload: Data("{\"value\":6}".utf8)))
         try await attach()
         try check(sample.attaches == 2 && sample.received == [Sample(value: 4)], "paused host accepted a feature")
+    }
+
+    func heldInput() async throws {
+        try check(viewer.supports(InputLease.feature), "lease advertisement")
+        var held = InputLease(buttons: [0], keys: ["Shift"])
+        let sender = InputLeaseSender()
+        sender.start(held: { held }, send: { [viewer] in viewer.send($0, to: InputLease.feature) })
+        defer { sender.stop() }
+        // Longer than a lease lives, so renewals must be arriving.
+        try await Task.sleep(for: .milliseconds(2_500))
+        try check(released.isEmpty, "released a renewed lease")
+        viewer.pause()
+        try await wait("release after the viewer left") { released == ["button 0", "key 56"] }
+        held = InputLease()
+        try await attach()
+
+        // A frozen picture also stops what bypasses the stream.
+        let runs = MacCommands.runs.count, moves = MacCommands.moves.count
+        var copied: [Bool] = []
+        viewer.acceptsInput = { false }
+        defer { viewer.acceptsInput = { true } }
+        viewer.runMenu(path: MacCommands.paths[0], bundleID: MacCommands.app.bundleID)
+        viewer.moveWindow(to: 1)
+        viewer.sendText("frozen") { copied.append($0) }
+        try await Task.sleep(for: .milliseconds(300))
+        try check(copied == [false] && MacCommands.runs.count == runs && MacCommands.moves.count == moves,
+                  "acted on the Mac during a hold")
+        try check(released.count == 2, "released twice")
     }
 
     func copyText() async throws {
