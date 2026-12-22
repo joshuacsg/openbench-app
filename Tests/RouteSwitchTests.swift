@@ -3,7 +3,7 @@
 // the coordinator and its wiring are the production ones.
 
 extension MemoryKey: Equatable {
-    static func viewerAddress(_ address: String) -> String? { address }
+    static func routeAddress(_ address: String) -> String? { address }
 }
 
 /// Forwards to `target` and counts who tried. nil hangs up on everyone.

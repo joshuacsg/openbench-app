@@ -67,13 +67,14 @@ final class ViewerRoutes: ObservableObject {
 
     /// Call when B20 has verified the connection to this address.
     func verified(at address: String) {
-        guard let address = CompanionKey.viewerAddress(address), let key = key(at: address) else { return }
+        guard let address = CompanionKey.routeAddress(address), let key = key(at: address) else { return }
         current = address
         retrying = nil
         results = [:]
         problem = nil
-        if suggestion == address { suggestion = nil }
         mac = store.mac(PairedMac.id(of: key.data)).map(withoutStaleRoutes)
+        // The Mac's report can come before this session knows its approved addresses.
+        if let suggestion, suggestion == address || mac?.route(suggestion) != nil { self.suggestion = nil }
         guard var mac else { return }
         if let index = mac.routes.firstIndex(where: { $0.address == address }) {
             mac.routes[index].verified = .now
@@ -103,7 +104,7 @@ final class ViewerRoutes: ObservableObject {
 
     /// The Mac's own report. It only fills in a button.
     func suggest(_ address: String) {
-        guard let address = CompanionKey.viewerAddress(address), address != current,
+        guard let address = CompanionKey.routeAddress(address), address != current,
               mac?.route(address) == nil else { return }
         suggestion = address
     }
@@ -113,7 +114,7 @@ final class ViewerRoutes: ObservableObject {
     func approve(_ input: String) async {
         guard checking == nil, let current else { return }
         problem = nil
-        guard let address = CompanionKey.viewerAddress(input) else { problem = .invalid; return }
+        guard let address = CompanionKey.routeAddress(input) else { problem = .invalid; return }
         guard let key = key(at: current) else { problem = .keyMissing; return }
         let id = PairedMac.id(of: key.data)
         guard mac?.route(address) == nil else { return }
@@ -201,7 +202,7 @@ final class ViewerRoutes: ObservableObject {
     /// The session lost the address in use. Failing to prove itself now is its
     /// second failure in a row, so another address may take over.
     func choose(after address: String?, attempt: Int) async -> Choice {
-        guard let here = address.flatMap(CompanionKey.viewerAddress) ?? current, let key = key(at: here),
+        guard let here = address.flatMap(CompanionKey.routeAddress) ?? current, let key = key(at: here),
               let mac = store.mac(PairedMac.id(of: key.data)).map(withoutStaleRoutes), mac.automatic else { return .stay }
         let others = mac.routes.filter { $0.address != here && self.key(at: $0.address) == key }
         guard !others.isEmpty else { return .stay }

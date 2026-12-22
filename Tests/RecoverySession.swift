@@ -163,6 +163,38 @@ private extension StreamSession {
         identify(.verified, for: ours)
         precondition(gate.owed.isEmpty || !videoReady)
 
+        // A frozen picture on a session that still counts as connected. The old
+        // address is let go of first, and Retry now asks like every other retry.
+        for wrongMac in [false, true] {
+            disconnect()
+            connect(host: "127.0.0.1", port: 9000)
+            try await present(ours)
+            identify(.verified, for: ours)
+            try await waitForHold()
+            precondition(state == .connected && canRetry)
+            answer = { _ in wrongMac ? nil : second }
+            (asked, attempts, holds, release) = ([], [], true, nil)
+            retryNow()
+            retryNow()
+            precondition(pixelConnection == nil && state == .connecting && !canRetry, "dialed before asking")
+            try await settle("Retry now did not ask") { release != nil }
+            sentPackets = []
+            precondition(asked == [first] && attempts == [1] && pressEverything() == 0 && inputHold == .waiting)
+            holds = false
+            release?.resume()
+            if wrongMac {
+                try await settle("no reason to show") { retryDate != nil }
+                guard case .failed = state else { preconditionFailure("still says it is connecting") }
+                precondition(pixelConnection == nil && canRetry && asked.count == 1, "dialed a wrong Mac")
+            } else {
+                try await settle("Retry now did not move") { pixelConnection?.endpoint == second }
+                precondition(state == .connecting && asked.count == 1)
+            }
+        }
+        answer = { $0 }
+        retryNow()
+        try await settle("no ordinary retry after a wrong Mac") { pixelConnection?.endpoint == first }
+
         // The person's own choice of address.
         move(to: first)
         precondition(pixelConnection?.endpoint == first && identity.phase == .unpaired && !videoReady && pressEverything() == 0)
@@ -320,6 +352,17 @@ private extension StreamSession {
         try await wait("The iPad's own picture is fine") { checkFreshness(at: ProcessInfo.processInfo.systemUptime); return freshness.acceptsInput }
         precondition(acceptsNewInput && !target.admitInput() && !target.sendViewerInput(.textInput(text: "draft")),
                      "The iPad's session answered for the monitor's")
+
+        // Retry now on the monitor's card. Its address counts only while the
+        // iPad's own connection still hears from the Mac there.
+        lastReceiveTime = ProcessInfo.processInfo.systemUptime - 1
+        monitor.retryNow()
+        try await Task.sleep(for: .milliseconds(300))
+        precondition(monitor.pixelConnection == nil && monitor.state == .connecting, "The monitor dialed an address nobody answers at")
+        lastReceiveTime = ProcessInfo.processInfo.systemUptime + 1
+        try await wait("The monitor did not dial the same Mac") { monitor.pixelConnection != nil }
+        ready(monitor)
+        precondition(monitor.inputHold == .waiting)
 
         fail(pixelConnection!, "Stream stopped responding")
         try await wait("The monitor did not stand down") { monitor.state == .disconnected }

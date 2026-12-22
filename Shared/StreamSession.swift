@@ -826,7 +826,13 @@ public final class StreamSession: ObservableObject {
         guard canRetry else { return }
         reconnectDelay = 0.5
         if retryAttempt == 0 { retryAttempt = 1 }
-        if case .failed = state { redial() } else { reconnect() }
+        // A frozen session can still count as connected. Its address has to be
+        // asked about like any other, so let go of it first.
+        if state == .connected, routeForRetry != nil {
+            stopTransport()
+            state = .connecting
+        }
+        redial()
     }
 
     private func scheduleRetry(after delay: TimeInterval) {
@@ -852,11 +858,23 @@ public final class StreamSession: ObservableObject {
             guard let route else {
                 self.retryAttempt += 1
                 self.scheduleRetry(after: 8)
+                // The card gives its reasons only for a failed session.
+                if self.state == .connecting { self.state = .failed("Stream stopped responding") }
                 return
             }
             if route != endpoint { self.follow(route) }
             self.reconnect()
         }
+    }
+
+    /// Waits for something new on this connection. A Mac answers a ping every 2 s.
+    func hearsFromMac() async -> Bool {
+        let asked = ProcessInfo.processInfo.systemUptime
+        while !Task.isCancelled, state == .connected, ProcessInfo.processInfo.systemUptime - asked < 5 {
+            if pipeline.withLock({ $0.lastReceiveTime }) > asked { return true }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return false
     }
 
     /// Nothing granted to the previous address carries over to this one.

@@ -11,6 +11,8 @@ private enum PairedMacsTests {
         try storage()
         await approval()
         await identity()
+        await spelling()
+        await suggesting()
         await removal()
         await choosing()
         await cancelling()
@@ -145,6 +147,63 @@ private enum PairedMacsTests {
         waiting.verified(at: office)
         precondition(waiting.suggestion == office && waiting.mac?.routes.count == 2, "approved without a tap")
         print("Passed identity: the key alone decides which Mac an address belongs to")
+    }
+
+    /// Network adds the interface to the address of a connection that it
+    /// resolved itself, and leaves it out when a person typed the address.
+    static func spelling() async {
+        let zoned = home + "%lo0"
+        let world = World()
+        world.keys[home] = key(1)
+        world.answers = [home: .proved(.local), tailnet: .proved(.vpn)]
+        let found = world.routes()
+        found.verified(at: zoned)
+        await found.approve(tailnet)
+        precondition(found.mac?.routes.map(\.address) == [home, tailnet], "saved the interface")
+
+        let typed = world.routes()
+        for address in [home, zoned] {
+            typed.verified(at: address)
+            typed.suggest(address)
+            precondition(typed.current == home && typed.suggestion == nil && typed.mac?.routes.count == 2, "one address became two")
+        }
+        typed.remove(home)
+        precondition(!typed.canRemove(home) && typed.mac?.routes.count == 2 && world.keys[home] == key(1), "removed the address in use")
+        await typed.approve(tailnet + "%lo0")
+        precondition(typed.mac?.routes.count == 2)
+        world.answers[tailnet] = .unreachable
+        for address in [home, zoned] {
+            world.probed = []
+            let choice = await typed.choose(after: address, attempt: 3)
+            precondition(choice == .stay && world.probed.sorted() == [tailnet, home], "moved to the address in use")
+        }
+
+        // These mean nothing without their interface.
+        let link = World()
+        link.keys["fe80::1%lo0"] = key(1)
+        let local = link.routes()
+        local.verified(at: "fe80::1%lo0")
+        precondition(local.current == "fe80::1%lo0", "lost the interface of a link-local address")
+        print("Passed spelling: one address is one route, with or without its interface")
+    }
+
+    /// The Mac's report comes with the verification, before this session knows which Mac it is.
+    static func suggesting() async {
+        let world = World()
+        await world.approve([home, tailnet], key: key(1))
+        let routes = world.routes()
+        routes.suggest(tailnet)
+        routes.verified(at: home)
+        precondition(routes.mac?.routes.count == 2 && routes.suggestion == nil, "suggested an approved address")
+
+        let new = world.routes()
+        new.suggest(office)
+        new.verified(at: home)
+        precondition(new.suggestion == office, "lost a new address")
+        world.answers[office] = .proved(.other)
+        await new.approve(office)
+        precondition(new.suggestion == nil && new.mac?.routes.count == 3)
+        print("Passed suggesting: only an address that is not approved yet")
     }
 
     static func removal() async {

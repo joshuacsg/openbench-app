@@ -190,6 +190,12 @@ final class ExternalDisplayController: ObservableObject {
         // The paired link confirms the iPad's connection. This one is held to
         // the certificate confirmed there (see confirmMonitor).
         monitorSession.requiresIdentity = { [weak self] _ in self?.primary?.identity.phase != .unpaired }
+        // Another Mac may have taken over the address. Dial it again only while
+        // the iPad's connection still hears from the Mac there.
+        monitorSession.routeForRetry = { [weak self] endpoint, _ in
+            guard let primary = self?.primary else { return nil }
+            return await primary.hearsFromMac() ? endpoint : nil
+        }
 
         // Views observe only the controller; surface the monitor
         // session's stats/state changes through it.

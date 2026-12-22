@@ -13,6 +13,11 @@ extension CompanionKey {
         PairingAddress(address)?.host
     }
 
+    /// The address as its account knows it, so that one route has one spelling.
+    static func routeAddress(_ address: String) -> String? {
+        PairingAddress(address)?.route
+    }
+
     // A directed broadcast depends on the subnet. Check configured interface
     // broadcasts at confirmation time, without guessing a /24 for VPN addresses.
     static func isViewerBroadcast(_ address: String) -> Bool {
@@ -36,7 +41,9 @@ extension CompanionKey {
 
 private struct PairingAddress {
     let host: String
-    let account: String
+    /// Without the interface, unless the address means nothing without it.
+    let route: String
+    var account: String { "viewer." + route }
 
     init?(_ input: String) {
         var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -80,7 +87,7 @@ private struct PairingAddress {
             linkLocal = v4.isLinkLocal
         }
         host = ip + scope
-        account = "viewer." + (linkLocal ? host : ip)
+        route = linkLocal ? host : ip
     }
 }
 #endif
