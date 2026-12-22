@@ -582,6 +582,7 @@ struct StreamView: View {
     @State private var showCompanion = false
     @State private var showCommands = false
     @StateObject private var companion = ViewerCompanion()
+    @StateObject private var macFiles = MacFiles()
     @State private var showKeys = false
     @State private var compactChrome = false
     @State private var pictureSize: CGSize = .zero
@@ -597,7 +598,7 @@ struct StreamView: View {
     }
 
     private var presentingControls: Bool {
-        practicing || showControls || showCompanion || showCommands || showPasteModal ||
+        practicing || showControls || showCompanion || showCommands || showPasteModal || macFiles.fetching ||
             showDisplaySidebar || showDisplayArrangement
     }
 
@@ -695,7 +696,12 @@ struct StreamView: View {
             .sheet(isPresented: $showCompanion) {
                 CompanionSettings(companion: companion, profile: $profile, name: host.displayName,
                                   displays: session.availableDisplays, request: adaptiveRequest,
-                                  monitorAttached: monitorAttached)
+                                  monitorAttached: monitorAttached,
+                                  files: macFiles, metered: session.isExpensivePath)
+            }
+            .sheet(isPresented: $macFiles.fetching, onDismiss: macFiles.fetcher.close) {
+                FileFetchView(fetcher: macFiles.fetcher, mac: host.displayName, metered: session.isExpensivePath,
+                              again: macFiles.fetcher.askForSelection)
             }
             .onChange(of: viewerPhase) { _, phase in
                 if phase != .active { watchPreviewEnabled = false }
@@ -991,6 +997,7 @@ struct StreamView: View {
 
             // Incoming ClipboardSync from host → write to local clipboard.
 #if canImport(UIKit)
+            macFiles.connect(companion, key: ViewerProfile.key(for: host))
             let preferences = $profile
             companion.clipboard.receive = { [weak clipboardManager] text in
                 guard UIApplication.shared.applicationState == .active,
@@ -1017,6 +1024,7 @@ struct StreamView: View {
             cancelInput()
             companion.clipboard.receive = nil
             companion.stop()
+            macFiles.disconnect(companion)
             CompanionBridge.shared.removeSession(watchSessionID)
             external.detachPrimary(session)
             session.isDecodePaused = false
@@ -1068,17 +1076,26 @@ struct StreamView: View {
             Text("You're on a metered connection — this may use significant data.")
         }
         .overlay(alignment: .bottom) {
+            VStack(spacing: 8) {
+            FileSavePanel(saver: macFiles.saver, items: $pendingPasteItems, mac: host.displayName,
+                          connected: canTransfer, metered: session.isExpensivePath)
+                .padding(.horizontal, 12)
+                .padding(.bottom, pendingPasteItems.isEmpty ? 14 : 0)
             if !pendingPasteItems.isEmpty {
                 PastePreviewTray(
                     items: $pendingPasteItems,
                     destination: host.displayName, connected: canTransfer,
                     onSend: { sendPendingPasteItems() },
                     onCancel: cancelAttachmentSend,
-                    onRemove: { item in pendingPasteItems.removeAll { $0.id == item.id } }
+                    onRemove: { item in
+                        pendingPasteItems.removeAll { $0.id == item.id }
+                        macFiles.saver.remove(item: item.id)
+                    }
                 )
                 .padding(.horizontal, 12)
                 .padding(.bottom, 14)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             }
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: pendingPasteItems.count)
@@ -1649,7 +1666,8 @@ struct StreamView: View {
         SendToMacMenu(compose: {
             draftText = ""
             showPasteModal = true
-        }, paste: handlePasteToHost, stage: stageAttachment, prepareCamera: companion.stopMedia)
+        }, paste: handlePasteToHost, stage: stageAttachment, prepareCamera: companion.stopMedia,
+                      fetch: macFiles.request)
 
         ViewerCommandBar(hostKey: ViewerProfile.key(for: host),
                          bundleID: companion.status.bundleID, appName: companion.status.appName,

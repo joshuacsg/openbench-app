@@ -4,6 +4,7 @@
 //   open "fastport-host://stream/on"        (also stream/off, stream/toggle)
 //   open "fastport-host://set?fps=60&bitrate=20000"
 //   open "fastport-host://status"
+//   open "fastport-host://job/finished"     (also job/failed, for the shared job)
 //   open "fastport-host://quit"
 //
 // `set` keys: fps (1–240), bitrate (kbps, 500–200000), resolution
@@ -39,6 +40,9 @@ enum HostControl {
         case "stream/toggle": result = setStreaming(!host.isRunning, host: host)
         case "set": result = applySettings(url, host: host)
         case "status": result = .success(nil)
+        case "job/finished", "job/failed":
+            result = HostFileTransfers.shared.jobs.report(command == "job/finished" ? .finished : .failed)
+                ? .success("reported by the job") : .failure(.init("no job is shared"))
         case "quit":
             log(url, "ok quitting")
             host.stop()
@@ -46,7 +50,7 @@ enum HostControl {
             NSApplication.shared.terminate(nil)
             return
         default:
-            result = .failure(.init("unknown command '\(command)' (stream/on, stream/off, stream/toggle, set, status, quit)"))
+            result = .failure(.init("unknown command '\(command)' (stream/on, stream/off, stream/toggle, set, status, job/finished, job/failed, quit)"))
         }
         switch result {
         case .success(let note):

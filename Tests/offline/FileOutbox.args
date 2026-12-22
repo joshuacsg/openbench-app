@@ -1,0 +1,14 @@
+-import-objc-header
+Host/CGVirtualDisplayPrivate.h
+Host/VirtualDisplay.swift
+Host/VirtualDisplayManager.swift
+Shared/CompanionLink.swift
+Shared/FileTransfer.swift
+Host/HostCompanion.swift
+Host/MacAudioSource.swift
+Host/MicrophoneOutput.swift
+Host/MacCommands.swift
+Host/FileOutbox.swift
+Host/FinderSelection.swift
+iOS/FileFetchView.swift
+Tests/FileOutboxTests.swift

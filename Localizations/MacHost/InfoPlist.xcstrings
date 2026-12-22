@@ -60,6 +60,65 @@
         }
       }
     },
+    "NSAppleEventsUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn du es erlaubst, kann der gekoppelte Viewer die eine Datei anfordern, die du im Finder ausgewählt hast."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you allow it, the paired viewer can request the one file you selected in Finder."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si lo permites, el visor enlazado puede solicitar el único archivo que seleccionaste en el Finder."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si vous l’autorisez, le visualiseur jumelé peut demander l’unique fichier que vous avez sélectionné dans le Finder."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आपकी अनुमति मिलने पर पेयर किया गया व्यूअर वह एक फ़ाइल माँग सकता है जो आपने Finder में चुनी है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se lo consenti, il visualizzatore abbinato può richiedere l’unico file che hai selezionato nel Finder."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "許可すると、ペアリングしたビューアは、Finderで選択した1つのファイルをリクエストできます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se você permitir, o visualizador emparelhado pode solicitar o único arquivo que você selecionou no Finder."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "经你允许后，已配对的查看器可以请求你在“访达”中选择的那一个文件。"
+          }
+        }
+      }
+    },
     "NSAudioCaptureUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {

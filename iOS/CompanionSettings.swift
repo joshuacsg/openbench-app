@@ -7,6 +7,8 @@ struct CompanionSettings: View {
     let displays: [DisplayInfo]
     let request: AdaptiveRequest?
     let monitorAttached: Bool
+    let files: MacFiles
+    let metered: Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingForget = false
@@ -29,6 +31,7 @@ struct CompanionSettings: View {
                     }
                 }
                 if companion.ready {
+                    SharedJobLink(model: files.job, fetcher: files.fetcher, mac: name, metered: metered, close: { dismiss() })
                     workspace
                     app
                     sound
