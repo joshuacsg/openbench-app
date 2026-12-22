@@ -179,6 +179,11 @@ final class VirtualDisplay: ManagedVirtualDisplay {
         lifetime.owner = self
     }
 
+    /// Whether a display is the temporary one, even if an earlier run made it.
+    static func isTemporary(_ id: CGDirectDisplayID) -> Bool {
+        CGDisplayVendorNumber(id) == 0x4650 && CGDisplaySerialNumber(id) == 2
+    }
+
     /// Current size in points and backing pixels, read back from
     /// CoreGraphics (nil if the display is gone).
     var currentMode: (points: CGSize, pixels: CGSize, refreshRate: Double)? {

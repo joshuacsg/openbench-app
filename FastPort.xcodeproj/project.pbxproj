@@ -97,6 +97,17 @@
 		2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 272CE6A158C36727F7E76480 /* HostFeatures.swift */; };
 		F2E3E23551F1EC5E906D00ED /* EngineEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C120A67E06717AE4101FAB38 /* EngineEvents.swift */; };
 		208E6EC481F63D7E7D79D69A /* EngineProcess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25E00F596B1ABC220370E674 /* EngineProcess.swift */; };
+		87B384883FF2CA773E685E88 /* SharingSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1BDD1D58AE5B5CA357B54D0 /* SharingSummary.swift */; };
+		E6632D5B34DB0D2D38B21ABE /* HostSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1FC0F23258C5133DC0AE171 /* HostSharing.swift */; };
+		9E93AF163E428EBF55BC59BA /* HostSharingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13A8CA5F55DEE1D1E982E92C /* HostSharingView.swift */; };
+		E42383EA4DA199EEF03CB198 /* LostDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0BDEE1C4F7443066A13AC82 /* LostDevice.swift */; };
+		BD2B0D6DEADD22F08421ED7D /* LostDeviceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A4D671A23484D9A6B2779C9 /* LostDeviceView.swift */; };
+		A91679CC86144908B63A12CC /* SharingDeadline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23CEC64DCDB10C3E008978F8 /* SharingDeadline.swift */; };
+		02D7E4A94B2C6795FB5A9C9B /* LocalOwner.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA84CA99BEA1648322E139C0 /* LocalOwner.swift */; };
+		D6536705E26BA16C9F91FD69 /* HostSharingDeadline.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6D100AD17D06B10A571830F /* HostSharingDeadline.swift */; };
+		783EE503E0EDD2803FBF38ED /* SharingEnd.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF8DC6C4A60B86A8C4A87864 /* SharingEnd.swift */; };
+		8E7E7BDAB9B8456382623972 /* SharingEndMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B0126C50F1A0090ABF3A7BF /* SharingEndMessage.swift */; };
+		B136A0A5A34797CAA4BC5DF0 /* SharingEndMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B0126C50F1A0090ABF3A7BF /* SharingEndMessage.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -222,6 +233,16 @@
 		272CE6A158C36727F7E76480 /* HostFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostFeatures.swift"; sourceTree = SOURCE_ROOT; };
 		C120A67E06717AE4101FAB38 /* EngineEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/EngineEvents.swift"; sourceTree = SOURCE_ROOT; };
 		25E00F596B1ABC220370E674 /* EngineProcess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/EngineProcess.swift"; sourceTree = SOURCE_ROOT; };
+		D1BDD1D58AE5B5CA357B54D0 /* SharingSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/SharingSummary.swift"; sourceTree = SOURCE_ROOT; };
+		B1FC0F23258C5133DC0AE171 /* HostSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostSharing.swift"; sourceTree = SOURCE_ROOT; };
+		13A8CA5F55DEE1D1E982E92C /* HostSharingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostSharingView.swift"; sourceTree = SOURCE_ROOT; };
+		E0BDEE1C4F7443066A13AC82 /* LostDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/LostDevice.swift"; sourceTree = SOURCE_ROOT; };
+		9A4D671A23484D9A6B2779C9 /* LostDeviceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/LostDeviceView.swift"; sourceTree = SOURCE_ROOT; };
+		23CEC64DCDB10C3E008978F8 /* SharingDeadline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/SharingDeadline.swift"; sourceTree = SOURCE_ROOT; };
+		FA84CA99BEA1648322E139C0 /* LocalOwner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/LocalOwner.swift"; sourceTree = SOURCE_ROOT; };
+		D6D100AD17D06B10A571830F /* HostSharingDeadline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostSharingDeadline.swift"; sourceTree = SOURCE_ROOT; };
+		AF8DC6C4A60B86A8C4A87864 /* SharingEnd.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/SharingEnd.swift"; sourceTree = SOURCE_ROOT; };
+		8B0126C50F1A0090ABF3A7BF /* SharingEndMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/SharingEndMessage.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -299,6 +320,7 @@
 				A8EBF4AA767B310550A6DF33 /* ExternalDisplayControls.swift */,
 				C225B0759129979A0FAD0383 /* ExternalDisplayScene.swift */,
 				CAFECE000000000000000000 /* CompanionBridge.swift */,
+				AF8DC6C4A60B86A8C4A87864 /* SharingEnd.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -318,6 +340,7 @@
 				BB0000FA57704700000000F1 /* ClipboardBlobSender.swift */,
 				F288A358E2BC0C047EC292A5 /* VideoDecoder.swift */,
 				4402BD0AD87BC4431C4B1F7E /* Views */,
+				8B0126C50F1A0090ABF3A7BF /* SharingEndMessage.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -342,6 +365,14 @@
 				272CE6A158C36727F7E76480 /* HostFeatures.swift */,
 				C120A67E06717AE4101FAB38 /* EngineEvents.swift */,
 				25E00F596B1ABC220370E674 /* EngineProcess.swift */,
+				D1BDD1D58AE5B5CA357B54D0 /* SharingSummary.swift */,
+				B1FC0F23258C5133DC0AE171 /* HostSharing.swift */,
+				13A8CA5F55DEE1D1E982E92C /* HostSharingView.swift */,
+				E0BDEE1C4F7443066A13AC82 /* LostDevice.swift */,
+				9A4D671A23484D9A6B2779C9 /* LostDeviceView.swift */,
+				23CEC64DCDB10C3E008978F8 /* SharingDeadline.swift */,
+				FA84CA99BEA1648322E139C0 /* LocalOwner.swift */,
+				D6D100AD17D06B10A571830F /* HostSharingDeadline.swift */,
 			);
 			path = Host;
 			sourceTree = "<group>";
@@ -607,6 +638,8 @@
 				CAFECE000000000000000014 /* CompanionBridge.swift in Sources */,
 				CAFECE000000000000000015 /* ViewerIntent.swift in Sources */,
 				CAFECE000000000000000018 /* RemoteProtocol.swift in Sources */,
+				783EE503E0EDD2803FBF38ED /* SharingEnd.swift in Sources */,
+				8E7E7BDAB9B8456382623972 /* SharingEndMessage.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -657,6 +690,15 @@
 				2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */,
 				F2E3E23551F1EC5E906D00ED /* EngineEvents.swift in Sources */,
 				208E6EC481F63D7E7D79D69A /* EngineProcess.swift in Sources */,
+				87B384883FF2CA773E685E88 /* SharingSummary.swift in Sources */,
+				E6632D5B34DB0D2D38B21ABE /* HostSharing.swift in Sources */,
+				9E93AF163E428EBF55BC59BA /* HostSharingView.swift in Sources */,
+				E42383EA4DA199EEF03CB198 /* LostDevice.swift in Sources */,
+				BD2B0D6DEADD22F08421ED7D /* LostDeviceView.swift in Sources */,
+				A91679CC86144908B63A12CC /* SharingDeadline.swift in Sources */,
+				02D7E4A94B2C6795FB5A9C9B /* LocalOwner.swift in Sources */,
+				D6536705E26BA16C9F91FD69 /* HostSharingDeadline.swift in Sources */,
+				B136A0A5A34797CAA4BC5DF0 /* SharingEndMessage.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

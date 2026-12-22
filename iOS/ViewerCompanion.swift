@@ -254,6 +254,7 @@ final class ViewerCompanion: ObservableObject {
 
     func setListening(_ enabled: Bool, quiet: Bool) {
         guard ready else { return }
+        macConfirmed.listening = false
         if enabled {
             do { try audio.startListening() }
             catch { show(String(localized: "Couldn’t start audio playback.")); return }
@@ -265,6 +266,7 @@ final class ViewerCompanion: ObservableObject {
 
     func setMicrophone(_ enabled: Bool, useAsDefault: Bool) {
         guard ready else { return }
+        macConfirmed.microphone = false
         openingMicrophone?.cancel()
         sharingMicrophone = enabled
         updateClickMute()
@@ -318,6 +320,7 @@ final class ViewerCompanion: ObservableObject {
             retries = 0
             if value.bundleID != status.bundleID { menuPaths = [] }
             if value.displayID == nil { lastRequest = nil }
+            stopWhatTheMacStopped(value)
             resizing = false
             status = value
             state = .ready
@@ -332,6 +335,22 @@ final class ViewerCompanion: ObservableObject {
         case .issue(let issue): handle(issue)
         default: break
         }
+    }
+
+    /// Set by the Mac's confirmation, cleared by our own requests. Restarting
+    /// audio passes through "off" as well, and that must not end it here.
+    private var macConfirmed = (listening: false, microphone: false)
+
+    private func stopWhatTheMacStopped(_ value: CompanionStatus) {
+        if listening, macConfirmed.listening, !value.listening {
+            setListening(false, quiet: false)
+            show(String(localized: "Mac audio was turned off on the Mac."))
+        }
+        if sharingMicrophone, macConfirmed.microphone, !value.microphone {
+            setMicrophone(false, useAsDefault: false)
+            show(String(localized: "The microphone was turned off on the Mac."))
+        }
+        macConfirmed = (listening && value.listening, sharingMicrophone && value.microphone)
     }
 
     private func handle(_ issue: CompanionIssue) {

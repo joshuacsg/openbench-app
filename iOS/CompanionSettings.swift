@@ -7,6 +7,7 @@ struct CompanionSettings: View {
     let displays: [DisplayInfo]
     let request: AdaptiveRequest?
     let monitorAttached: Bool
+    var sharingEndsAt: Date? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingForget = false
@@ -23,6 +24,9 @@ struct CompanionSettings: View {
                         Label("Mac", systemImage: "desktopcomputer")
                     }
                     connection
+                    if companion.ready, let end = sharingEndsAt {
+                        Label("Sharing ends at \(end, format: .dateTime.hour().minute())", systemImage: "clock")
+                    }
                     if let notice = companion.notice {
                         Label(notice, systemImage: "exclamationmark.triangle")
                             .font(.callout).foregroundStyle(.orange)

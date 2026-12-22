@@ -63,6 +63,7 @@ enum HostControl {
 
     private static func setStreaming(_ on: Bool, host: HostManager) -> Result<String?, ControlError> {
         if on {
+            guard !host.onHold else { return .failure(.init("sharing is on hold after a lost device")) }
             host.checkPermissions()
             guard host.hasScreenRecordingPermission else {
                 return .failure(.init("no Screen Recording permission"))

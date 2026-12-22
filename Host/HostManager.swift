@@ -3,8 +3,9 @@
 // Spawns the flux-host CLI binary as a child process with the `stream`
 // command and `--advertise` flag. Parses stdout/stderr for live stats.
 
-import Foundation
+import AppKit
 import CoreGraphics
+import Foundation
 
 @MainActor
 final class HostManager: ObservableObject {
@@ -15,9 +16,16 @@ final class HostManager: ObservableObject {
     @Published var isRunning = false {
         didSet {
             guard isRunning != oldValue else { return }
-            if isRunning { start() } else { stop() }
+            if isRunning {
+                period.begin(resuming: autostarting)
+                if isRunning { start() }
+            } else {
+                period.end()
+                stop()
+            }
         }
     }
+    private var autostarting = false
     @Published var currentFps: Int = 0
     @Published var bitrateMbps: Double = 0
     @Published var statusMessage: String = "Idle"
@@ -46,6 +54,16 @@ final class HostManager: ObservableObject {
         return companion
     }()
     lazy var sharedText = MacClipboardBridge(companion: companion)
+    lazy var sharing = HostSharing(manager: self)
+    let period = SharingPeriod()
+    lazy var lostDevice = LostDevice(system: self)
+    /// Set after a lost device. Only the switch in the menu clears it.
+    @Published private(set) var onHold = UserDefaults.standard.bool(forKey: HostManager.holdKey)
+    private static let holdKey = "host.sharingHold.v1"
+    /// An engine that outlived a crashed host and still shares the screen.
+    @Published private(set) var leftover: EngineRecord?
+    /// Tests run a stand-in engine.
+    var engineOverride: String?
     private var certificateURL: URL?
     @Published private(set) var exitingProcesses = Set<ObjectIdentifier>()
     private var process: Process?
@@ -89,8 +107,8 @@ final class HostManager: ObservableObject {
     private static let frameTimingKey = "host.frameTiming"
 
     // Fixed plumbing (not user-facing).
-    private let pixelPort: UInt16 = 9000
-    private let penPort: UInt16 = 9001
+    let pixelPort: UInt16 = 9000
+    let penPort: UInt16 = 9001
     private let keyframeInterval: UInt32 = 60
     // Upper cap only — flux-host derives the effective fragment payload
     // live from the path MTU (~1395 on typical paths). 1100 would cap it
@@ -134,13 +152,74 @@ final class HostManager: ObservableObject {
         // already-running instance).
         if ProcessInfo.processInfo.arguments.contains("--autostart") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                guard let self, !self.isRunning else { return }
-                guard self.hasScreenRecordingPermission else {
-                    self.statusMessage = "Autostart blocked: no screen recording permission"
-                    return
-                }
-                self.isRunning = true
+                self?.autostart()
             }
+        }
+
+        period.onExpire = { [weak self] in self?.endOnTime() }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            // Quit, log out and shutdown all pass here. None may leave an engine.
+            MainActor.assumeIsolated { self?.stop() }
+        }
+        recoverLeftover()
+    }
+
+    func autostart() {
+        guard !isRunning else { return }
+        guard hasScreenRecordingPermission || engineOverride != nil else {
+            statusMessage = "Autostart blocked: no screen recording permission"
+            return
+        }
+        guard !onHold else {
+            statusMessage = "Sharing is on hold after a lost device."
+            return
+        }
+        guard !period.hasPassed else {
+            statusMessage = "Sharing stays off because its end time passed."
+            return
+        }
+        autostarting = true
+        isRunning = true
+        autostarting = false
+    }
+
+    // MARK: - Ending for good
+
+    /// Nothing may start again until the owner switches Stream on in the menu.
+    func hold() {
+        onHold = true
+        UserDefaults.standard.set(true, forKey: Self.holdKey)
+        restartWork?.cancel()
+    }
+
+    func releaseHold() {
+        onHold = false
+        UserDefaults.standard.removeObject(forKey: Self.holdKey)
+    }
+
+    var engineStopped: Bool {
+        process?.isRunning != true && exitingProcesses.isEmpty && leftover == nil
+    }
+
+    private func endOnTime() {
+        restartWork?.cancel()
+        isRunning = false
+    }
+
+    /// The engine doesn't notice its host crashing, and the menu would say Idle
+    /// while it still sends the screen.
+    private func recoverLeftover() {
+        guard let data = UserDefaults.standard.data(forKey: EngineRecord.key),
+              let record = try? JSONDecoder().decode(EngineRecord.self, from: data) else { return }
+        guard record.isRunning, record.isOrphan else { return }
+        leftover = record
+        Task { [weak self] in
+            let gone = await EngineProcess.end(record)
+            guard let self else { return }
+            if gone { self.leftover = nil }
+            if self.isRunning { self.start() }
         }
     }
 
@@ -194,7 +273,18 @@ final class HostManager: ObservableObject {
 
     func start() {
         guard process == nil else { return }
+        guard !onHold else {
+            isRunning = false
+            statusMessage = "Sharing is on hold after a lost device."
+            return
+        }
+        guard leftover == nil else {
+            // It still holds the ports. recoverLeftover() starts us afterwards.
+            statusMessage = "Starting…"
+            return
+        }
         intentionalStop = false
+        _ = sharing
 
         // Start a fresh on-disk engine log for this run (readable outside
         // Xcode's console); best-effort, and print where it landed.
@@ -202,10 +292,11 @@ final class HostManager: ObservableObject {
         print("[HostManager] engine log → \(Self.logFileURL.path)")
 
         // Locate the flux-host binary. Check common locations.
-        let binary = findFluxHostBinary()
+        let binary = engineOverride ?? findFluxHostBinary()
         guard let binary else {
-            statusMessage = "flux-host binary not found"
+            // Switching off resets the message, so set it afterwards.
             isRunning = false
+            statusMessage = "flux-host binary not found"
             return
         }
 
@@ -275,6 +366,7 @@ final class HostManager: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.exitingProcesses.remove(ObjectIdentifier(proc))
+                self.forgetEngine(proc.processIdentifier)
                 // A newer subprocess already replaced this one
                 // (settings restart) — nothing to clean up.
                 if let current = self.process, current !== proc { return }
@@ -297,6 +389,9 @@ final class HostManager: ObservableObject {
             print("[HostManager] args: \(proc.arguments ?? [])")
             try proc.run()
             process = proc
+            if let record = EngineRecord(pid: proc.processIdentifier), let data = try? JSONEncoder().encode(record) {
+                UserDefaults.standard.set(data, forKey: EngineRecord.key)
+            }
             certificateURL = certificate
             if companion.enabled { _ = sharedText }
             companion.start(certificateURL: certificate)
@@ -304,8 +399,8 @@ final class HostManager: ObservableObject {
             localIP = Self.localIPv4Address()
         } catch {
             print("[HostManager] launch failed: \(error)")
-            statusMessage = "Failed: \(error.localizedDescription)"
             isRunning = false
+            statusMessage = "Failed: \(error.localizedDescription)"
         }
     }
 
@@ -318,6 +413,14 @@ final class HostManager: ObservableObject {
         livePixelPort = nil
         livePenPort = nil
         statusMessage = "Idle"
+        sharing.finish()
+    }
+
+    /// A restart has already recorded the next engine by the time the old one exits.
+    private func forgetEngine(_ pid: pid_t) {
+        guard let data = UserDefaults.standard.data(forKey: EngineRecord.key),
+              (try? JSONDecoder().decode(EngineRecord.self, from: data))?.pid == pid else { return }
+        UserDefaults.standard.removeObject(forKey: EngineRecord.key)
     }
 
     /// True while we are killing the subprocess on purpose (full stop
@@ -462,4 +565,15 @@ final class HostManager: ObservableObject {
         }
         return nil
     }
+}
+
+extension HostManager: LostDeviceSystem {
+    func holdSharing() { hold() }
+    func closeCompanion() { companion.stop() }
+    func revokePairings() { companion.revoke() }
+    func stopEngine() { isRunning = false }
+    var engineGone: Bool { engineStopped }
+    var companionClosed: Bool { !companion.isListening && PortProbe.tcpRefused(CompanionLink.port.rawValue) }
+    var streamPortsFree: Bool { [pixelPort, penPort].allSatisfy(PortProbe.udpFree) }
+    var pairingKey: KeyPresence { companion.keyPresence }
 }

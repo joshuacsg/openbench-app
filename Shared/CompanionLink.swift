@@ -62,12 +62,23 @@ struct CompanionKey: Equatable, Sendable {
         return SecItemAdd(q.merging(values) { _, new in new } as CFDictionary, nil) == errSecSuccess
     }
 
+    /// `load` can't tell a deleted key from a locked Keychain.
+    static func presence(account: String) -> KeyPresence {
+        switch SecItemCopyMatching(query(account) as CFDictionary, nil) {
+        case errSecSuccess: .present
+        case errSecItemNotFound: .absent
+        default: .unavailable
+        }
+    }
+
     @discardableResult
     static func remove(account: String) -> Bool {
         let result = SecItemDelete(query(account) as CFDictionary)
         return result == errSecSuccess || result == errSecItemNotFound
     }
 }
+
+enum KeyPresence: Sendable { case absent, present, unavailable }
 
 struct CompanionStatus: Codable, Equatable, Sendable {
     // A queued status for the previous stream must never authorize input

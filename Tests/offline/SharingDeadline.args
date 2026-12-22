@@ -1,0 +1,4 @@
+Host/SharingDeadline.swift
+Host/LocalOwner.swift
+Shared/SharingEndMessage.swift
+Tests/SharingDeadlineTests.swift

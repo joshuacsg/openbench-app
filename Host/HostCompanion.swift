@@ -71,6 +71,7 @@ final class HostFeatureReply {
 final class HostCompanion: ObservableObject {
     private static let enabledKey = "host.companion.enabled.v1"
     private static let keyAccount = "host"
+    private static let deletionKey = "host.companion.deleteKey.v1"
     private let displays: VirtualDisplayManager
     private var key: CompanionKey?
     private var listener: NWListener?
@@ -129,7 +130,7 @@ final class HostCompanion: ObservableObject {
             key = CompanionKey.load(account: Self.keyAccount)
             enabled = key != nil
             if !enabled { notice = String(localized: "Unlock your Mac or pair the viewer again.") }
-        }
+        } else if UserDefaults.standard.bool(forKey: Self.deletionKey) { _ = deleteKey() }
         audio.onInterruption = { [weak self] _ in
             self?.stopListening()
             self?.report(.audioUnavailable)
@@ -156,18 +157,34 @@ final class HostCompanion: ObservableObject {
             key = created
             enabled = true
             UserDefaults.standard.set(true, forKey: Self.enabledKey)
+            // Saving replaced the old key, if it was still there.
+            UserDefaults.standard.removeObject(forKey: Self.deletionKey)
         }
         notice = nil
         return key?.code(address: address)
     }
 
-    func revoke() {
+    @discardableResult
+    func revoke() -> Bool {
         enabled = false
         UserDefaults.standard.removeObject(forKey: Self.enabledKey)
         key = nil
         shutDownListener()
-        notice = CompanionKey.remove(account: Self.keyAccount) ? nil : String(localized: "Access is off. Unlock Keychain to remove the old key.")
+        return deleteKey()
     }
+
+    /// Access is already off. A locked Keychain only delays the deletion, so
+    /// remember it and try again on the next launch.
+    private func deleteKey() -> Bool {
+        let deleted = CompanionKey.remove(account: Self.keyAccount)
+        if deleted { UserDefaults.standard.removeObject(forKey: Self.deletionKey) }
+        else { UserDefaults.standard.set(true, forKey: Self.deletionKey) }
+        notice = deleted ? nil : String(localized: "Access is off. Unlock Keychain to remove the old key.")
+        return deleted
+    }
+
+    var keyPresence: KeyPresence { CompanionKey.presence(account: Self.keyAccount) }
+    var isListening: Bool { listener != nil || link != nil || !pending.isEmpty }
 
     /// Called for each subprocess launch. An intentional display restart keeps
     /// the authenticated viewer and temporary screen, but stops audio at once.
@@ -420,6 +437,28 @@ final class HostCompanion: ObservableObject {
         status.listening = false
         status.quiet = false
     }
+
+    // MARK: - Stops from the Mac's menu. The viewer learns from the status.
+
+    func stopAudio() {
+        stopListening()
+        publish(force: true)
+    }
+
+    func stopPhoneMicrophone() {
+        stopMicrophone()
+        publish(force: true)
+    }
+
+    func removeTemporaryDisplay() {
+        displays.endAdaptiveDisplay()
+        status.displayID = nil
+        publish(force: true)
+    }
+
+    /// Nil when the phone never replaced the default input.
+    var previousInputRestored: Bool? { output.previousInputRestored }
+    var phoneIsDefaultInput: Bool { output.isDefaultInput }
 
     private func stopMicrophone() {
         output.stop()

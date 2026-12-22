@@ -582,6 +582,7 @@ struct StreamView: View {
     @State private var showCompanion = false
     @State private var showCommands = false
     @StateObject private var companion = ViewerCompanion()
+    @StateObject private var sharingEnd = SharingEnd()
     @State private var showKeys = false
     @State private var compactChrome = false
     @State private var pictureSize: CGSize = .zero
@@ -695,8 +696,9 @@ struct StreamView: View {
             .sheet(isPresented: $showCompanion) {
                 CompanionSettings(companion: companion, profile: $profile, name: host.displayName,
                                   displays: session.availableDisplays, request: adaptiveRequest,
-                                  monitorAttached: monitorAttached)
+                                  monitorAttached: monitorAttached, sharingEndsAt: sharingEnd.endsAt)
             }
+            .sharingEnd(sharingEnd, companion: companion, disconnect: session.disconnect)
             .onChange(of: viewerPhase) { _, phase in
                 if phase != .active { watchPreviewEnabled = false }
                 if phase == .background {
