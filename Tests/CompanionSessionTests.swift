@@ -480,6 +480,8 @@ private final class CompanionSessionTests {
                   "retired feature could still send")
         viewer.channel?.send(.feature(name: SampleFeature.name, payload: Data("{\"value\":6}".utf8)))
         try await attach()
+        // Features attach one message after the status that makes it ready.
+        try await wait("features attached again") { sample.attaches == 2 }
         try check(sample.attaches == 2 && sample.received == [Sample(value: 4)], "paused host accepted a feature")
     }
 

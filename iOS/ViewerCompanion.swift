@@ -415,8 +415,13 @@ final class ViewerCompanion: ObservableObject {
             if value.displayID == nil { lastRequest = nil }
             resizing = false
             status = value
+            let attached = state != .ready
             state = .ready
             conclude(.verified)
+            // Only a Mac that lists features can decode this.
+            if attached, value.features != nil {
+                link?.send(.feature(name: CompanionMessage.featureHello, payload: Data()))
+            }
         case .clipboard, .clipboardReceipt:
             if ready { clipboard.process(message, over: link) }
         case .commands(let bundleID, let paths):

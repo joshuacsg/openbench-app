@@ -37,9 +37,12 @@ struct StreamAttachment {
     }
 }
 
-/// An optional capability behind the paired link. Calls arrive only while the
-/// viewer is attached to the current stream. `detached` also covers a stream
-/// restart, a revoked pairing and a lost link, so release everything there.
+/// An optional capability behind the paired link. `attached` arrives once the
+/// viewer has both attached to the current stream and said that it understands
+/// feature packets, so it is safe to send right away. An older viewer never gets
+/// that far: enforce rules on the Mac without waiting for `attached`. `detached`
+/// also covers a stream restart, a revoked pairing and a lost link, so release
+/// everything there.
 @MainActor
 protocol HostFeature: AnyObject {
     static var name: String { get }
@@ -87,12 +90,12 @@ final class HostCompanion: ObservableObject {
 
     /// Register before the first stream starts. Order is the advertised order.
     func register<Feature: HostFeature>(_ feature: Feature) {
-        precondition(!features.contains { $0.name == Feature.name })
+        precondition(Feature.name != CompanionMessage.featureHello && !features.contains { $0.name == Feature.name })
         features.append((Feature.name, feature))
     }
 
     private func attachFeatures() {
-        detachFeatures()
+        guard replies.isEmpty else { return } // A repeated hello keeps running features.
         for entry in features {
             let reply = HostFeatureReply(name: entry.name, link: link)
             replies.append(reply)
@@ -337,8 +340,6 @@ final class HostCompanion: ObservableObject {
                 attachment.pause()
                 return
             }
-            // A repeated attach for the same stream keeps running features.
-            let repeated = connected && status.streamFingerprint == fingerprint
             status.streamFingerprint = fingerprint
             connected = true
             status.features = features.map(\.name)
@@ -346,7 +347,6 @@ final class HostCompanion: ObservableObject {
             if #available(macOS 14.2, *) { status.supportsQuiet = true }
             status.supportsMicrophone = output.isInstalled
             publish(force: true)
-            if !repeated { attachFeatures() }
             return
         }
         if case .pause = message {
@@ -404,7 +404,10 @@ final class HostCompanion: ObservableObject {
             publish(force: true)
         case .pcm(let bytes):
             if status.microphone { output.push(bytes) }
+        case .feature(CompanionMessage.featureHello, _):
+            attachFeatures()
         case .feature(let name, let payload):
+            guard !replies.isEmpty else { return }
             features.first { $0.name == name }?.feature.receive(payload)
         default: break
         }
