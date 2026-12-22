@@ -125,6 +125,10 @@ struct ExternalDisplayView: View {
                 if session.state == .connected {
                     MetalVideoView(session: session)
                     cursorOverlay
+                    if !session.identity.showsPicture {
+                        Color.black
+                        idleScreen
+                    }
                 } else {
                     idleScreen
                 }
@@ -188,12 +192,15 @@ struct ExternalDisplayView: View {
         switch controller.status {
         case .idle: return "Waiting for stream"
         case .connecting: return "Connecting…"
-        case .streaming: return "Starting stream…"
+        case .streaming:
+            return session.identity.showsPicture
+                ? "Starting stream…" : String(localized: "Checking this is your Mac…")
         case .failed: return "Reconnecting…"
         case .unsupported:
             return "This host doesn't support a second stream yet.\nUpdate FastPort Host on the Mac to use this display."
         case .viewerLimit:
             return "The host has reached its viewer limit.\nDisconnect another viewer, then retry from the iPad."
+        case .wrongMac: return String(localized: "This isn’t your paired Mac.")
         }
     }
 }

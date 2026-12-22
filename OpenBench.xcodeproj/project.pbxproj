@@ -101,6 +101,11 @@
 		0B547EDCAF3EEFEC45EFC00D /* FocusDisplayFeature.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36826C0B450DE964F59B6DA5 /* FocusDisplayFeature.swift */; };
 		7DDDE2CB706448FB0DC891C8 /* DisplayGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4969E05838547DCA82AC1779 /* DisplayGuide.swift */; };
 		973EDEA19C3A4DA161F54DFF /* ListeningCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79874F26FCEC49CFDD589F17 /* ListeningCard.swift */; };
+		2864A7E8EEED0767D22D2F96 /* ConnectionAnnouncer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4EABFEC987263F00C9F7CA8 /* ConnectionAnnouncer.swift */; };
+		F9F0B0C101A3A54825CF1BD1 /* ConnectionAnnouncer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4EABFEC987263F00C9F7CA8 /* ConnectionAnnouncer.swift */; };
+		719DAC1C2D01B559CC6587C8 /* HostIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56CCAE7475572EB29F97ED33 /* HostIdentity.swift */; };
+		4346671821D0DF30A464BA95 /* HostIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56CCAE7475572EB29F97ED33 /* HostIdentity.swift */; };
+		2427EB7002B8EF40BAFC24D0 /* HostIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56CCAE7475572EB29F97ED33 /* HostIdentity.swift */; };
 		5B453C75DCA65AECC8C5B7E0 /* MicrophoneSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42D745A9E467126FF35697E8 /* MicrophoneSetup.swift */; };
 		FE6DCAF3144F5AB5C7B61708 /* MicrophoneSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C9C7ED5483B598F4C30FBED /* MicrophoneSetupView.swift */; };
 		0C1573860537D06ECD735DF8 /* ScreenCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52E0727B30BFB50B36497356 /* ScreenCover.swift */; };
@@ -242,6 +247,8 @@
 		36826C0B450DE964F59B6DA5 /* FocusDisplayFeature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/FocusDisplayFeature.swift"; sourceTree = SOURCE_ROOT; };
 		4969E05838547DCA82AC1779 /* DisplayGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/DisplayGuide.swift"; sourceTree = SOURCE_ROOT; };
 		79874F26FCEC49CFDD589F17 /* ListeningCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ListeningCard.swift"; sourceTree = SOURCE_ROOT; };
+		E4EABFEC987263F00C9F7CA8 /* ConnectionAnnouncer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/ConnectionAnnouncer.swift"; sourceTree = SOURCE_ROOT; };
+		56CCAE7475572EB29F97ED33 /* HostIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/HostIdentity.swift"; sourceTree = SOURCE_ROOT; };
 		42D745A9E467126FF35697E8 /* MicrophoneSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/MicrophoneSetup.swift"; sourceTree = SOURCE_ROOT; };
 		0C9C7ED5483B598F4C30FBED /* MicrophoneSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/MicrophoneSetupView.swift"; sourceTree = SOURCE_ROOT; };
 		52E0727B30BFB50B36497356 /* ScreenCover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/ScreenCover.swift"; sourceTree = SOURCE_ROOT; };
@@ -384,6 +391,8 @@
 				830648C7ACFC659CA3F4F211 /* VideoDecoder.swift */,
 				35409DEB19C4CE01406E4BCD /* Views */,
 				E25E9141F5F081C13C193263 /* DisplayHint.swift */,
+				E4EABFEC987263F00C9F7CA8 /* ConnectionAnnouncer.swift */,
+				56CCAE7475572EB29F97ED33 /* HostIdentity.swift */,
 				3ACC53A5781C9C5E9241918D /* MicrophoneSetupMessage.swift */,
 				45C558A65975C39073DC6E4E /* ScreenCoverMessage.swift */,
 			);
@@ -655,6 +664,8 @@
 				112A9917FF9533FFFDD5DFF3 /* WorkspaceStart.swift in Sources */,
 				7DDDE2CB706448FB0DC891C8 /* DisplayGuide.swift in Sources */,
 				973EDEA19C3A4DA161F54DFF /* ListeningCard.swift in Sources */,
+				2864A7E8EEED0767D22D2F96 /* ConnectionAnnouncer.swift in Sources */,
+				719DAC1C2D01B559CC6587C8 /* HostIdentity.swift in Sources */,
 				9F478CC4C99F099BDD16B7A1 /* MicrophoneSetupMessage.swift in Sources */,
 				E54DF3AAC4AC83E6F1E173C8 /* ScreenCoverMessage.swift in Sources */,
 				CAF2B9B7BC985AA1CBDB056C /* MicrophoneSetupNote.swift in Sources */,
@@ -682,6 +693,7 @@
 				2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */,
 				B2402A0F425E9FA37DF2FF5D /* AudioStopFeature.swift in Sources */,
 				0B547EDCAF3EEFEC45EFC00D /* FocusDisplayFeature.swift in Sources */,
+				4346671821D0DF30A464BA95 /* HostIdentity.swift in Sources */,
 				5B453C75DCA65AECC8C5B7E0 /* MicrophoneSetup.swift in Sources */,
 				FE6DCAF3144F5AB5C7B61708 /* MicrophoneSetupView.swift in Sources */,
 				0C1573860537D06ECD735DF8 /* ScreenCover.swift in Sources */,
@@ -717,6 +729,8 @@
 				BB0000FA577047000000A003 /* ClipboardBlobSender.swift in Sources */,
 				B747E2E7EF3CF5A33C2E6714 /* TrustPromptView.swift in Sources */,
 				41776C115DA30269166664E5 /* VideoDecoder.swift in Sources */,
+				F9F0B0C101A3A54825CF1BD1 /* ConnectionAnnouncer.swift in Sources */,
+				2427EB7002B8EF40BAFC24D0 /* HostIdentity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -15,24 +15,23 @@ export TMPDIR="$work"
 
 files=(Host/HostCompanion.swift iOS/ViewerCompanion.swift iOS/CommandPalette.swift
        iOS/ViewerAudio.swift Shared/CompanionLink.swift Tests/CompanionSessionTests.swift)
-# What the companions and their fakes also need since build 29. Each version
-# compiles the ones it has, so an older snapshot goes without.
-added=(Shared/ScreenCoverMessage.swift Shared/MicrophoneSetupMessage.swift
+# Sources the session needs that are newer than build 29.
+newer=(Shared/HostIdentity.swift Shared/ScreenCoverMessage.swift Shared/MicrophoneSetupMessage.swift
        iOS/ScreenCoverControl.swift iOS/MicrophoneSetupNote.swift
        Host/ScreenCover.swift Host/ScreenCoverFeature.swift Host/MicrophoneSetup.swift)
 snapshot() { # commit folder
     mkdir -p "$2"
-    git ls-tree -z --name-only "$1" -- "${files[@]}" "${added[@]}" |
-        xargs -0 git archive "$1" | tar -x -C "$2"
+    local present=("${files[@]}")
+    local file
+    for file in "${newer[@]}"; do
+        if git cat-file -e "$1:$file" 2>/dev/null; then present+=("$file"); fi
+    done
+    git archive "$1" "${present[@]}" | tar -x -C "$2"
 }
 build() { # source-root output [flags]
     local root=$1 out=$2
     shift 2
-    local source="$out.swift" file
-    local sources=("$root/Shared/CompanionLink.swift" "$root/iOS/CommandPalette.swift" "$root/iOS/ViewerAudio.swift")
-    for file in "${added[@]}"; do
-        if [[ -f "$root/$file" ]]; then sources+=("$root/$file"); fi
-    done
+    local source="$out.swift"
     {
         echo 'import Combine'
         sed -e '/^import AppKit$/d' -e '/^import ApplicationServices$/d' \
@@ -46,9 +45,14 @@ build() { # source-root output [flags]
     # Each version brings its own fakes, everything above its private test code.
     sed '/^private extension HostCompanion {$/,$d' "$root/Tests/CompanionSessionTests.swift" >> "$source"
     cat Tests/CompanionCompat.swift >> "$source"
+    local shared=("$root/Shared/CompanionLink.swift")
+    local file
+    for file in "${newer[@]}"; do
+        if [[ -f "$root/$file" ]]; then shared+=("$root/$file"); fi
+    done
     swiftc -swift-version 5 -suppress-warnings -target "$(uname -m)-apple-macosx14.0" \
         -module-cache-path "$work/cache" -parse-as-library -D COMPANION_SESSION_TEST "$@" \
-        "${sources[@]}" "$source" -o "$out"
+        "${shared[@]}" "$root/iOS/CommandPalette.swift" "$root/iOS/ViewerAudio.swift" "$source" -o "$out"
 }
 meet() { # label host viewer expected-host expected-viewer
     local folder="$work/run-$RANDOM" result=0
