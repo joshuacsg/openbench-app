@@ -27,6 +27,8 @@ final class FastPortAppDelegate: NSObject, UIApplicationDelegate {
         // Attaches our window to external-display scenes via UIScene
         // notifications (see ExternalDisplayScene.swift for why).
         ExternalDisplaySceneMonitor.shared.start()
+        // Before any screen can save a Mac.
+        ToolbarMode.resolve()
         return true
     }
 

@@ -97,6 +97,9 @@
 		2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 272CE6A158C36727F7E76480 /* HostFeatures.swift */; };
 		9BA08B5B76A74F1F3BCE12C6 /* ReleaseNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCC9D54C840F3810EA95ECBE /* ReleaseNotes.swift */; };
 		B6C4677FBC38ECA9D0770B8F /* MediaSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B409757175E048DA595A17C /* MediaSource.swift */; };
+		9765A98DA784D87ACAC34B1F /* ToolbarMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF11FC086047E9266B921537 /* ToolbarMode.swift */; };
+		83B9A0E3C2B69CD47B852FA1 /* ToolbarLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E216BCA8A6EEEA4225A12E6 /* ToolbarLayout.swift */; };
+		1A34CF54F13E3107B6FBBE82 /* ToolbarEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25745A3B051616BA8FB326E1 /* ToolbarEditor.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -222,6 +225,9 @@
 		272CE6A158C36727F7E76480 /* HostFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostFeatures.swift"; sourceTree = SOURCE_ROOT; };
 		FCC9D54C840F3810EA95ECBE /* ReleaseNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ReleaseNotes.swift"; sourceTree = SOURCE_ROOT; };
 		3B409757175E048DA595A17C /* MediaSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/MediaSource.swift"; sourceTree = SOURCE_ROOT; };
+		CF11FC086047E9266B921537 /* ToolbarMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ToolbarMode.swift"; sourceTree = SOURCE_ROOT; };
+		8E216BCA8A6EEEA4225A12E6 /* ToolbarLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ToolbarLayout.swift"; sourceTree = SOURCE_ROOT; };
+		25745A3B051616BA8FB326E1 /* ToolbarEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ToolbarEditor.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -260,6 +266,9 @@
 				CAFECE000000000000000000 /* CompanionBridge.swift */,
 				FCC9D54C840F3810EA95ECBE /* ReleaseNotes.swift */,
 				3B409757175E048DA595A17C /* MediaSource.swift */,
+				CF11FC086047E9266B921537 /* ToolbarMode.swift */,
+				8E216BCA8A6EEEA4225A12E6 /* ToolbarLayout.swift */,
+				25745A3B051616BA8FB326E1 /* ToolbarEditor.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -609,6 +618,9 @@
 				CAFECE000000000000000018 /* RemoteProtocol.swift in Sources */,
 				9BA08B5B76A74F1F3BCE12C6 /* ReleaseNotes.swift in Sources */,
 				B6C4677FBC38ECA9D0770B8F /* MediaSource.swift in Sources */,
+				9765A98DA784D87ACAC34B1F /* ToolbarMode.swift in Sources */,
+				83B9A0E3C2B69CD47B852FA1 /* ToolbarLayout.swift in Sources */,
+				1A34CF54F13E3107B6FBBE82 /* ToolbarEditor.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

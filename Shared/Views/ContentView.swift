@@ -584,9 +584,11 @@ struct StreamView: View {
     @StateObject private var companion = ViewerCompanion()
     @State private var showKeys = false
     @State private var compactChrome = false
+    @AppStorage(ToolbarMode.key) private var toolbarMode = ToolbarMode.all
+    @AppStorage(ToolbarMode.hintKey) private var hintShown = false
     @State private var pictureSize: CGSize = .zero
     private var topInset: CGFloat {
-        compactChrome ? 0 : (hSizeClass == .compact ? 104 : 58)
+        compactChrome ? 0 : (hSizeClass == .compact && toolbarMode != .essential ? 104 : 58)
     }
     private var trackpadMode: Bool { profile.trackpad }
 
@@ -1479,34 +1481,42 @@ struct StreamView: View {
     /// compact width (iPhone) that row overflows the screen, so we split
     /// it into two — status / config on top, host actions below — keeping
     /// every control on-screen and tappable instead of clipped off-edge.
+    /// The essential toolbar always fits in one row.
     @ViewBuilder private var controlBar: some View {
 #if canImport(UIKit)
-        if compactChrome {
-            // In monitor mode the iPad has no local picture overlay.
-            if monitorDrivesInput {
-                floatingControls.frame(maxWidth: .infinity, alignment: .trailing)
-            }
-        } else if hSizeClass == .compact {
-            VStack(spacing: 4) {
-                HStack(spacing: 4) {
-                    displaysButton
-                    streamSettingsButton
-                    externalDisplayButton
-                    companionButton
-                    Spacer(minLength: 2)
-                    mediaStopButton
-                    collapseButton
-                    closeButton
+        VStack(spacing: 8) {
+            if compactChrome {
+                // In monitor mode the iPad has no local picture overlay.
+                if monitorDrivesInput {
+                    floatingControls.frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                ScrollView(.horizontal, showsIndicators: false) {
+            } else if toolbarMode == .essential {
+                essentialControlBar
+                if !hintShown && !monitorDrivesInput && pillSession.videoReady {
+                    FirstStreamHint(input: inputManager) { hintShown = true }
+                }
+            } else if hSizeClass == .compact {
+                VStack(spacing: 4) {
                     HStack(spacing: 4) {
-                        actionButtons
+                        ForEach(toolbarParts.filter { $0 != .actions }, id: \.self) { part in
+                            toolbarPart(part)
+                            if part == .status { Spacer(minLength: 2) }
+                        }
                     }
-                    .padding(.horizontal, 2)
+                    toolbarPart(.actions)
                 }
+            } else {
+                regularControlBar
             }
-        } else {
-            regularControlBar
+        }
+        .onChange(of: toolbarMode) { _, mode in
+            if mode == .essential { closeToolbarPanels() }
+        }
+        .onChange(of: profile.toolbar) { _, toolbar in
+            // A surface whose button just went away must not stay open.
+            if !toolbar.shown.contains(.macKeys) { showKeys = false }
+            if !toolbar.shown.contains(.systemKeyboard) { showKeyboard = false }
+            if !toolbar.shown.contains(.overview) { showMinimap = false }
         }
 #else
         regularControlBar
@@ -1517,23 +1527,75 @@ struct StreamView: View {
     /// trailing host-action cluster and close button.
     private var regularControlBar: some View {
         HStack(spacing: 8) {
+#if canImport(UIKit)
+            ForEach(toolbarParts, id: \.self) { toolbarPart($0) }
+#else
             displaysButton
             streamSettingsButton
             externalDisplayButton
-#if canImport(UIKit)
-            companionButton
-            mediaStopButton
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) { actionButtons }
-            }
-            collapseButton
-#else
             statusPill
             Spacer()
-#endif
             closeButton
+#endif
         }
     }
+
+#if canImport(UIKit)
+    private var toolbarParts: [ToolbarPart] {
+        ToolbarPart.visible(mode: toolbarMode, sharingMedia: companion.sharingMicrophone || companion.listening,
+                            monitorAttached: monitorAttached, collapsed: compactChrome)
+    }
+
+    @ViewBuilder private func toolbarPart(_ part: ToolbarPart) -> some View {
+        switch part {
+        case .displays: displaysButton
+        case .streamSettings: streamSettingsButton
+        case .externalDisplay: externalDisplayButton
+        case .status: companionButton
+        case .mediaStop: mediaStopButton
+        case .keyboard: actionButton(.systemKeyboard)
+        case .send: actionButton(.send)
+        case .more: moreButton
+        case .actions:
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: hSizeClass == .compact ? 4 : 8) { actionButtons }
+                    .padding(.horizontal, hSizeClass == .compact ? 2 : 0)
+            }
+        case .hide, .show: collapseButton
+        case .close: closeButton
+        }
+    }
+
+    /// The buttons keep their size and the status label shortens first. Like
+    /// system bars, stop growing before the actions leave the screen.
+    private var essentialControlBar: some View {
+        HStack(spacing: 4) {
+            ForEach(toolbarParts, id: \.self) { part in
+                toolbarPart(part).layoutPriority(part == .status ? 0 : 1)
+                if part == .status { Spacer(minLength: 0) }
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    private var moreButton: some View {
+        Button { toolbarMode = .expanded } label: {
+            Image(systemName: "ellipsis")
+                .font(.subheadline.weight(.medium)).foregroundStyle(.white)
+                .frame(minHeight: 18)
+        }
+        .buttonStyle(GlassButtonStyle())
+        .accessibilityLabel("More")
+    }
+
+    /// The short bar has no button for these.
+    private func closeToolbarPanels() {
+        showMinimap = false
+        showDisplaySidebar = false
+        showKeys = false
+        cancelInput()
+    }
+#endif
 
     /// Per-display sidebar toggle (only when the host exposes more than
     /// the unified canvas, and no external monitor is attached — its menu
@@ -1593,6 +1655,15 @@ struct StreamView: View {
     /// viewer drives these through its real menu bar instead.
     @ViewBuilder private var actionButtons: some View {
 #if canImport(UIKit)
+        if toolbarMode == .expanded {
+            Button { toolbarMode = .essential } label: {
+                Image(systemName: "chevron.backward.2")
+                    .font(.caption).foregroundStyle(.white)
+            }
+            .buttonStyle(GlassButtonStyle())
+            .accessibilityLabel("Fewer controls")
+        }
+
         Button { showControls = true } label: {
             Image(systemName: "slider.horizontal.3")
                 .font(.caption).foregroundStyle(.white)
@@ -1600,7 +1671,15 @@ struct StreamView: View {
         .buttonStyle(GlassButtonStyle())
         .accessibilityLabel("Controls")
 
-        if !monitorDrivesInput {
+        ForEach(profile.toolbar.visible(monitorDrivesInput: monitorDrivesInput, keyboardUp: showKeyboard),
+                id: \.self) { actionButton($0) }
+#endif
+    }
+
+#if canImport(UIKit)
+    @ViewBuilder private func actionButton(_ item: ViewerToolbarItem) -> some View {
+        switch item {
+        case .pointerMode:
             Button {
                 profile.trackpad.toggle()
             } label: {
@@ -1610,9 +1689,8 @@ struct StreamView: View {
             }
             .buttonStyle(GlassButtonStyle(isActive: trackpadMode))
             .accessibilityLabel(trackpadMode ? "Switch to direct touch" : "Use screen as trackpad")
-        }
 
-        if !monitorDrivesInput {
+        case .trackpad:
             Button {
                 cancelInput()
                 profile.dedicatedPad.toggle()
@@ -1624,6 +1702,7 @@ struct StreamView: View {
             .buttonStyle(GlassButtonStyle(isActive: profile.dedicatedPad))
             .accessibilityLabel(profile.dedicatedPad ? "Hide trackpad" : "Show trackpad")
 
+        case .macKeys:
             Button {
                 showKeyboard = false
                 showKeys.toggle()
@@ -1633,32 +1712,34 @@ struct StreamView: View {
             }
             .buttonStyle(GlassButtonStyle(isActive: showKeys))
             .accessibilityLabel(showKeys ? "Hide Mac keys" : "Show Mac keys")
-        }
 
-        Button {
-            showKeys = false
-            showKeyboard.toggle()
-        } label: {
-            Image(systemName: "keyboard")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.85))
-        }
-        .buttonStyle(GlassButtonStyle(isActive: showKeyboard))
-        .accessibilityLabel("System keyboard")
+        case .systemKeyboard:
+            Button {
+                showKeys = false
+                showKeyboard.toggle()
+            } label: {
+                Image(systemName: "keyboard")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            .buttonStyle(GlassButtonStyle(isActive: showKeyboard))
+            .accessibilityLabel("System keyboard")
 
-        SendToMacMenu(compose: {
-            draftText = ""
-            showPasteModal = true
-        }, paste: handlePasteToHost, stage: stageAttachment, prepareCamera: companion.stopMedia)
+        case .send:
+            SendToMacMenu(compose: {
+                draftText = ""
+                showPasteModal = true
+            }, paste: handlePasteToHost, stage: stageAttachment, prepareCamera: companion.stopMedia)
 
-        ViewerCommandBar(hostKey: ViewerProfile.key(for: host),
-                         bundleID: companion.status.bundleID, appName: companion.status.appName,
-                         menuPaths: companion.menuPaths,
-                         connected: viewerPhase == .active && pillSession.videoReady,
-                         input: inputManager, isPresented: $showCommands,
-                         refresh: companion.requestCommands, runMenu: companion.runMenu)
+        case .shortcuts:
+            ViewerCommandBar(hostKey: ViewerProfile.key(for: host),
+                             bundleID: companion.status.bundleID, appName: companion.status.appName,
+                             menuPaths: companion.menuPaths,
+                             connected: viewerPhase == .active && pillSession.videoReady,
+                             input: inputManager, isPresented: $showCommands,
+                             refresh: companion.requestCommands, runMenu: companion.runMenu)
 
-        if !monitorDrivesInput {
+        case .overview:
             Button {
                 showMinimap.toggle()
                 session.thumbnailEnabled = showMinimap
@@ -1669,55 +1750,31 @@ struct StreamView: View {
             }
             .buttonStyle(GlassButtonStyle(isActive: showMinimap))
             .accessibilityLabel("Overview and zoom")
-        }
-        Button {
-            inputManager.tapHostAction("SpaceLeft")
-        } label: {
-            Image(systemName: "rectangle.lefthalf.inset.filled.arrow.left")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.85))
-        }
-        .buttonStyle(GlassButtonStyle())
-        .accessibilityLabel("Previous Space")
 
-        Button {
-            inputManager.tapHostAction("SpaceRight")
-        } label: {
-            Image(systemName: "rectangle.righthalf.inset.filled.arrow.right")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.85))
+        case .previousSpace: hostAction("SpaceLeft", item)
+        case .nextSpace: hostAction("SpaceRight", item)
+        case .missionControl: hostAction("MissionControl", item)
+        case .launchpad: hostAction("Launchpad", item)
         }
-        .buttonStyle(GlassButtonStyle())
-        .accessibilityLabel("Next Space")
-
-        Button {
-            inputManager.tapHostAction("MissionControl")
-        } label: {
-            Image(systemName: "rectangle.3.group")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.85))
-        }
-        .buttonStyle(GlassButtonStyle())
-        .accessibilityLabel("Mission Control")
-
-        Button {
-            inputManager.tapHostAction("Launchpad")
-        } label: {
-            Image(systemName: "square.grid.3x3")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.85))
-        }
-        .buttonStyle(GlassButtonStyle())
-        .accessibilityLabel("Launchpad")
-
-#endif
     }
+
+    private func hostAction(_ name: String, _ item: ViewerToolbarItem) -> some View {
+        Button {
+            inputManager.tapHostAction(name)
+        } label: {
+            Image(systemName: item.symbol)
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.85))
+        }
+        .buttonStyle(GlassButtonStyle())
+        .accessibilityLabel(item.title)
+    }
+#endif
 
 #if canImport(UIKit)
     private var floatingControls: some View {
         HStack(spacing: 4) {
-            mediaStopButton
-            collapseButton
+            ForEach(toolbarParts, id: \.self) { toolbarPart($0) }
         }
     }
 
