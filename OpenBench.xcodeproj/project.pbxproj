@@ -100,6 +100,7 @@
 		FE26464AD9601E3B2CAF54B1 /* DragCancel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAE551AA29724C994D6199A6 /* DragCancel.swift */; };
 		40747189CED42B70EE637640 /* DragCancel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAE551AA29724C994D6199A6 /* DragCancel.swift */; };
 		28B883FCD5803A1F538A1662 /* HostDragCancel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38DF8EF7EEB07A352E39463B /* HostDragCancel.swift */; };
+		A62DFE8ECA338FAA8511D9AA /* ShortcutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30F0A22869D32EBAB0A90D2B /* ShortcutRecorder.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -227,6 +228,7 @@
 		A7C09FAF9EF3524DFBF04BAE /* OneHandControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/OneHandControls.swift"; sourceTree = SOURCE_ROOT; };
 		AAE551AA29724C994D6199A6 /* DragCancel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/DragCancel.swift"; sourceTree = SOURCE_ROOT; };
 		38DF8EF7EEB07A352E39463B /* HostDragCancel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostDragCancel.swift"; sourceTree = SOURCE_ROOT; };
+		30F0A22869D32EBAB0A90D2B /* ShortcutRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ShortcutRecorder.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -265,6 +267,7 @@
 				CAFECE000000000000000000 /* CompanionBridge.swift */,
 				CA60683BDDE973D32C2C63E7 /* PointerNudge.swift */,
 				A7C09FAF9EF3524DFBF04BAE /* OneHandControls.swift */,
+				30F0A22869D32EBAB0A90D2B /* ShortcutRecorder.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -617,6 +620,7 @@
 				ED95124A377779412250F1E7 /* PointerNudge.swift in Sources */,
 				FFE565B1FC70F6E538C494A7 /* OneHandControls.swift in Sources */,
 				FE26464AD9601E3B2CAF54B1 /* DragCancel.swift in Sources */,
+				A62DFE8ECA338FAA8511D9AA /* ShortcutRecorder.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
