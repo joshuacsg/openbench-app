@@ -233,4 +233,10 @@ extension PendingSubmission.State {
         case .unknown: String(localized: "Check the Mac before sending this again.")
         }
     }
+
+    /// One sentence for a line of text or VoiceOver, with the title included.
+    var summary: String? {
+        guard self == .unknown, let message else { return message }
+        return String(localized: "Delivery unknown") + ". " + message
+    }
 }

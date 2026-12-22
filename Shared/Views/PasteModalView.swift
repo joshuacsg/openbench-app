@@ -129,6 +129,7 @@ struct PasteModalView: View {
     @State private var confirmReplace = false
     @State private var confirmUnchecked = false
     @State private var outcome: String?
+    @State private var preparedPath = ViewerReviewedInput.Path.unchecked
 
     private static let languages = SFSpeechRecognizer.supportedLocales().sorted {
         label($0).localizedCaseInsensitiveCompare(label($1)) == .orderedAscending
@@ -280,7 +281,7 @@ struct PasteModalView: View {
             }
             .onChange(of: reviewed.pending) { _, pending in
                 // A recovered answer arrives long after the tap that caused it.
-                if !reviewed.sending, let message = pending.item?.state.message { announce(message) }
+                if !reviewed.sending, let summary = pending.item?.state.summary { announce(summary) }
             }
             .onDisappear { voice.stop() }
         }
@@ -359,8 +360,8 @@ struct PasteModalView: View {
     private var statusMessage: String {
         if let outcome { return outcome }
         if let item = reviewed.pending.item, item.state == .unknown || item.text == voice.draft,
-           let message = item.state.message {
-            return item.state == .unknown ? String(localized: "Delivery unknown") + ". " + message : message
+           let summary = item.state.summary {
+            return summary
         }
         if !connected { return String(localized: "Waiting for the Mac to reconnect.") }
         if let warning = voice.warning { return warning }
@@ -381,6 +382,7 @@ struct PasteModalView: View {
 
     private func prepare(returnKey: Bool) {
         appendReturn = returnKey
+        preparedPath = reviewed.path
         outcome = nil
         if reviewed.pending.unresolved { confirmReplace = true }
         else if voice.draft.contains(where: \.isNewline) { confirmNewlines = true }
@@ -388,8 +390,9 @@ struct PasteModalView: View {
     }
 
     private func send() {
-        guard canSend else { return }
-        guard reviewed.path == .checked else {
+        // A confirmation can stay open while the paired link comes or goes.
+        guard canSend, reviewed.path == preparedPath else { return }
+        guard preparedPath == .checked else {
             sendUnchecked(returnKey: appendReturn)
             return
         }

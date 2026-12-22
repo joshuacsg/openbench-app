@@ -33,8 +33,7 @@ struct DeliveryBanner: View {
     }
 
     private func announce() {
-        let parts = [state == .unknown ? String(localized: "Delivery unknown") : nil, state.message]
-        UIAccessibility.post(notification: .announcement, argument: parts.compactMap { $0 }.joined(separator: ". "))
+        if let summary = state.summary { UIAccessibility.post(notification: .announcement, argument: summary) }
     }
 }
 #endif
