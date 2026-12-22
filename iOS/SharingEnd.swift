@@ -107,6 +107,8 @@ private struct SharingEndNotice: ViewModifier {
     private func notice(_ text: Text) -> some View {
         Label { text } icon: { Image(systemName: "clock") }
             .font(.callout.weight(.medium))
+            // Any larger and it covers the way back to the host list.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .padding(12)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
             .padding()
