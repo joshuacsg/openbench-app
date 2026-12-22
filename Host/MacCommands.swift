@@ -104,7 +104,7 @@ final class MacCommands {
         }
     }
 
-    private struct Target {
+    struct Target {
         let app: NSRunningApplication
         let bundleID: String
         let element: AXUIElement
@@ -117,7 +117,7 @@ final class MacCommands {
             && NSWorkspace.shared.frontmostApplication == app
     }
 
-    private func target(_ ax: MacAX) throws -> Target {
+    func target(_ ax: MacAX) throws -> Target {
         guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication,
               app.activationPolicy == .regular, app != NSRunningApplication.current,
               let url = app.bundleURL, !url.path.hasPrefix("/System/Library/"),
@@ -254,7 +254,7 @@ struct MacMenu<Node> {
 
 /// One synchronous request. AX timeouts apply to individual object references,
 /// so configure every returned element, never the process-wide AX timeout.
-private final class MacAX {
+final class MacAX {
     private let deadline: ContinuousClock.Instant
     private var owner: pid_t = 0
     private let unavailable = MacCommands.Failure.unavailable
@@ -273,7 +273,7 @@ private final class MacAX {
         return try checked(AXUIElementCreateApplication(pid))
     }
 
-    private func checked(_ object: CFTypeRef) throws -> AXUIElement {
+    func checked(_ object: CFTypeRef) throws -> AXUIElement {
         try checkTime()
         guard CFGetTypeID(object) == AXUIElementGetTypeID() else { throw unavailable }
         let node = object as! AXUIElement

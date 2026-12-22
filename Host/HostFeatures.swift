@@ -3,5 +3,8 @@
 @MainActor
 enum HostFeatures {
     static func install(on companion: HostCompanion, manager: HostManager) {
+        companion.register(MenuSearch())
+        companion.register(TextSelection())
+        companion.register(NearbyControls())
     }
 }
