@@ -32,5 +32,6 @@ echo '#sourceLocation(file: "Tests/CompanionSessionTests.swift", line: 1)' >> "$
 cat Tests/CompanionSessionTests.swift >> "$session"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     -module-cache-path "$work/cache" -parse-as-library -D COMPANION_SESSION_TEST \
-    Shared/CompanionLink.swift iOS/CommandPalette.swift "$session" -o "$work/check"
+    Shared/{CompanionLink,ConnectionRoute,FailureStage,RemoteCheck}.swift \
+    Host/{EngineInputFilter,RemoteCheckDesk}.swift iOS/{CommandPalette,RemoteCheckModel}.swift "$session" -o "$work/check"
 "$work/check" "$work/fixture.pem"

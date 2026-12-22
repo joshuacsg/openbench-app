@@ -8,11 +8,122 @@ private enum RecoveryTests {
         try await StreamSession().exerciseReceiveReplacement()
         try await StreamSession().exerciseDecoderReplacement()
         try await StreamSession().exerciseAttachmentLifecycle()
+        try await StreamSession().exerciseFailureRecords()
         print("StreamSession recovery checks passed")
     }
 }
 
 private extension StreamSession {
+    /// Every path into a failure, and the two that are not one.
+    func exerciseFailureRecords() async throws {
+        persistsStreamSettings = false
+        let suite = "recovery-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = FailureStore(defaults: defaults)
+        var clock: TimeInterval = 1_000
+        let recorder = FailureRecorder(store: store, companionGrace: .milliseconds(40), uptime: { clock },
+                                       date: { Date(timeIntervalSince1970: 495_000 * 3_600 + 1_900) })
+        recorder.companion = { .init(ready: true, acceptsInput: true) }
+        recorder.follow(self)
+
+        func dial() -> NWConnection {
+            connect(host: "127.0.0.1", port: 9000)
+            return pixelConnection!
+        }
+        func expect(_ reason: FailureReason, _ stage: FailureStage, line: UInt = #line) {
+            precondition(store.last?.reason == reason && store.last?.stage == stage, "\(String(describing: store.last))", line: line)
+            store.clear()
+            disconnect()
+            precondition(store.last == nil, "a deliberate disconnect was recorded", line: line)
+        }
+
+        handleState(.waiting(.posix(.ECONNREFUSED)), on: dial())
+        precondition(store.last?.attempts == 1 && store.last?.connected == .never && store.last?.hour == 495_000 &&
+                     store.last?.videoReady == false && store.last?.companionReady == true && store.last?.inputReady == false)
+        expect(.posix(ECONNREFUSED), .connection)
+        handleState(.failed(.posix(.ENETDOWN)), on: dial())
+        handleState(.failed(.posix(.ENETUNREACH)), on: { reconnect(); return pixelConnection! }())
+        precondition(store.last?.attempts == 2)
+        expect(.posix(ENETUNREACH), .network)
+        handleState(.failed(.tls(-9807)), on: dial())
+        expect(.tls(-9807), .identity)
+        handleState(.failed(.dns(-65554)), on: dial())
+        expect(.dns(-65554), .network)
+        let slow = dial()
+        checkLiveness(on: slow, now: dialStarted + 15)
+        expect(.timedOut, .network)
+        handleState(.cancelled, on: dial())
+        expect(.cancelled, .connection)
+
+        func ready() -> NWConnection {
+            let conn = dial()
+            handleState(.ready, on: conn)
+            return conn
+        }
+        let stalled = ready()
+        clock += 34
+        checkLiveness(on: stalled, now: lastReceiveTime + 8)
+        precondition(store.last?.connected == .from10To60)
+        expect(.stoppedResponding, .connection)
+        let resumed = ready()
+        handleBackground()
+        handleForeground()
+        lastReceiveTime = foregroundProbe! - 100
+        checkLiveness(on: resumed, now: foregroundProbe! + 3)
+        expect(.noTrafficAfterResume, .connection)
+        let closed = ready()
+        _ = handleReceive(nil, complete: true, error: nil, on: closed)
+        try await Task.sleep(for: .milliseconds(60))
+        expect(.ended, .connection)
+
+        // Connected without a picture: only after ten seconds, and only once left.
+        _ = ready()
+        clock += 9
+        disconnect()
+        precondition(store.last == nil, "nine seconds is not a failure yet")
+        _ = ready()
+        clock += 12
+        precondition(store.last == nil && canRetry)
+        retryNow()
+        expect(.noPicture, .picture)
+        _ = ready()
+        clock += 12
+        disconnect()
+        precondition(store.last?.reason == .noPicture)
+        store.clear()
+        // A picture arrived, so closing later is deliberate.
+        let shown = ready()
+        let decoded = pipeline.withLockUnchecked { $0.decoder.onDecodedFrame! }
+        decoded(Self.testBuffer(), 1)
+        try await Task.sleep(for: .milliseconds(60))
+        precondition(videoReady && shown === pixelConnection)
+        clock += 90
+        checkLiveness(on: shown, now: lastReceiveTime + 8)
+        precondition(store.last?.videoReady == true && store.last?.inputReady == true && store.last?.connected == .over60)
+        expect(.stoppedResponding, .connection)
+
+        // Declining the trust prompt is a decision.
+        _ = dial()
+        trustPrompt = TrustPrompt(host: "local", newSHA: "sample", decision: .firstSeen, onTrust: {}, onCancel: {})
+        trustPrompt?.onCancel()
+        precondition(state == .disconnected && store.last == nil)
+
+        // The paired link counts only while the video stays up, and not at once.
+        recorder.companion = { .init() }
+        _ = ready()
+        recorder.companionChanged(.companionOffline, settled: false)
+        recorder.companionChanged(nil, settled: false) // Retrying.
+        recorder.companionChanged(nil, settled: true)
+        try await Task.sleep(for: .milliseconds(90))
+        precondition(store.last == nil)
+        recorder.companionChanged(.missingCertificate, settled: false)
+        try await Task.sleep(for: .milliseconds(150))
+        precondition(store.last?.inputReady == nil && store.last?.companionReady == false)
+        expect(.missingCertificate, .identity)
+        print("Passed typed failure records for every failure path, without deliberate disconnects")
+    }
+
     func exerciseAttachmentLifecycle() async throws {
         // These connections stay unstarted. Deliver the callbacks directly,
         // including a result from the previous batch after the next begins.

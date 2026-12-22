@@ -219,7 +219,16 @@ struct RemoteCheckStore {
         var all = results.filter { $0.mac != result.mac || $0.route != result.route }
         all.append(result)
         all.sort { $0.date > $1.date }
-        if let data = try? JSONEncoder().encode(Array(all.prefix(Self.limit))) { defaults.set(data, forKey: Self.key) }
+        // Changing addresses on one network must not push out the only VPN result.
+        var seen = Set<[String]>()
+        let shown = all.filter { seen.insert([$0.mac, Self.row($0.route)]).inserted }
+        let kept = shown + all.filter { !shown.contains($0) }
+        if let data = try? JSONEncoder().encode(Array(kept.prefix(Self.limit))) { defaults.set(data, forKey: Self.key) }
+    }
+
+    /// Only a VPN hides which network is below it.
+    private static func row(_ route: ConnectionRoute) -> String {
+        route.kind == .vpn ? "vpn.\(route.underlay.rawValue)" : route.kind.rawValue
     }
 
     /// The routes worth checking before a trip are always listed. Any other
@@ -227,10 +236,9 @@ struct RemoteCheckStore {
     func rows(mac: String) -> [RemoteCheckRow] {
         let own = results.filter { $0.mac == mac }
         func row(_ kind: ConnectionRoute.Kind, _ underlay: ConnectionRoute.Underlay) -> RemoteCheckRow {
-            // Only a VPN hides which network is below it.
-            RemoteCheckRow(kind: kind, underlay: underlay, result: own.filter {
-                $0.route.kind == kind && (kind != .vpn || $0.route.underlay == underlay)
-            }.max { $0.date < $1.date })
+            let id = Self.row(ConnectionRoute(kind: kind, underlay: underlay))
+            return RemoteCheckRow(kind: kind, underlay: underlay,
+                                  result: own.filter { Self.row($0.route) == id }.max { $0.date < $1.date })
         }
         let others = [row(.cellular, .cellular), row(.vpn, .unknown), row(.loopback, .unknown), row(.unknown, .unknown)]
         return [row(.localNetwork, .wifi), row(.vpn, .wifi), row(.vpn, .cellular)] + others.filter { $0.result != nil }
