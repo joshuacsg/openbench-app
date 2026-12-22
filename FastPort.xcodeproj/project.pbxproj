@@ -153,6 +153,7 @@
 		C28E5E7C0BFBC54D773D9C88 /* StreamPriority.swift in Sources */ = {isa = PBXBuildFile; fileRef = E779C125875D599C5F6A005B /* StreamPriority.swift */; };
 		CC08E68CAD7CBA3EB9E846A8 /* StreamPriorityControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B2E15DF47342F5CBDBB3551 /* StreamPriorityControl.swift */; };
 		B8956FB3DCD97FD159B189B5 /* StreamPriorityFeature.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34B2D69BAA7A3921ED2283B1 /* StreamPriorityFeature.swift */; };
+		92D0A0A18DDB68E3065216CB /* StreamPriorityTrial.swift in Sources */ = {isa = PBXBuildFile; fileRef = 787D3A57CCA4858DBD4BFAF5 /* StreamPriorityTrial.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -323,6 +324,7 @@
 		E779C125875D599C5F6A005B /* StreamPriority.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/StreamPriority.swift"; sourceTree = SOURCE_ROOT; };
 		6B2E15DF47342F5CBDBB3551 /* StreamPriorityControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/StreamPriorityControl.swift"; sourceTree = SOURCE_ROOT; };
 		34B2D69BAA7A3921ED2283B1 /* StreamPriorityFeature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/StreamPriorityFeature.swift"; sourceTree = SOURCE_ROOT; };
+		787D3A57CCA4858DBD4BFAF5 /* StreamPriorityTrial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/StreamPriorityTrial.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -416,6 +418,7 @@
 				A64E508FB4DC762D7ACEFC64 /* ViewerClipboardUndo.swift */,
 				354B79F0B00D41B0D2F2DCC0 /* ViewerReviewedInput.swift */,
 				6B2E15DF47342F5CBDBB3551 /* StreamPriorityControl.swift */,
+				787D3A57CCA4858DBD4BFAF5 /* StreamPriorityTrial.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -781,6 +784,7 @@
 				3A255ABCAB1BD174952E8924 /* ViewerReviewedInput.swift in Sources */,
 				2930DDB5589491EACE17D349 /* StreamPriority.swift in Sources */,
 				CC08E68CAD7CBA3EB9E846A8 /* StreamPriorityControl.swift in Sources */,
+				92D0A0A18DDB68E3065216CB /* StreamPriorityTrial.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
