@@ -41,6 +41,7 @@ struct HostCompanionControls: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if companion.enabled { HostAccessOptions() }
             if !streaming {
                 Button {
                     pairing = true

@@ -1,0 +1,5 @@
+Shared/MacAccessMessages.swift
+iOS/ViewerMenuSearch.swift
+iOS/SelectionPanel.swift
+iOS/NearbyControlsView.swift
+Tests/MacAccessViewerTests.swift

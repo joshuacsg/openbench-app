@@ -11,7 +11,7 @@ enum ToolbarLayoutTests {
 
     static func main() {
         let standard = ToolbarLayout()
-        precondition(all.count == 11 && standard.shown == all && standard.hidden.isEmpty)
+        precondition(all.count == 13 && standard.shown == all && standard.hidden.isEmpty)
         precondition(ToolbarLayout(shown: nil, hidden: nil) == standard)
         for (shown, hidden) in [(["send"], nil), (nil, ["send"]), ("send", ["send"]), ([1, 2], ["send"]), (["send"], 4)] as [(Any?, Any?)] {
             precondition(ToolbarLayout(shown: shown, hidden: hidden) == standard)
@@ -36,14 +36,14 @@ enum ToolbarLayoutTests {
 
         // The same result as SwiftUI's own move, and nothing on bad offsets.
         layout = standard
-        layout.move(from: [10], to: 0)
+        layout.move(from: [all.count - 1], to: 0)
         precondition(layout.shown == [.launchpad] + all.dropLast())
-        layout.move(from: [0], to: 11)
+        layout.move(from: [0], to: all.count)
         precondition(layout == standard)
         layout.move(from: [2, 5], to: 0)
         precondition(layout.shown.prefix(3) == [.macKeys, .shortcuts, .pointerMode])
-        layout.move(from: [0], to: 12)
-        layout.move(from: [11], to: 0)
+        layout.move(from: [0], to: all.count + 1)
+        layout.move(from: [all.count], to: 0)
         precondition(complete(layout) && layout.shown.prefix(3) == [.macKeys, .shortcuts, .pointerMode])
 
         layout = standard

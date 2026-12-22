@@ -4,11 +4,12 @@ import Foundation
 /// values are saved, so never rename one.
 enum ViewerToolbarItem: String, CaseIterable {
     case pointerMode, trackpad, macKeys, systemKeyboard, send, shortcuts
+    case adjustSelection, nearbyControls
     case overview, previousSpace, nextSpace, missionControl, launchpad
 
     /// These act on the picture, which is hidden while a monitor takes input.
     fileprivate var needsPicture: Bool {
-        [.pointerMode, .trackpad, .macKeys, .overview].contains(self)
+        [.pointerMode, .trackpad, .macKeys, .adjustSelection, .nearbyControls, .overview].contains(self)
     }
 
     fileprivate var position: Int { Self.allCases.firstIndex(of: self)! }

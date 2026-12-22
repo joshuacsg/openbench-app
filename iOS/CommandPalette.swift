@@ -348,6 +348,7 @@ struct ViewerCommandBar: View {
     @AppStorage private var stored: Data
     @State private var runner = ShortcutRunner()
     @Environment(\.scenePhase) private var phase
+    @Environment(\.menuSearch) private var menuSearch
 
     init(hostKey: String, bundleID: String, appName: String, menuPaths: [[String]],
          connected: Bool, input: InputManager, isPresented: Binding<Bool>,
@@ -391,6 +392,7 @@ struct ViewerCommandBar: View {
             runner.cancel()
             if new.needsRefresh(after: old) { refresh() }
         }
+        .onChange(of: connected, initial: true) { menuSearch?.live = connected }
         .onChange(of: appName) { if bundleID.isEmpty { runner.cancel() } }
         .onChange(of: phase) { if phase != .active { runner.cancel() } }
         .onDisappear { runner.cancel() }
@@ -412,6 +414,7 @@ private struct CommandPalette: View {
     @State private var draft: ShortcutDraft?
     @State private var inlineDraft: ShortcutDraft?
     @State private var editMode = EditMode.inactive
+    @Environment(\.menuSearch) private var menuSearch
 
     private var appTitle: String { automatic ? app : context.preset.name }
     private var scopes: [String] { context.scope.isEmpty ? [""] : [context.scope, ""] }
@@ -544,7 +547,9 @@ private struct CommandPalette: View {
                 }
             }
         }
-        if !query.isEmpty && keys.isEmpty && menu.isEmpty && !pinned.contains(where: { $0.matches(query) }) {
+        if automatic && connected { MenuSearchSection(query: query, app: appTitle, bundle: context.scope) }
+        if !query.isEmpty && keys.isEmpty && menu.isEmpty && !pinned.contains(where: { $0.matches(query) })
+            && !(automatic && connected && MenuSearchSection.covers(query, menuSearch)) {
             ContentUnavailableView.search(text: query)
         }
     }

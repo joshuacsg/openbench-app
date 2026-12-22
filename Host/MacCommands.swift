@@ -190,6 +190,14 @@ struct MacCommandListing<App: Equatable> {
     }
 }
 
+extension MacCommands {
+    /// The app and window that pass every check above, for other features.
+    func eligible() -> (app: NSRunningApplication, bundleID: String, window: AXUIElement)? {
+        guard let target = try? target(MacAX(milliseconds: 60)) else { return nil }
+        return (target.app, target.bundleID, target.window)
+    }
+}
+
 enum MacMenuPolicy {
     static func permitsApp(_ bundleID: String) -> Bool {
         let id = bundleID.lowercased()
@@ -278,13 +286,18 @@ struct MacMenu<Node> {
 
 /// One synchronous request. AX timeouts apply to individual object references,
 /// so configure every returned element, never the process-wide AX timeout.
-private final class MacAX {
+final class MacAX {
     private let deadline: ContinuousClock.Instant
     private var owner: pid_t = 0
     private let unavailable = MacCommands.Failure.unavailable
 
-    init(milliseconds: Int) {
+    /// An app's first answer can take far longer than the next ones. Allow for
+    /// that only where nothing else waits for it.
+    private let messageTimeout: Float
+
+    init(milliseconds: Int, messageTimeout: Float = 0.025) {
         deadline = .now + .milliseconds(milliseconds)
+        self.messageTimeout = messageTimeout
     }
 
     func checkTime() throws {
@@ -297,12 +310,12 @@ private final class MacAX {
         return try checked(AXUIElementCreateApplication(pid))
     }
 
-    private func checked(_ object: CFTypeRef) throws -> AXUIElement {
+    func checked(_ object: CFTypeRef) throws -> AXUIElement {
         try checkTime()
         guard CFGetTypeID(object) == AXUIElementGetTypeID() else { throw unavailable }
         let node = object as! AXUIElement
         var pid: pid_t = 0
-        guard AXUIElementSetMessagingTimeout(node, 0.025) == .success,
+        guard AXUIElementSetMessagingTimeout(node, messageTimeout) == .success,
               AXUIElementGetPid(node, &pid) == .success, pid == owner else { throw unavailable }
         return node
     }
