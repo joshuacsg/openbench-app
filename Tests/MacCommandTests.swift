@@ -134,5 +134,29 @@ private enum MacCommandTests {
         precondition(move(CGRect(x: CGFloat.nan, y: 0, width: 100, height: 100)) == nil)
         precondition(MacDisplay.destination(for: center, displays: [primary], requested: nil) == nil)
         precondition(MacDisplay.destination(for: center, displays: [], requested: 1) == nil)
+        holding(screens, center)
+    }
+
+    static func holding(_ screens: [MacDisplay], _ center: CGRect) {
+        func on(_ window: CGRect) -> UInt32? { MacDisplay.holding(window, displays: screens) }
+        precondition(on(center) == 1)
+        // The 1x display lies above and left of the Retina primary, so its
+        // windows have negative origins in the coordinates AX uses.
+        precondition(on(CGRect(x: -1500, y: -400, width: 500, height: 300)) == 2)
+        precondition(on(CGRect(x: 300, y: 1000, width: 400, height: 200)) == 3)
+        // Across the edge at x = 0, y in 0...500 belongs to displays 1 and 2.
+        precondition(on(CGRect(x: -600, y: 0, width: 1000, height: 400)) == 2, "Exactly 60%")
+        precondition(on(CGRect(x: -590, y: 0, width: 1000, height: 400)) == nil, "59% and 41%")
+        precondition(on(CGRect(x: -500, y: 0, width: 1000, height: 400)) == nil, "Half on each")
+        precondition(on(CGRect(x: -400, y: 0, width: 1000, height: 400)) == 1)
+        // Mostly outside every display, or not a window at all.
+        precondition(on(CGRect(x: 1200, y: 300, width: 1000, height: 400)) == nil)
+        precondition(on(.zero) == nil && on(.null) == nil && on(.infinite) == nil)
+        precondition(on(CGRect(x: CGFloat.nan, y: 0, width: 100, height: 100)) == nil)
+        precondition(MacDisplay.holding(center, displays: []) == nil)
+        for id in ["com.apple.loginwindow", "com.apple.systempreferences", "com.agilebits.onepassword7",
+                   "com.1password.1password", "com.bitwarden.desktop", "com.apple.keychainaccess"] {
+            precondition(!MacMenuPolicy.permitsApp(id), "\(id) must not report where its window is")
+        }
     }
 }

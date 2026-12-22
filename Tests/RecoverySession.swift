@@ -8,11 +8,126 @@ private enum RecoveryTests {
         try await StreamSession().exerciseReceiveReplacement()
         try await StreamSession().exerciseDecoderReplacement()
         try await StreamSession().exerciseAttachmentLifecycle()
+        try await StreamSession().exerciseIdentityGate()
         print("StreamSession recovery checks passed")
     }
 }
 
+@MainActor private var sentPackets: [Data] = []
+
 private extension StreamSession {
+    /// Unstarted connections present no certificate, so supply one. Everything
+    /// after that is the production path, up to the call into Network.framework.
+    func present(_ fingerprint: String) {
+        handleState(.ready, on: pixelConnection!)
+        connectedPeerFingerprint = fingerprint
+        identity.connect(required: requiresIdentity?(remoteHostIP) ?? false, fingerprint: fingerprint)
+        hasVideoFrame = true
+        sentPackets = []
+    }
+
+    /// Every way a person's input can leave this device.
+    func pressEverything() -> Int {
+        let input: [ControlMessage] = [
+            .mouseMove(x: 1, y: 1, absolute: true), .mouseButton(button: 0, pressed: true),
+            .mouseButton(button: 0, pressed: false), .mouseScroll(dx: 1, dy: 1),
+            .keyEvent(key: "a", modifiers: 0, pressed: true), .keyEvent(key: "a", modifiers: 0, pressed: false),
+            .textInput(text: "secret"), .clipboardSync(text: "secret"), .executePasteShortcut,
+            .trackpadScroll(dx: 1, dy: 1, phase: .began, vx: 0, vy: 0),
+            .trackpadScroll(dx: 0, dy: 0, phase: .ended, vx: 0, vy: 0),
+            .trackpadGesture(kind: .magnify, phase: .began, delta: 1, velocity: 0),
+            .trackpadGesture(kind: .magnify, phase: .ended, delta: 0, velocity: 0),
+        ]
+        let before = sentPackets.count
+        for message in input { sendViewerInput(message); sendControl(message) }
+        for phase: UInt8 in [1, 2, 3, 4] {
+            sendStylusSample(StylusSampleData(strokeId: 1, seq: 1, phase: phase, x: 1, y: 1, pressure: 1,
+                                              tiltX: 0, tiltY: 0, predicted: false, timestampUs: 1))
+        }
+        return sentPackets.count - before
+    }
+
+    func exerciseIdentityGate() async throws {
+        persistsStreamSettings = false
+        let ours = String(repeating: "a", count: 64), other = String(repeating: "b", count: 64)
+        var asked: [String?] = [], copied: [String] = [], saved: [String] = [], transfers: [Bool] = []
+        requiresIdentity = { asked.append($0); return true }
+        onClipboardSync = { copied.append($0) }
+        onTailscaleAddress = { saved.append($0) }
+        let blob = ClipboardBlobData(kind: .file, uti: "public.data", filename: "a", data: Data([42]))
+        let welcome = #"{"Welcome":{"host_tailscale_ip":"100.64.0.1"}}"#
+        let clipboard = #"{"ClipboardSync":{"content":{"Text":"planted"}}}"#
+
+        connect(host: "127.0.0.1", port: 9000)
+        handleState(.ready, on: pixelConnection!)
+        precondition(asked == ["127.0.0.1"], "the policy was not asked about the dialed address")
+        precondition(state == .connected && identity.phase == .unreachable(.certificate), "no certificate, yet open")
+        hasVideoFrame = true
+        sentPackets = []
+        precondition(!videoReady && pressEverything() == 0 && canRetry)
+        connect(host: "127.0.0.1", port: 9000)
+        present(ours)
+        precondition(identity.phase == .checking && !pictureReady && !videoReady)
+        precondition(pressEverything() == 0, "input left before the Mac was verified")
+        sendClipboardBlob(blob) { transfers.append($0) }
+        precondition(transfers == [false] && attachment == nil)
+        sendControl(.ping(nonce: 1))
+        sendControl(.setActiveDisplay(displayId: 1))
+        precondition(sentPackets.count == 2, "the picture cannot be set up while waiting")
+        precondition(inject(welcome, on: pixelConnection!) && inject(clipboard, on: pixelConnection!))
+        try await Task.sleep(for: .milliseconds(30))
+        precondition(copied.isEmpty && saved.isEmpty, "an unverified Mac changed this device")
+
+        identify(.verified, for: other)
+        precondition(pressEverything() == 0, "opened for another certificate")
+        identify(.unreachable(.link), for: ours)
+        precondition(pressEverything() == 0 && !pictureReady)
+        viewWithoutVerifying()
+        precondition(pictureReady && !videoReady && pressEverything() == 0, "view only accepted input")
+        sendClipboardBlob(blob) { transfers.append($0) }
+        precondition(transfers == [false, false])
+
+        // The same calls do reach the network once the Mac is verified.
+        identify(.verified, for: ours)
+        precondition(videoReady && saved == ["100.64.0.1"])
+        precondition(pressEverything() == 26 + 5, "\(sentPackets.count)")
+        precondition(inject(clipboard, on: pixelConnection!))
+        try await Task.sleep(for: .milliseconds(30))
+        precondition(copied == ["planted"])
+
+        // A reconnect starts closed, whatever happened before.
+        handleState(.failed(.posix(.ECONNRESET)), on: pixelConnection!)
+        precondition(retryDate != nil && identity.phase == .unpaired)
+        retryNow()
+        precondition(state == .connecting)
+        present(ours)
+        precondition(identity.phase == .checking && pressEverything() == 0)
+
+        // Another Mac: closed for good, until the person asks again.
+        identify(.mismatch, for: ours)
+        precondition(pixelConnection == nil && retryDate == nil && retryAttempt == 0 && canRetry)
+        guard case .failed = state, identity.phase == .mismatch else { preconditionFailure("mismatch stayed connected") }
+        handleBackground()
+        handleForeground()
+        try await Task.sleep(for: .milliseconds(1200))
+        precondition(pixelConnection == nil && retryDate == nil, "retried a wrong Mac on its own")
+        retryNow()
+        present(other)
+
+        // A dying connection to a Mac that just restarted is an outage, not an impostor.
+        lastReceiveTime = ProcessInfo.processInfo.systemUptime - 4
+        identify(.mismatch, for: other)
+        precondition(retryDate != nil && identity.phase != .mismatch)
+        disconnect()
+
+        requiresIdentity = { _ in false }
+        connect(host: "127.0.0.1", port: 9000)
+        present(ours)
+        precondition(identity.phase == .unpaired && videoReady && pressEverything() == 26 + 5)
+        disconnect()
+        print("Passed identity gate: input, clipboard, stylus, attachments, view only, reconnect and mismatch")
+    }
+
     func exerciseAttachmentLifecycle() async throws {
         // These connections stay unstarted. Deliver the callbacks directly,
         // including a result from the previous batch after the next begins.
@@ -148,6 +263,7 @@ private extension StreamSession {
         precondition(canvasSize == CGSize(width: 16, height: 12))
         precondition(output.withLock { $0.count == 1 })
         precondition(videoReady && !canRetry)
+        checkPenIsInput()
         resetDecodePipeline()
         precondition(!videoReady && canRetry)
         // A refresh queued before a second display change is stale even
@@ -168,6 +284,35 @@ private extension StreamSession {
         retryNow()
         precondition(state == .connecting && !videoReady)
         print("Passed decoder generation, canvas inference and off-main renderer delivery")
+    }
+
+    /// A pending workspace start ends on the first input, so a stroke has to be
+    /// reported on the pen connection as well as on the mouse fallback.
+    func checkPenIsInput() {
+        func sample(_ phase: UInt8, predicted: Bool = false) -> StylusSampleData {
+            StylusSampleData(strokeId: 1, seq: 0, phase: phase, x: 8, y: 6, pressure: 0.5, tiltX: 0, tiltY: 0,
+                             predicted: predicted, timestampUs: 0)
+        }
+        let connection = (penConnection, penReady)
+        defer { (penConnection, penReady) = connection; onViewerInput = nil }
+        for ready in [false, true] {
+            penConnection = NWConnection(host: "127.0.0.1", port: 1, using: .udp)
+            penReady = ready
+            var work = 0
+            onViewerInput = { if $0.isWork { work += 1 } }
+            for (phase, expected) in [(1, 1), (2, 2), (3, 2), (4, 2)] {
+                sendStylusSample(sample(UInt8(phase)))
+                precondition(work == expected, "Pen phase \(phase), pen connection \(ready): \(work)")
+            }
+            sendStylusSample(sample(2, predicted: true))
+            precondition(work == 2, "A predicted sample is not input")
+            isDecodePaused = true
+            sendStylusSample(sample(1))
+            precondition(work == 2, "A stroke that is not sent is not input")
+            isDecodePaused = false
+            hasVideoFrame = true
+        }
+        print("Passed pen strokes reported as input on both paths")
     }
 
     func exerciseRecovery() async throws {

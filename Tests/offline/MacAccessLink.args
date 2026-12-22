@@ -11,6 +11,7 @@ Host/MenuSearch.swift
 Host/TextSelection.swift
 Host/NearbyControls.swift
 Shared/CompanionLink.swift
+Shared/HostIdentity.swift
 Shared/MacAccessMessages.swift
 iOS/ViewerMenuSearch.swift
 iOS/SelectionPanel.swift

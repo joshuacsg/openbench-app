@@ -9,5 +9,6 @@ Host/MacCommands.swift
 Host/MacAccess.swift
 Host/MenuSearch.swift
 Shared/CompanionLink.swift
+Shared/HostIdentity.swift
 Shared/MacAccessMessages.swift
 Tests/MenuSearchTests.swift

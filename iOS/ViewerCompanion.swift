@@ -26,6 +26,16 @@ struct AdaptiveRequest: Equatable {
     }
 }
 
+/// Whether to offer one tap that gives the Mac's temporary display the shape
+/// of the viewer. Never offer something that could not run right now.
+enum ResizeOffer {
+    static func visible(display: UInt32?, request: AdaptiveRequest?, applied: AdaptiveRequest?,
+                        resizing: Bool, monitorAttached: Bool, ready: Bool) -> Bool {
+        guard ready, display != nil, let request, !resizing, !monitorAttached else { return false }
+        return request != applied
+    }
+}
+
 #if os(iOS)
 import SwiftUI
 
@@ -67,8 +77,101 @@ final class ViewerCompanion: ObservableObject {
         return true
     }
 
+    private static let audioStopFeature = "audio-stop"
+    private static let focusFeature = "focus-display"
+    /// The display that holds the Mac's focused window, dialogs included. nil
+    /// when the Mac does not say, for example in a password manager.
+    @Published private(set) var focusedDisplay: UInt32?
+    var reportsFocusedDisplay: Bool { supports(Self.focusFeature) && status.accessibility }
+
+    /// The Mac looks only while this is on.
+    var wantsFocusedDisplay = false {
+        didSet {
+            guard wantsFocusedDisplay != oldValue else { return }
+            if !wantsFocusedDisplay { focusedDisplay = nil }
+            send(["enabled": wantsFocusedDisplay], to: Self.focusFeature)
+        }
+    }
+
     private func detachFeatures() {
         for handler in features.values { handler(nil) }
+    }
+
+    /// What the paired Mac says about the certificate on the video connection.
+    var onIdentity: ((_ verdict: HostIdentity.Verdict, _ fingerprint: String) -> Void)?
+    var onForget: (() -> Void)?
+    var verifiedHosts = VerifiedHosts.shared
+    private var verifying: Task<Void, Never>?
+    private var answering: Task<Void, Never>?
+    private var failures = 0
+    private var denials = 0
+    private var denied = false
+
+    /// A pairing key, or a past verification whose key has since gone.
+    func requiresIdentity(_ address: String?) -> Bool {
+        guard let address else { return false }
+        let account = CompanionKey.viewerAccount(address: address)
+        return verifiedHosts.contains(account) || CompanionKey.load(account: account) != nil
+    }
+
+    /// One bounded check. The silent retries behind it may still succeed later.
+    private func beginCheck() {
+        failures = 0
+        denials = 0
+        verifying?.cancel()
+        verifying = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(8)) } catch { return }
+            self?.conclude(.unreachable(.link))
+        }
+    }
+
+    private func conclude(_ verdict: HostIdentity.Verdict) {
+        guard let fingerprint else { return }
+        verifying?.cancel()
+        if verdict == .verified, let address {
+            verifiedHosts.insert(CompanionKey.viewerAccount(address: address))
+        }
+        onIdentity?(verdict, fingerprint)
+    }
+
+    func verifyAgain() {
+        guard let fingerprint else { return }
+        retries = 0
+        onIdentity?(.checking, fingerprint)
+        beginCheck()
+        retryNow()
+    }
+
+    /// `nil` when the Mac stayed silent or hung up. One that predates this
+    /// question closes the link by itself soon after `busy`.
+    private func concludeWhileBusy(_ answer: HostIdentityAnswer?) {
+        guard state == .busy, answering != nil else { return }
+        answering?.cancel()
+        answering = nil
+        link?.close()
+        guard let answer, CompanionMessage.validFingerprint(answer.fingerprint) else {
+            conclude(.unreachable(.busy))
+            // The other viewer may leave at any time, so keep asking.
+            retryQuietly(after: 5)
+            return
+        }
+        if answer.matches && answer.fingerprint == fingerprint {
+            conclude(.verified)
+            return
+        }
+        // The Mac may have just restarted its stream. Ask as patiently as an
+        // attached viewer does before calling it another Mac.
+        denials += 1
+        guard denials < 3 else { conclude(.mismatch); return }
+        retryQuietly(after: 2)
+    }
+
+    private func retryQuietly(after seconds: Int) {
+        retry?.cancel()
+        retry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+            self?.retryNow()
+        }
     }
 
     private var audio = ViewerAudio()
@@ -77,29 +180,50 @@ final class ViewerCompanion: ObservableObject {
     private var retries = 0
     private var attachmentCheck: Task<Void, Never>?
     private var resizeWork: Task<Void, Never>?
-    private var lastRequest: AdaptiveRequest?
+    /// The shape the Mac's temporary display has, or is changing to.
+    @Published private(set) var appliedRequest: AdaptiveRequest?
+    private var replacedRequest: AdaptiveRequest?
+    private var displayChanged: ContinuousClock.Instant?
     private var issueTimer: Task<Void, Never>?
     var ready: Bool { state == .ready }
+    /// False once a first attempt has failed, until the Mac does answer.
+    var reachable: Bool { ready || resizing || state == .connecting && retries == 0 }
 
     init() {
-        audio.onInterruption = { [weak self] _ in
-            self?.stopMedia()
-            self?.show(String(localized: "Audio was interrupted. Tap to start it again."))
+        audio.onInterruption = { [weak self] reason in
+            guard let self else { return }
+            let microphoneOnly = self.sharingMicrophone && !self.listening
+            self.stopMedia(because: reason)
+            if microphoneOnly { self.show(String(localized: "Audio was interrupted. Tap to start it again.")) }
+        }
+        onFeature(Self.focusFeature) { [weak self] payload in
+            let report = payload.flatMap { try? JSONDecoder().decode([String: UInt32].self, from: $0) }
+            self?.focusedDisplay = report?["display"]
+        }
+        onFeature(Self.audioStopFeature) { [weak self] payload in
+            let report = payload.flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }
+            self?.macStop = report.map { AudioStop(mac: $0["reason"]) }
         }
     }
 
     /// Wait for a concrete streaming endpoint. No Bonjour TXT field, title
     /// or manual host name is a substitute for the presented leaf.
     func attach(address: String?, fingerprint: String?) {
-        guard let address else { stop(); return }
-        if self.address != address { stop() }
+        guard let address else { stop(keepingResume: true); return }
+        if self.address != address { stop(keepingResume: true) }
         self.address = address
-        guard let key = CompanionKey.load(account: CompanionKey.viewerAccount(address: address)) else {
+        let account = CompanionKey.viewerAccount(address: address)
+        guard let key = CompanionKey.load(account: account) else {
             stop()
+            guard verifiedHosts.contains(account) else { return }
+            self.address = address
+            self.fingerprint = fingerprint
+            state = .offline
+            conclude(.unreachable(.pairingMissing))
             return
         }
         guard let fingerprint, CompanionMessage.validFingerprint(fingerprint) else {
-            stop()
+            stop(keepingResume: true)
             state = .missingCertificate
             return
         }
@@ -108,7 +232,9 @@ final class ViewerCompanion: ObservableObject {
         // a disconnect. Stop local capture and discard the old app context
         // even when the normal pause callback was skipped.
         if let previous = self.fingerprint, previous != fingerprint { pause() }
+        let asking = self.fingerprint == nil
         self.fingerprint = fingerprint
+        if asking { beginCheck() }
         retry?.cancel()
         state = .connecting
         if let link {
@@ -125,11 +251,14 @@ final class ViewerCompanion: ObservableObject {
             guard let self, self.link === channel else { return }
             self.link = nil
             self.detachFeatures()
+            self.remember(.unknown)
             self.clearMedia()
             self.clearContext()
             self.attachmentCheck?.cancel()
-            guard self.state != .busy else { return }
+            guard self.state != .busy else { self.concludeWhileBusy(nil); return }
             self.state = .offline
+            self.failures += 1
+            if self.failures >= 2 { self.conclude(.unreachable(.link)) }
             self.scheduleRetry()
         }
         channel.start()
@@ -138,15 +267,19 @@ final class ViewerCompanion: ObservableObject {
     private func requestAttachment() {
         guard let fingerprint, link?.ready == true else { return }
         attachmentCheck?.cancel()
+        denied = false
         link?.send(.attach(fingerprint: fingerprint))
         attachmentCheck = Task { [weak self] in
             for _ in 0..<5 {
                 do { try await Task.sleep(for: .milliseconds(850)) } catch { return }
                 guard let self, self.state == .connecting, self.fingerprint == fingerprint else { return }
+                self.denied = false
                 self.link?.send(.attach(fingerprint: fingerprint))
             }
             do { try await Task.sleep(for: .seconds(1)) } catch { return }
-            if self?.state == .connecting { self?.link?.close() }
+            guard let self, self.state == .connecting else { return }
+            if self.denied { self.conclude(.mismatch) }
+            self.link?.close()
         }
     }
 
@@ -154,19 +287,19 @@ final class ViewerCompanion: ObservableObject {
         guard fingerprint != nil, retries < 4 else { return }
         let delay = 1 << retries
         retries += 1
-        retry?.cancel()
-        retry = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
-            self?.retryNow()
-        }
+        retryQuietly(after: delay)
     }
 
     func retryNow() { attach(address: address, fingerprint: fingerprint) }
 
     func forget() {
         guard let address else { return }
-        if CompanionKey.remove(account: CompanionKey.viewerAccount(address: address)) { stop() }
-        else { show(String(localized: "Unlock your device to remove this pairing.")) }
+        let account = CompanionKey.viewerAccount(address: address)
+        if CompanionKey.remove(account: account) {
+            verifiedHosts.remove(account)
+            stop()
+            onForget?()
+        } else { show(String(localized: "Unlock your device to remove this pairing.")) }
     }
 
     /// Keep only the short-lived display lease through a stream restart.
@@ -175,22 +308,29 @@ final class ViewerCompanion: ObservableObject {
         detachFeatures()
         clipboard.cancel()
         fingerprint = nil
+        verifying?.cancel()
+        answering?.cancel()
         retry?.cancel()
         attachmentCheck?.cancel()
         resizeWork?.cancel()
         link?.send(.pause)
+        remember(.stream)
         clearMedia()
         menuPaths = []
         status = CompanionStatus(displayID: status.displayID)
         if state != .unpaired { state = .offline }
     }
 
-    func stop() {
+    /// A deliberate end. Going to the background keeps the offer to resume.
+    func stop(keepingResume: Bool = false) {
+        if !keepingResume { dismissResume(); quiet = false }
         let previous = link
         link = nil
         previous?.close()
         if previous != nil { detachFeatures() }
         fingerprint = nil
+        verifying?.cancel()
+        answering?.cancel()
         address = nil
         attachmentCheck?.cancel()
         retry?.cancel()
@@ -206,7 +346,7 @@ final class ViewerCompanion: ObservableObject {
         clipboard.cancel()
         menuPaths = []
         status = CompanionStatus()
-        lastRequest = nil
+        appliedRequest = nil
         resizeWork?.cancel()
         resizing = false
     }
@@ -229,38 +369,117 @@ final class ViewerCompanion: ObservableObject {
         link?.send(.moveWindow(displayID: displayID))
     }
 
-    func resize(_ request: AdaptiveRequest?, starting: Bool = false) {
+    /// Rotation, the keyboard and a new desktop size all end up here. They
+    /// reach the Mac only if the person chose automatic matching.
+    func viewportChanged(_ request: AdaptiveRequest?, automatic: Bool) {
         resizeWork?.cancel()
-        guard let request, ready, status.supportsDisplay, starting || status.displayID != nil,
-              request != lastRequest else { return }
+        guard automatic, let request, ready, status.displayID != nil, request != appliedRequest else { return }
         resizeWork = Task { [weak self] in
-            if !starting {
-                do { try await Task.sleep(for: .milliseconds(1100)) } catch { return }
-            }
-            guard let self, !Task.isCancelled, self.ready else { return }
-            self.resizing = true
-            self.lastRequest = request
-            self.link?.send(.resize(longEdge: request.longEdge, aspect: request.aspect))
+            do { try await Task.sleep(for: .milliseconds(1100)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.resizeNow(request)
         }
+    }
+
+    /// One call sends at most one request, and none while another is pending.
+    @discardableResult
+    func resizeNow(_ request: AdaptiveRequest?, starting: Bool = false) -> Bool {
+        resizeWork?.cancel()
+        guard let request, let link, ready, !resizing, status.supportsDisplay,
+              starting || status.displayID != nil, request != appliedRequest else { return false }
+        replacedRequest = appliedRequest
+        appliedRequest = request
+        resizing = true
+        displayChanged = .now
+        link.send(.resize(longEdge: request.longEdge, aspect: request.aspect))
+        return true
+    }
+
+    func offersResize(to request: AdaptiveRequest?, monitorAttached: Bool) -> Bool {
+        ResizeOffer.visible(display: status.displayID, request: request, applied: appliedRequest,
+                            resizing: resizing, monitorAttached: monitorAttached, ready: ready)
     }
 
     func restoreDisplay() {
         guard ready else { return }
         resizeWork?.cancel()
-        lastRequest = nil
+        appliedRequest = nil
         resizing = true
+        displayChanged = .now
         link?.send(.restore)
     }
 
     func setListening(_ enabled: Bool, quiet: Bool) {
         guard ready else { return }
-        if enabled {
-            do { try audio.startListening() }
-            catch { show(String(localized: "Couldn’t start audio playback.")); return }
-        } else { audio.stopListening() }
-        listening = enabled
+        guard enabled else {
+            audio.stopListening()
+            listening = false
+            updateClickMute()
+            link?.send(.listen(enabled: false, quiet: false))
+            return
+        }
+        do { try listen(quiet: quiet) }
+        catch ListeningRefusal.inUse { show(String(localized: "Another app is still using audio.")) }
+        catch { show(String(localized: "Couldn’t start audio playback.")) }
+    }
+
+    func setQuiet(_ enabled: Bool) {
+        guard enabled != quiet else { return }
+        quiet = enabled
+        if listening { setListening(true, quiet: enabled) }
+    }
+
+    private func listen(quiet: Bool, avoidingSpeaker: Bool = false) throws {
+        try audio.startListening(avoidingSpeaker: avoidingSpeaker)
+        listening = true
+        self.quiet = quiet
+        dismissResume()
         updateClickMute()
-        link?.send(.listen(enabled: enabled, quiet: enabled && quiet))
+        link?.send(.listen(enabled: true, quiet: quiet))
+    }
+
+    enum ResumeProblem { case waiting, inUse, failed }
+
+    /// Sound that stopped by itself, until the person resumes or dismisses it.
+    @Published private(set) var resume: ListeningResume?
+    @Published private(set) var resumeProblem: ResumeProblem?
+    /// Listening can stop while the microphone keeps going, so ask what is true now.
+    var microphoneStopped: Bool { resume?.hadMicrophone == true && !sharingMicrophone }
+    /// The one Quiet on Mac choice of this session, for the switch and Resume.
+    @Published private(set) var quiet = false
+    private var macStop: AudioStop?
+
+    /// Several things can end one session at once. The first is the cause.
+    private func remember(_ reason: AudioStop) {
+        guard listening, resume == nil else { return }
+        // A display change restarts the stream, which also ends the picture.
+        let changing = displayChanged.map { $0.duration(to: .now) < .seconds(10) } ?? false
+        let cause = changing && (reason == .stream || reason == .picture) ? .display : reason
+        resume = ListeningResume(reason: cause, hadMicrophone: sharingMicrophone, route: audio.lastRoute)
+        UIAccessibility.post(notification: .announcement, argument: cause.message)
+    }
+
+    func dismissResume() {
+        resume = nil
+        resumeProblem = nil
+    }
+
+    /// Brings back sound only. Returns false when the person first has to
+    /// agree to the speaker.
+    func resumeListening(allowSpeaker: Bool = false) -> Bool {
+        guard let saved = resume else { return true }
+        guard ready else { resumeProblem = .waiting; return true }
+        resumeProblem = nil
+        let wanted = self.quiet, quiet = wanted && status.supportsQuiet
+        let speaker = AudioRoute([(AudioRoute.builtInSpeaker, "")])
+        let avoidingSpeaker = !allowSpeaker && saved.route.needsPermission(toPlayOn: speaker)
+        if avoidingSpeaker, audio.route.speaker { return false }
+        do { try listen(quiet: quiet, avoidingSpeaker: avoidingSpeaker) }
+        catch ListeningRefusal.speaker { return false }
+        catch ListeningRefusal.inUse { resumeProblem = .inUse; return true }
+        catch { resumeProblem = .failed; return true }
+        if quiet != wanted { show(String(localized: "Quiet on Mac isn’t available. Sound also plays on the Mac.")) }
+        return true
     }
 
     func setMicrophone(_ enabled: Bool, useAsDefault: Bool) {
@@ -296,7 +515,29 @@ final class ViewerCompanion: ObservableObject {
         clearMedia()
     }
 
+    func stopMedia(because reason: AudioStop) {
+        remember(reason)
+        stopMedia()
+    }
+
+    /// Choosing another display leaves a short gap in the picture, not in the
+    /// stream. Keep media through it, but never for long without a picture.
+    func pictureStopped(streaming: Bool, choosingDisplay: Bool) {
+        guard listening || sharingMicrophone else { return }
+        guard streaming, choosingDisplay else { stopMedia(because: streaming ? .picture : .stream); return }
+        pictureGap?.cancel()
+        pictureGap = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.stopMedia(because: .picture)
+        }
+    }
+
+    func pictureReturned() { pictureGap?.cancel() }
+    private var pictureGap: Task<Void, Never>?
+
     private func clearMedia() {
+        pictureGap?.cancel()
         openingMicrophone?.cancel()
         openingMicrophone = nil
         audio.stop()
@@ -317,16 +558,27 @@ final class ViewerCompanion: ObservableObject {
             attachmentCheck?.cancel()
             retries = 0
             if value.bundleID != status.bundleID { menuPaths = [] }
-            if value.displayID == nil { lastRequest = nil }
+            // A status sent just before a start arrives still says no display.
+            if value.displayID == nil, !ready || !resizing || status.displayID != nil { appliedRequest = nil }
             resizing = false
             status = value
+            let attached = state != .ready
             state = .ready
+            conclude(.verified)
+            // Only a Mac that lists features can decode this.
+            if attached, value.features != nil {
+                link?.send(.feature(name: CompanionMessage.featureHello, payload: Data()))
+            }
+            if attached, wantsFocusedDisplay { send(["enabled": true], to: Self.focusFeature) }
+            if resumeProblem == .waiting { resumeProblem = nil }
         case .clipboard, .clipboardReceipt:
             if ready { clipboard.process(message, over: link) }
         case .commands(let bundleID, let paths):
             if ready, bundleID == status.bundleID { menuPaths = paths }
         case .pcm(let data):
             if ready, listening { audio.play(data) }
+        case .feature(HostIdentityAnswer.feature, let payload) where state == .busy:
+            concludeWhileBusy(try? JSONDecoder().decode(HostIdentityAnswer.self, from: payload))
         case .feature(let name, let payload):
             if ready { features[name]?(payload) }
         case .issue(let issue): handle(issue)
@@ -336,10 +588,19 @@ final class ViewerCompanion: ObservableObject {
 
     private func handle(_ issue: CompanionIssue) {
         switch issue {
-        case .differentStream: break // Retry while the Mac reads the fresh certificate.
+        case .differentStream: denied = true // Retry while the Mac reads the fresh certificate.
         case .busy:
+            guard state != .busy else { return }
             state = .busy
-            link?.close()
+            attachmentCheck?.cancel()
+            failures = 0 // The paired link itself works.
+            retries = 0
+            // It still says whose certificate this is. No controls follow.
+            answering?.cancel()
+            answering = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                self?.concludeWhileBusy(nil)
+            }
         case .commandUnavailable:
             show(String(localized: "That menu item is no longer available."))
             requestCommands()
@@ -347,11 +608,15 @@ final class ViewerCompanion: ObservableObject {
             show(String(localized: "Can’t move the focused window. Check the display and app."))
         case .displayUnavailable:
             resizing = false
-            lastRequest = nil
+            appliedRequest = replacedRequest
+            displayChanged = nil
             show(String(localized: "The Mac couldn’t create the temporary display."))
         case .audioUnavailable:
+            // Hosts before audio-stop use this for every failure, so without
+            // a report there is no reason to blame a permission.
+            remember(macStop ?? .unknown)
+            macStop = nil
             setListening(false, quiet: false)
-            show(String(localized: "Check System Audio Recording permission on your Mac."))
         case .microphoneUnavailable:
             setMicrophone(false, useAsDefault: false)
             show(String(localized: "Check the FastPort Microphone driver on your Mac."))
@@ -360,7 +625,7 @@ final class ViewerCompanion: ObservableObject {
         }
     }
 
-    private func show(_ text: String) {
+    func show(_ text: String) {
         notice = text
         UIAccessibility.post(notification: .announcement, argument: text)
         issueTimer?.cancel()

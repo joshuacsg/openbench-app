@@ -9,11 +9,13 @@ struct ContentView: View {
     @StateObject private var browser = ServiceBrowser()
     @State private var selectedHost: FluxHost?
     @State private var isConnected = false
+    @State private var closedName: String?
 
     var body: some View {
         Group {
             if let host = selectedHost, isConnected {
                 StreamView(host: host, onDisconnect: {
+                    closedName = host.displayName
                     withAnimation(.easeInOut(duration: 0.25)) {
                         isConnected = false
                         selectedHost = nil
@@ -31,6 +33,13 @@ struct ContentView: View {
                     }
                 )
                 .transition(.opacity)
+                .task {
+                    // Wait for the screen change, which would talk over this.
+                    guard let name = closedName else { return }
+                    closedName = nil
+                    do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
+                    VoiceOver.say(ConnectionAnnouncer.Message.disconnected.text(name))
+                }
             }
         }
         .onAppear { browser.start() }
@@ -169,7 +178,8 @@ struct HostPickerView: View {
                         Button(role: .destructive) {
                             #if os(iOS)
                             if host.pixelPort == 9000 {
-                                CompanionKey.remove(account: CompanionKey.viewerAccount(address: host.host))
+                                let account = CompanionKey.viewerAccount(address: host.host)
+                                if CompanionKey.remove(account: account) { VerifiedHosts.shared.remove(account) }
                             }
                             #endif
                             saved.remove(host)
@@ -486,56 +496,91 @@ private struct StreamSettingsMenu: View, Equatable {
     }
 }
 
+/// Shown whenever the picture is not. One headline keeps its place in the
+/// layout through every state, so VoiceOver focus survives a retry.
 private struct ConnectionFeedback: View {
     @ObservedObject var session: StreamSession
     let name: String
+    /// Changes when VoiceOver should land on the headline.
+    var focusRequest = 0
+    /// What VoiceOver was last sent here to read.
+    var announced: ConnectionAnnouncer.Message?
     let close: () -> Void
+    var verifyAgain: () -> Void = {}
     @State private var waiting = false
+    @AccessibilityFocusState private var headlineFocused: Bool
+
+    private var phase: ConnectionAnnouncer.Phase { ConnectionAnnouncer.Snapshot(session).phase }
+
+    private var headline: String {
+        switch phase {
+        case .idle: String(localized: "Disconnected")
+        case .connecting:
+            session.retryAttempt == 0 ? String(localized: "Connecting to \(name)")
+                : String(localized: "Reconnecting to \(name)")
+        case .checking: String(localized: "Checking this is your Mac…")
+        case .unverified: String(localized: "Couldn’t verify this Mac.")
+        case .waiting, .picture, .viewOnly: String(localized: "Waiting for stream")
+        case .retrying, .failed: name
+        case .wrongMac: String(localized: "This isn’t your paired Mac.")
+        }
+    }
+
+    /// The same words the announcer would use, because moving focus here
+    /// replaces speaking them.
+    private var spokenHeadline: String {
+        switch (phase, announced) {
+        case (.retrying, .unreachable), (.connecting, .unreachable): ConnectionAnnouncer.Message.unreachable.text(name)
+        case (.retrying, _), (.connecting, .lost): ConnectionAnnouncer.Message.lost.text(name)
+        case (.failed, _): ConnectionAnnouncer.Message.failed.text(name)
+        default: headline
+        }
+    }
+
+    private var detail: String? {
+        switch phase {
+        case .idle, .connecting: return nil
+        case .checking: return name
+        case .waiting, .picture, .viewOnly:
+            guard let label = session.identity.label else { return name }
+            return "\(name)\n\(label)"
+        case .unverified:
+            if case .unreachable(let obstacle) = session.identity.phase { return obstacle.advice }
+            return nil
+        case .wrongMac: return String(localized: "No input or clipboard was sent.")
+        case .retrying, .failed:
+            if case .failed(let message) = session.state { return message }
+            return nil
+        }
+    }
 
     var body: some View {
         VStack(spacing: 14) {
-            switch session.state {
-            case .connected:
-                ProgressView().controlSize(.regular)
-                    .task {
-                        waiting = false
-                        do { try await Task.sleep(for: .seconds(3)) } catch { return }
-                        waiting = true
-                    }
-                Text("Waiting for stream").font(.headline)
-                Text(verbatim: name).font(.callout).foregroundStyle(.secondary)
-                HStack {
-                    Button("Close", action: close).buttonStyle(.bordered)
-                    if waiting && session.canRetry {
-                        Button("Retry now") { session.retryNow() }.buttonStyle(.borderedProminent)
-                    }
-                }
-            case .connecting:
-                ProgressView().controlSize(.regular)
-                Text(session.retryAttempt == 0 ? "Connecting to \(name)" : "Reconnecting to \(name)")
-                    .font(.headline)
-                Button("Cancel", action: close).buttonStyle(.bordered)
-            case .failed(let message):
-                Image(systemName: "wifi.exclamationmark").font(.title)
-                Text(name).font(.headline)
-                Text(message).font(.callout).foregroundStyle(.secondary)
-                if let date = session.retryDate {
-                    TimelineView(.periodic(from: .now, by: 1)) { value in
-                        let seconds = max(0, Int(ceil(date.timeIntervalSince(value.date))))
-                        Text("Retry \(session.retryAttempt) in \(seconds)s")
-                            .monospacedDigit().font(.caption)
-                    }
-                }
-                HStack {
-                    Button("Close", action: close).buttonStyle(.bordered)
-                    if session.canRetry {
-                        Button("Retry now") { session.retryNow() }.buttonStyle(.borderedProminent)
-                    }
-                }
-            case .disconnected:
-                Text("Disconnected").font(.headline)
-                Button("Back to hosts", action: close).buttonStyle(.bordered)
+            switch phase {
+            case .connecting, .checking, .waiting, .picture, .viewOnly:
+                ProgressView().controlSize(.regular).accessibilityHidden(true)
+            case .unverified, .wrongMac:
+                Image(systemName: "exclamationmark.shield").font(.title).accessibilityHidden(true)
+            case .retrying, .failed:
+                Image(systemName: "wifi.exclamationmark").font(.title).accessibilityHidden(true)
+            case .idle: EmptyView()
             }
+            Text(headline).font(.headline)
+                .accessibilityLabel(spokenHeadline)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($headlineFocused)
+            if let detail {
+                Text(detail).font(.callout).foregroundStyle(.secondary)
+            }
+            if let date = session.retryDate {
+                TimelineView(.periodic(from: .now, by: 1)) { value in
+                    let seconds = max(0, Int(ceil(date.timeIntervalSince(value.date))))
+                    Text("Retry \(session.retryAttempt) in \(seconds)s")
+                        .monospacedDigit().font(.caption)
+                        .accessibilityLabel("Next attempt soon")
+                }
+            }
+            buttons
         }
         .multilineTextAlignment(.center)
         .padding(22)
@@ -543,6 +588,104 @@ private struct ConnectionFeedback: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
         .padding()
         .environment(\.colorScheme, .dark)
+        .task(id: phase) {
+            waiting = false
+            guard phase == .waiting else { return }
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            waiting = true
+        }
+        // A change only. Appearing again must not repeat an old request.
+        .onChange(of: focusRequest) { _, _ in
+            headlineFocused = false
+            Task {
+                try? await Task.sleep(for: .milliseconds(100))
+                headlineFocused = true
+            }
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        switch phase {
+        case .idle: Button("Back to hosts", action: close).buttonStyle(.bordered)
+        case .connecting: Button("Cancel", action: close).buttonStyle(.bordered)
+        case .unverified:
+            VStack {
+                HStack {
+                    Button("Close", action: close).buttonStyle(.bordered)
+                    Button("Try again", action: verifyAgain).buttonStyle(.borderedProminent)
+                }
+                Button("View without verifying") { session.viewWithoutVerifying() }
+                    .buttonStyle(.borderless)
+            }
+        default:
+            HStack {
+                Button("Close", action: close).buttonStyle(.bordered)
+                if session.canRetry && phase != .checking && (phase != .waiting || waiting) {
+                    Button("Retry now") { session.retryNow() }.buttonStyle(.borderedProminent)
+                }
+            }
+        }
+    }
+}
+
+extension HostIdentity {
+    /// What the interface may claim. Nil while nothing is known yet.
+    var label: String? {
+        switch phase {
+        case .verified: String(localized: "Verified Mac")
+        case .checking: nil
+        case .unpaired where fingerprint == nil: nil // Not connected yet.
+        case .unpaired, .mismatch, .unreachable: String(localized: "Not verified. Use a trusted network.")
+        }
+    }
+
+    var symbol: String {
+        switch phase {
+        case .verified: "checkmark.shield.fill"
+        case .unpaired, .checking: "shield.slash"
+        case .mismatch, .unreachable: "exclamationmark.shield"
+        }
+    }
+}
+
+extension HostIdentity.Obstacle {
+    var advice: String {
+        switch self {
+        case .link: String(localized: "Check that pairing is enabled on the Mac and that TCP port 9003 is reachable. If the Mac revoked access, pair again.")
+        case .busy: String(localized: "Another viewer is using this Mac’s companion. Disconnect it before trying again.")
+        case .pairingMissing: String(localized: "The pairing key is missing from this device. Pair this Mac again.")
+        case .certificate: String(localized: "The viewer couldn’t identify the active video stream. Reconnect to the Mac.")
+        }
+    }
+}
+
+@MainActor
+enum VoiceOver {
+    static func say(_ text: String, urgent: Bool = false) {
+        var message = AttributedString(text)
+        message.accessibilitySpeechAnnouncementPriority = urgent ? .high : .default
+        AccessibilityNotification.Announcement(message).post()
+    }
+}
+
+extension ConnectionAnnouncer.Snapshot {
+    @MainActor
+    init(_ session: StreamSession) {
+        self.init(phase: .idle, attempt: session.retryAttempt)
+        switch session.state {
+        case .disconnected: phase = .idle
+        case .connecting: phase = .connecting
+        case .failed:
+            if session.identity.phase == .mismatch { phase = .wrongMac }
+            else { phase = session.retryAttempt > 0 ? .retrying : .failed }
+        case .connected:
+            switch session.identity.phase {
+            case .checking: phase = .checking
+            case .unreachable where !session.identity.viewOnly: phase = .unverified
+            case .unreachable: phase = session.pictureReady ? .viewOnly : .waiting
+            default: phase = session.pictureReady ? .picture : .waiting
+            }
+        }
     }
 }
 
@@ -576,6 +719,46 @@ struct StreamView: View {
     @State private var showKeyboard = false
     @State private var practicing = false
 
+    @State private var announcer = ConnectionAnnouncer()
+    @State private var cardFocus = 0
+    @State private var cardMessage: ConnectionAnnouncer.Message?
+    /// Where VoiceOver goes once the card has made way for the picture.
+    @AccessibilityFocusState private var controlsFocused: Bool
+
+    private struct SpokenState: Equatable {
+        let snapshot: ConnectionAnnouncer.Snapshot
+        let visible: Bool
+    }
+
+    private var spokenState: SpokenState {
+#if canImport(UIKit)
+        let visible = viewerPhase != .background
+#else
+        let visible = true
+#endif
+        return SpokenState(snapshot: .init(pillSession), visible: visible)
+    }
+
+    /// Restarted by every change, so only a state that lasts gets spoken.
+    private func announce(_ state: SpokenState) async {
+        guard state.visible else { announcer.resume(); return }
+        announcer.observe(state.snapshot, at: ProcessInfo.processInfo.systemUptime)
+        do { try await Task.sleep(for: .seconds(ConnectionAnnouncer.settleTime)) } catch { return }
+        guard let next = announcer.settle(at: ProcessInfo.processInfo.systemUptime) else { return }
+        switch next.focus {
+        case .card:
+            cardMessage = next.message
+            cardFocus += 1
+        case .controls:
+            controlsFocused = true
+            VoiceOver.say(next.message.text(host.displayName), urgent: true)
+        case nil: VoiceOver.say(next.message.text(host.displayName), urgent: next.urgent)
+        }
+    }
+
+    /// The person chose to watch a Mac that couldn't be verified.
+    private var viewOnly: Bool { session.identity.showsPicture && !session.identity.allowsInput }
+
 #if canImport(UIKit)
     @State private var profile: ViewerProfile
     @State private var showControls = false
@@ -588,15 +771,78 @@ struct StreamView: View {
     @State private var showKeys = false
     @State private var compactChrome = false
     @State private var pictureSize: CGSize = .zero
+    @StateObject private var guide = DisplayGuide()
+    /// Someone picked another display and its first picture is still due.
+    @State private var choosingDisplay = false
     private var topInset: CGFloat {
         compactChrome ? 0 : (hSizeClass == .compact ? 104 : 58)
     }
     private var trackpadMode: Bool { profile.trackpad }
 
+    /// Without input a trackpad would be a dead surface.
+    private var workspaceProfile: Binding<ViewerProfile> {
+        guard viewOnly else { return $profile }
+        var watching = profile
+        watching.dedicatedPad = false
+        return .constant(watching)
+    }
+
     private var adaptiveRequest: AdaptiveRequest? {
         guard !monitorAttached else { return nil }
         return AdaptiveRequest(size: pictureSize, longEdge: profile.displaySize,
                                followsViewport: profile.followViewport)
+    }
+
+    private struct ResizeInput: Equatable {
+        let request: AdaptiveRequest?
+        let automatic: Bool
+        let ready: Bool
+    }
+
+    private var focusScene: DisplayHint.Scene {
+        DisplayHint.Scene(viewing: selectedDisplayID, focused: companion.focusedDisplay,
+                          displays: session.availableDisplays.map(\.id),
+                          enabled: profile.pointToDialogs && companion.reportsFocusedDisplay && !monitorAttached)
+    }
+
+    private var startConditions: WorkspaceStart.Conditions {
+        let status = companion.status
+        let showing = status.displayID != nil && status.displayID == selectedDisplayID && session.videoReady
+        let refused = companion.ready && !companion.resizing && status.displayID == nil
+        return WorkspaceStart.Conditions(
+            streaming: session.state == .connected, ready: companion.ready, supported: status.supportsDisplay,
+            present: status.displayID != nil, monitorAttached: monitorAttached, request: adaptiveRequest,
+            settled: showing || refused)
+    }
+
+    private var currentSpot: ViewerSpot? {
+        selectedDisplayID.map {
+            ViewerSpot(display: $0, scale: viewportScale, offset: viewportOffset,
+                       canvas: session.canvasSize, bounds: pictureSize)
+        }
+    }
+
+    private func followHint() {
+        guard let spot = currentSpot, let target = guide.follow(from: spot) else { return }
+        selectDisplay(target, remember: false)
+    }
+
+    private func goBack() {
+        guard let spot = guide.goBack() else {
+            companion.show(String(localized: "That display is no longer connected."))
+            return
+        }
+        selectDisplay(spot.display, remember: false)
+    }
+
+    /// Selecting a display fits it, so put the earlier view back once that
+    /// display's own picture is here. A new shape allows only a close match.
+    private func restoreSpot() {
+        guard let spot = guide.hint.returning, spot.display == selectedDisplayID, session.videoReady else { return }
+        viewportScale = spot.scale
+        viewportOffset = spot.canvas == session.canvasSize && spot.bounds == pictureSize
+            ? spot.offset : minimapOffset(for: spot.offset, scale: spot.scale)
+        guide.arrived()
     }
 
     private var presentingControls: Bool {
@@ -698,13 +944,15 @@ struct StreamView: View {
             .sheet(isPresented: $showCompanion) {
                 CompanionSettings(companion: companion, profile: $profile, name: host.displayName,
                                   displays: session.availableDisplays, request: adaptiveRequest,
-                                  monitorAttached: monitorAttached)
+                                  monitorAttached: monitorAttached, identity: session.identity)
             }
             .onChange(of: viewerPhase) { _, phase in
                 if phase != .active { watchPreviewEnabled = false }
                 if phase == .background {
                     cancelAttachmentSend()
-                    companion.stop()
+                    guide.cancelStart()
+                    companion.stopMedia(because: .background)
+                    companion.stop(keepingResume: true)
                     cancelInput()
                 } else if phase == .active, session.state == .connected {
                     connectCompanion()
@@ -718,7 +966,20 @@ struct StreamView: View {
                     restoreDisplay(session.availableDisplays.filter { $0.id != old })
                 }
             }
-            .onChange(of: adaptiveRequest) { _, next in companion.resize(next) }
+            .onChange(of: ResizeInput(request: adaptiveRequest, automatic: profile.resizesItself,
+                                      ready: companion.ready)) { _, next in
+                companion.viewportChanged(next.request, automatic: next.automatic)
+            }
+            .modifier(DisplayGuidance(guide: guide, companion: companion, scene: focusScene,
+                                      conditions: startConditions))
+            .overlay(alignment: .top) {
+                if session.videoReady || monitorDrivesInput {
+                    DisplayNotices(guide: guide, companion: companion, displays: session.availableDisplays,
+                                   companionReachable: companion.reachable,
+                                   follow: followHint, goBack: goBack)
+                        .padding(.top, compactChrome ? 56 : topInset + 8)
+                }
+            }
             .onChange(of: companion.status.textFocused) { _, focused in
                 guard focused, profile.autoKeyboard, !showKeys, !presentingControls,
                       viewerPhase == .active, pillSession.videoReady else { return }
@@ -762,7 +1023,8 @@ struct StreamView: View {
                 .padding(.top, topInset)
                 .padding(.bottom, 8)
             } else {
-                ViewerWorkspace(profile: $profile, showKeys: showKeys, systemKeyboard: showKeyboard,
+                ViewerWorkspace(profile: workspaceProfile, showKeys: showKeys && !viewOnly,
+                                systemKeyboard: showKeyboard && !viewOnly,
                                 session: session, input: inputManager, surfaces: inputSurfaces, cursor: cursor,
                                 scale: $viewportScale, offset: $viewportOffset) {
                     videoStack.onGeometryChange(for: CGSize.self) { $0.size } action: { size in
@@ -890,7 +1152,11 @@ struct StreamView: View {
             if !ready {
                 cancelAttachmentSend()
                 cancelInput()
-                if companion.listening || companion.sharingMicrophone { companion.stopMedia() }
+                companion.pictureStopped(streaming: pillSession.state == .connected, choosingDisplay: choosingDisplay)
+            } else {
+                choosingDisplay = false
+                companion.pictureReturned()
+                restoreSpot()
             }
         }
         .onChange(of: pillSession.state) { _, state in
@@ -931,9 +1197,20 @@ struct StreamView: View {
     private var streamLifecycle: some View {
         streamControls
         .onAppear {
+#if canImport(UIKit)
+            session.requiresIdentity = { [weak companion] in companion?.requiresIdentity($0) ?? true }
+            companion.onIdentity = { [weak session] verdict, fingerprint in
+                session?.identify(verdict, for: fingerprint)
+            }
+            companion.onForget = { [weak session] in session?.forgetIdentity() }
+#endif
             session.connect(endpoint: host.endpoint, hostName: host.name, penPort: host.penPort)
 
 #if canImport(UIKit)
+            guide.begin = { [weak companion] in companion?.resizeNow($0, starting: true) }
+            session.onViewerInput = { [weak guide] in if $0.isWork { guide?.cancelStart() } }
+            if profile.startAdaptive { guide.arm() }
+
             // Wire the InputManager's send callback to whichever session
             // has input: the iPad's, or the external monitor's while the
             // iPad is its trackpad.
@@ -1023,6 +1300,8 @@ struct StreamView: View {
 #if canImport(UIKit)
             cancelAttachmentSend()
             cancelInput()
+            guide.begin = nil
+            session.onViewerInput = nil
             companion.clipboard.receive = nil
             companion.stop()
             CompanionBridge.shared.removeSession(watchSessionID)
@@ -1091,20 +1370,47 @@ struct StreamView: View {
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: pendingPasteItems.count)
 #endif
-        .allowsHitTesting(pillSession.videoReady)
-        .accessibilityHidden(!pillSession.videoReady)
+        .allowsHitTesting(pillSession.pictureReady)
+        .accessibilityHidden(!pillSession.pictureReady)
         .overlay {
-            if !pillSession.videoReady {
+            if !pillSession.pictureReady {
                 ZStack {
                     Color(white: 0.08).ignoresSafeArea()
-                    ConnectionFeedback(session: pillSession, name: host.displayName, close: disconnectViewer)
+                    ConnectionFeedback(session: pillSession, name: host.displayName, focusRequest: cardFocus,
+                                       announced: cardMessage, close: disconnectViewer, verifyAgain: verifyAgain)
                 }
             }
         }
+        .overlay(alignment: .bottom) {
+            if viewOnly && pillSession.pictureReady { viewOnlyNotice }
+        }
+        .task(id: spokenState) { await announce(spokenState) }
         // Opt out of SwiftUI keyboard avoidance: the soft keyboard
         // overlays the stream instead of squeezing the video into the
         // space above it.
         .ignoresSafeArea(.keyboard)
+    }
+
+    private func verifyAgain() {
+        if session.identity.phase == .unreachable(.certificate) {
+            session.retryNow()
+            return
+        }
+#if canImport(UIKit)
+        companion.verifyAgain()
+#endif
+    }
+
+    private var viewOnlyNotice: some View {
+        VStack(spacing: 8) {
+            Text("View only. Input stays off until this Mac is verified.")
+                .font(.callout.weight(.medium)).multilineTextAlignment(.center)
+            Button("Try again", action: verifyAgain).buttonStyle(.borderedProminent)
+        }
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .padding()
+        .environment(\.colorScheme, .dark)
     }
 
     private func restoreDisplay(_ displays: [DisplayInfo]) {
@@ -1143,6 +1449,8 @@ struct StreamView: View {
     private func selectDisplay(_ displayID: UInt32?, remember: Bool = true) {
 #if canImport(UIKit)
         cancelInput()
+        choosingDisplay = true
+        if remember { guide.cancelStart() }
 #endif
         selectedDisplayID = displayID
         var persistent = remember
@@ -1204,10 +1512,13 @@ struct StreamView: View {
                 },
                 onPointerMoved: { pt in cursor.position = pt },
                 onViewportChanged: { scale, offset in
+                    if scale > 1.01 { guide.cancelStart() }
                     viewportScale = scale
                     viewportOffset = offset
                 }
             )
+            // Only the input surface: Show controls and Fit lie on top of it.
+            .allowsHitTesting(!viewOnly)
 #elseif canImport(AppKit)
             MacInputCaptureViewRepresentable(
                 inputManager: inputManager,
@@ -1266,6 +1577,15 @@ struct StreamView: View {
                 .accessibilityLabel("Fit entire display")
                 .accessibilityValue(Text(viewportScale, format: .percent))
                 .padding(8)
+            }
+        }
+        .overlay(alignment: showMinimap ? .topLeading : .bottomTrailing) {
+            // Opposite the overview, which starts at the bottom right.
+            if companion.offersResize(to: adaptiveRequest, monitorAttached: monitorAttached) {
+                ResizeToFitButton(companion: companion, request: adaptiveRequest)
+                    .font(.subheadline.weight(.medium))
+                    .buttonStyle(GlassButtonStyle())
+                    .padding(8)
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -1544,6 +1864,12 @@ struct StreamView: View {
             collapseButton
 #else
             statusPill
+                .accessibilityElement(children: .combine)
+                .accessibilityFocused($controlsFocused)
+            // This viewer has no pairing, so it can never claim more.
+            Label("Not verified", systemImage: session.identity.symbol)
+                .font(.caption).foregroundStyle(.white.opacity(0.85))
+                .help("This viewer can’t check the Mac’s identity. Use a trusted network.")
             Spacer()
 #endif
             closeButton
@@ -1607,6 +1933,10 @@ struct StreamView: View {
     /// trackpad mode, soft keyboard, paste, minimap. UIKit-only — the Mac
     /// viewer drives these through its real menu bar instead.
     @ViewBuilder private var actionButtons: some View {
+        if !viewOnly { inputButtons }
+    }
+
+    @ViewBuilder private var inputButtons: some View {
 #if canImport(UIKit)
         Button { showControls = true } label: {
             Image(systemName: "slider.horizontal.3")
@@ -1742,7 +2072,7 @@ struct StreamView: View {
     private var floatingControls: some View {
         HStack(spacing: 4) {
             mediaStopButton
-            collapseButton
+            collapseButton.accessibilityFocused($controlsFocused)
         }
     }
 
@@ -1752,7 +2082,8 @@ struct StreamView: View {
         }
             .buttonStyle(.plain)
             .accessibilityLabel("Mac companion and connection status")
-            .accessibilityValue(statusText)
+            .accessibilityValue([statusText, session.identity.label].compactMap(\.self).joined(separator: ", "))
+            .accessibilityFocused($controlsFocused)
     }
 
     @ViewBuilder private var mediaStopButton: some View {
@@ -1817,7 +2148,7 @@ struct StreamView: View {
                 .frame(width: 8, height: 8)
                 .shadow(color: statusColor.opacity(0.6), radius: 4)
 #if canImport(UIKit)
-            Image(systemName: companion.ready ? "desktopcomputer" : "info.circle")
+            Image(systemName: session.identity.symbol)
                 .font(.caption).foregroundStyle(.white.opacity(0.85))
 #endif
             Text(statusText)

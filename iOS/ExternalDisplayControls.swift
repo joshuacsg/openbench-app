@@ -170,6 +170,7 @@ struct ExternalDisplayMenu: View, Equatable {
         case .failed: return String(localized: "External display · reconnecting…")
         case .unsupported: return String(localized: "Host doesn't support a second stream yet")
         case .viewerLimit: return String(localized: "Host viewer limit reached")
+        case .wrongMac: return String(localized: "This isn’t your paired Mac.")
         }
     }
 
@@ -177,7 +178,7 @@ struct ExternalDisplayMenu: View, Equatable {
         switch state.status {
         case .streaming: return .green
         case .connecting, .failed: return .yellow
-        case .unsupported, .viewerLimit: return .red
+        case .unsupported, .viewerLimit, .wrongMac: return .red
         case .idle: return .gray
         }
     }

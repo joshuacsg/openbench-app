@@ -14,6 +14,7 @@ private enum TouchInputTests {
         testRouteChange()
         testMouseGain()
         testMapping()
+        testLetterbox()
         print("Touch input checks passed")
     }
 
@@ -219,6 +220,29 @@ private enum TouchInputTests {
                     point = result.point
                     check(view.canvasPoint(point), CGPoint(x: min(canvas.width, expected.x),
                                                            y: min(canvas.height, expected.y)))
+                }
+            }
+        }
+    }
+
+    /// The Mac keeps its shape while the phone turns or opens its keyboard, so
+    /// the picture gets bars. A tap must still land where it looks.
+    static func testLetterbox() {
+        let portrait = CGRect(x: 0, y: 0, width: 390, height: 700)
+        let landscape = CGRect(x: 0, y: 0, width: 844, height: 285)
+        let typing = CGRect(x: 0, y: 0, width: 390, height: 410)
+        for canvas in [CGSize(width: 1424, height: 2560), CGSize(width: 2560, height: 960), CGSize(width: 2560, height: 1600)] {
+            for bounds in [portrait, landscape, typing] {
+                let view = TouchViewport(bounds: bounds, canvas: canvas, zoom: 1, offset: .zero)
+                let scale = min(bounds.width / canvas.width, bounds.height / canvas.height)
+                let picture = CGSize(width: canvas.width * scale, height: canvas.height * scale)
+                let left = (bounds.width - picture.width) / 2, top = (bounds.height - picture.height) / 2
+                precondition(left > -0.001 && top > -0.001, "The whole desktop stays visible")
+                for (x, y) in [(CGFloat(0), CGFloat(0)), (1, 0), (0, 1), (1, 1), (0.5, 0.5)] {
+                    let tap = CGPoint(x: left + picture.width * x, y: top + picture.height * y)
+                    let hit = view.canvasPoint(tap)
+                    precondition(abs(hit.x - canvas.width * x) < 1 && abs(hit.y - canvas.height * y) < 1,
+                                 "\(canvas) in \(bounds): \(hit)")
                 }
             }
         }

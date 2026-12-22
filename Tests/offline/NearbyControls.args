@@ -9,6 +9,7 @@ Host/MacCommands.swift
 Host/MacAccess.swift
 Host/NearbyControls.swift
 Shared/CompanionLink.swift
+Shared/HostIdentity.swift
 Shared/InputManager.swift
 Shared/MacAccessMessages.swift
 iOS/TouchInputManager.swift

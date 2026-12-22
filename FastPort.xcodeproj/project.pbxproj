@@ -95,13 +95,24 @@
 		1FB400159DD0CEF742FDF811 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */; };
 		1A7012C699AAFE148B0BD9E8 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */; };
 		2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 272CE6A158C36727F7E76480 /* HostFeatures.swift */; };
+		C7AB241D8070B2FC4B6D4760 /* DisplayHint.swift in Sources */ = {isa = PBXBuildFile; fileRef = E25E9141F5F081C13C193263 /* DisplayHint.swift */; };
+		112A9917FF9533FFFDD5DFF3 /* WorkspaceStart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B65527CDB46AB1201DAEA85 /* WorkspaceStart.swift */; };
+		B2402A0F425E9FA37DF2FF5D /* AudioStopFeature.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6744C89A05A417B1D2E2FFD /* AudioStopFeature.swift */; };
+		0B547EDCAF3EEFEC45EFC00D /* FocusDisplayFeature.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36826C0B450DE964F59B6DA5 /* FocusDisplayFeature.swift */; };
+		7DDDE2CB706448FB0DC891C8 /* DisplayGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4969E05838547DCA82AC1779 /* DisplayGuide.swift */; };
+		973EDEA19C3A4DA161F54DFF /* ListeningCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79874F26FCEC49CFDD589F17 /* ListeningCard.swift */; };
+		2864A7E8EEED0767D22D2F96 /* ConnectionAnnouncer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4EABFEC987263F00C9F7CA8 /* ConnectionAnnouncer.swift */; };
+		F9F0B0C101A3A54825CF1BD1 /* ConnectionAnnouncer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4EABFEC987263F00C9F7CA8 /* ConnectionAnnouncer.swift */; };
+		719DAC1C2D01B559CC6587C8 /* HostIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56CCAE7475572EB29F97ED33 /* HostIdentity.swift */; };
+		4346671821D0DF30A464BA95 /* HostIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56CCAE7475572EB29F97ED33 /* HostIdentity.swift */; };
+		2427EB7002B8EF40BAFC24D0 /* HostIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56CCAE7475572EB29F97ED33 /* HostIdentity.swift */; };
 		AE9250798B204BF505E92DC0 /* MacAccessMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0D394E494AE32BEEBC9B2E4 /* MacAccessMessages.swift */; };
 		36B770D61BC6C6380AEDB5F8 /* MacAccessMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0D394E494AE32BEEBC9B2E4 /* MacAccessMessages.swift */; };
+		56845C2AB1DC203F98139532 /* HostAccessOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11553533BE1A1C49BF4B7745 /* HostAccessOptions.swift */; };
 		7D08AB681E5A8D4A99EBBEDE /* MacAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03A42C64124046F6B42EF399 /* MacAccess.swift */; };
 		A0BC9DED507432100E7021DF /* MenuSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = F98627621DF12D3599A165A0 /* MenuSearch.swift */; };
-		1B6D79C9FB94596AFF37BFF0 /* TextSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF11E078FBF7B217CC36397 /* TextSelection.swift */; };
 		13012EBA32678C827CE2CC86 /* NearbyControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = F17A4F46A7EBC7799A502F67 /* NearbyControls.swift */; };
-		56845C2AB1DC203F98139532 /* HostAccessOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11553533BE1A1C49BF4B7745 /* HostAccessOptions.swift */; };
+		1B6D79C9FB94596AFF37BFF0 /* TextSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFF11E078FBF7B217CC36397 /* TextSelection.swift */; };
 		F004D3242D5615EBF38F486F /* ViewerMenuSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67BBCD834F4A606E59C49683 /* ViewerMenuSearch.swift */; };
 		50C0F330DEDF8C55EFC3A8E8 /* SelectionPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F02A7ADF5711F695FBABABC /* SelectionPanel.swift */; };
 		49A67C1C26B6FF48706E8133 /* NearbyControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A10D9E5770BE1AFB0D94BD /* NearbyControlsView.swift */; };
@@ -228,12 +239,20 @@
 		FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "iOS/AppShortcuts.xcstrings"; sourceTree = "<group>"; };
 		097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "MacHost/InfoPlist.xcstrings"; sourceTree = "<group>"; };
 		272CE6A158C36727F7E76480 /* HostFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostFeatures.swift"; sourceTree = SOURCE_ROOT; };
+		E25E9141F5F081C13C193263 /* DisplayHint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/DisplayHint.swift"; sourceTree = SOURCE_ROOT; };
+		4B65527CDB46AB1201DAEA85 /* WorkspaceStart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/WorkspaceStart.swift"; sourceTree = SOURCE_ROOT; };
+		A6744C89A05A417B1D2E2FFD /* AudioStopFeature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/AudioStopFeature.swift"; sourceTree = SOURCE_ROOT; };
+		36826C0B450DE964F59B6DA5 /* FocusDisplayFeature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/FocusDisplayFeature.swift"; sourceTree = SOURCE_ROOT; };
+		4969E05838547DCA82AC1779 /* DisplayGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/DisplayGuide.swift"; sourceTree = SOURCE_ROOT; };
+		79874F26FCEC49CFDD589F17 /* ListeningCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ListeningCard.swift"; sourceTree = SOURCE_ROOT; };
+		E4EABFEC987263F00C9F7CA8 /* ConnectionAnnouncer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/ConnectionAnnouncer.swift"; sourceTree = SOURCE_ROOT; };
+		56CCAE7475572EB29F97ED33 /* HostIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/HostIdentity.swift"; sourceTree = SOURCE_ROOT; };
 		D0D394E494AE32BEEBC9B2E4 /* MacAccessMessages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/MacAccessMessages.swift"; sourceTree = SOURCE_ROOT; };
+		11553533BE1A1C49BF4B7745 /* HostAccessOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostAccessOptions.swift"; sourceTree = SOURCE_ROOT; };
 		03A42C64124046F6B42EF399 /* MacAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/MacAccess.swift"; sourceTree = SOURCE_ROOT; };
 		F98627621DF12D3599A165A0 /* MenuSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/MenuSearch.swift"; sourceTree = SOURCE_ROOT; };
-		BFF11E078FBF7B217CC36397 /* TextSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/TextSelection.swift"; sourceTree = SOURCE_ROOT; };
 		F17A4F46A7EBC7799A502F67 /* NearbyControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/NearbyControls.swift"; sourceTree = SOURCE_ROOT; };
-		11553533BE1A1C49BF4B7745 /* HostAccessOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostAccessOptions.swift"; sourceTree = SOURCE_ROOT; };
+		BFF11E078FBF7B217CC36397 /* TextSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/TextSelection.swift"; sourceTree = SOURCE_ROOT; };
 		67BBCD834F4A606E59C49683 /* ViewerMenuSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerMenuSearch.swift"; sourceTree = SOURCE_ROOT; };
 		3F02A7ADF5711F695FBABABC /* SelectionPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/SelectionPanel.swift"; sourceTree = SOURCE_ROOT; };
 		D7A10D9E5770BE1AFB0D94BD /* NearbyControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/NearbyControlsView.swift"; sourceTree = SOURCE_ROOT; };
@@ -314,6 +333,9 @@
 				A8EBF4AA767B310550A6DF33 /* ExternalDisplayControls.swift */,
 				C225B0759129979A0FAD0383 /* ExternalDisplayScene.swift */,
 				CAFECE000000000000000000 /* CompanionBridge.swift */,
+				4B65527CDB46AB1201DAEA85 /* WorkspaceStart.swift */,
+				4969E05838547DCA82AC1779 /* DisplayGuide.swift */,
+				79874F26FCEC49CFDD589F17 /* ListeningCard.swift */,
 				67BBCD834F4A606E59C49683 /* ViewerMenuSearch.swift */,
 				3F02A7ADF5711F695FBABABC /* SelectionPanel.swift */,
 				D7A10D9E5770BE1AFB0D94BD /* NearbyControlsView.swift */,
@@ -336,6 +358,9 @@
 				BB0000FA57704700000000F1 /* ClipboardBlobSender.swift */,
 				F288A358E2BC0C047EC292A5 /* VideoDecoder.swift */,
 				4402BD0AD87BC4431C4B1F7E /* Views */,
+				E25E9141F5F081C13C193263 /* DisplayHint.swift */,
+				E4EABFEC987263F00C9F7CA8 /* ConnectionAnnouncer.swift */,
+				56CCAE7475572EB29F97ED33 /* HostIdentity.swift */,
 				D0D394E494AE32BEEBC9B2E4 /* MacAccessMessages.swift */,
 			);
 			path = Shared;
@@ -359,11 +384,13 @@
 				094B4563336F21AB0BA2096A /* VirtualDisplayManager.swift */,
 				3CBD0EC5B75E07530DA24D10 /* CGVirtualDisplayPrivate.h */,
 				272CE6A158C36727F7E76480 /* HostFeatures.swift */,
+				A6744C89A05A417B1D2E2FFD /* AudioStopFeature.swift */,
+				36826C0B450DE964F59B6DA5 /* FocusDisplayFeature.swift */,
+				11553533BE1A1C49BF4B7745 /* HostAccessOptions.swift */,
 				03A42C64124046F6B42EF399 /* MacAccess.swift */,
 				F98627621DF12D3599A165A0 /* MenuSearch.swift */,
-				BFF11E078FBF7B217CC36397 /* TextSelection.swift */,
 				F17A4F46A7EBC7799A502F67 /* NearbyControls.swift */,
-				11553533BE1A1C49BF4B7745 /* HostAccessOptions.swift */,
+				BFF11E078FBF7B217CC36397 /* TextSelection.swift */,
 			);
 			path = Host;
 			sourceTree = "<group>";
@@ -629,6 +656,12 @@
 				CAFECE000000000000000014 /* CompanionBridge.swift in Sources */,
 				CAFECE000000000000000015 /* ViewerIntent.swift in Sources */,
 				CAFECE000000000000000018 /* RemoteProtocol.swift in Sources */,
+				C7AB241D8070B2FC4B6D4760 /* DisplayHint.swift in Sources */,
+				112A9917FF9533FFFDD5DFF3 /* WorkspaceStart.swift in Sources */,
+				7DDDE2CB706448FB0DC891C8 /* DisplayGuide.swift in Sources */,
+				973EDEA19C3A4DA161F54DFF /* ListeningCard.swift in Sources */,
+				2864A7E8EEED0767D22D2F96 /* ConnectionAnnouncer.swift in Sources */,
+				719DAC1C2D01B559CC6587C8 /* HostIdentity.swift in Sources */,
 				AE9250798B204BF505E92DC0 /* MacAccessMessages.swift in Sources */,
 				F004D3242D5615EBF38F486F /* ViewerMenuSearch.swift in Sources */,
 				50C0F330DEDF8C55EFC3A8E8 /* SelectionPanel.swift in Sources */,
@@ -660,6 +693,8 @@
 				BB0000FA57704700000000F3 /* ClipboardBlobSender.swift in Sources */,
 				A02AFDF6FF6E98692673E4C9 /* TrustPromptView.swift in Sources */,
 				8425F7EBAD9F10247F8CEB6D /* VideoDecoder.swift in Sources */,
+				F9F0B0C101A3A54825CF1BD1 /* ConnectionAnnouncer.swift in Sources */,
+				2427EB7002B8EF40BAFC24D0 /* HostIdentity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -681,12 +716,15 @@
 				E6C16C38B30D7D03328B0DE1 /* VirtualDisplay.swift in Sources */,
 				B1F374EE3369E4FEDD5DAB6E /* VirtualDisplayManager.swift in Sources */,
 				2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */,
+				B2402A0F425E9FA37DF2FF5D /* AudioStopFeature.swift in Sources */,
+				0B547EDCAF3EEFEC45EFC00D /* FocusDisplayFeature.swift in Sources */,
+				4346671821D0DF30A464BA95 /* HostIdentity.swift in Sources */,
 				36B770D61BC6C6380AEDB5F8 /* MacAccessMessages.swift in Sources */,
+				56845C2AB1DC203F98139532 /* HostAccessOptions.swift in Sources */,
 				7D08AB681E5A8D4A99EBBEDE /* MacAccess.swift in Sources */,
 				A0BC9DED507432100E7021DF /* MenuSearch.swift in Sources */,
-				1B6D79C9FB94596AFF37BFF0 /* TextSelection.swift in Sources */,
 				13012EBA32678C827CE2CC86 /* NearbyControls.swift in Sources */,
-				56845C2AB1DC203F98139532 /* HostAccessOptions.swift in Sources */,
+				1B6D79C9FB94596AFF37BFF0 /* TextSelection.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

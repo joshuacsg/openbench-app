@@ -166,6 +166,7 @@ struct ViewerProtectionButton: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Use Face ID, Touch ID or your device passcode to open the viewer. With protection on, leaving the app disconnects your session. Your Mac remains signed in.")
+                + Text(verbatim: "\n\n") + Text("This protects FastPort on this device. It doesn’t unlock your Mac.")
         }
     }
 }

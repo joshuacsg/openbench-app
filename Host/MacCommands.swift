@@ -156,6 +156,30 @@ final class MacCommands {
     }
 }
 
+extension MacCommands {
+    /// The display that holds the focused window. Unlike `target`, this admits
+    /// sheets, dialogs and modal windows, because it reads only a frame: no
+    /// title, role, menu or child. nil in an app the policy keeps private.
+    func focusedDisplay() -> UInt32? {
+        let screens = NSScreen.screens
+        guard screens.count > 1, let primary = screens.first, AXIsProcessTrusted(),
+              let app = NSWorkspace.shared.frontmostApplication, app != NSRunningApplication.current,
+              let url = app.bundleURL, !url.path.hasPrefix("/System/Library/"),
+              let id = app.bundleIdentifier, MacMenuPolicy.permitsApp(id), isCurrent(app) else { return nil }
+        let displays = screens.compactMap { screen in
+            (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber).map {
+                MacDisplay(id: $0.uint32Value, frame: screen.frame, visible: screen.visibleFrame,
+                           primaryTop: primary.frame.maxY)
+            }
+        }
+        let ax = MacAX(milliseconds: 40)
+        guard let element = try? ax.application(pid: app.processIdentifier),
+              let window = try? ax.element(element, kAXFocusedWindowAttribute),
+              let frame = try? ax.frame(window), isCurrent(app) else { return nil }
+        return MacDisplay.holding(frame, displays: displays)
+    }
+}
+
 struct MacCommandListing<App: Equatable> {
     let app: App
     let bundleID: String
@@ -437,5 +461,21 @@ struct MacDisplay {
         let y = target.minY + offset(window.minY - source.minY, source.height - window.height, target.height - window.height)
         guard x.isFinite, y.isFinite else { return nil }
         return CGPoint(x: x, y: y)
+    }
+}
+
+extension MacDisplay {
+    /// The display with most of a window. nil when no display has 60% of it,
+    /// so a window being dragged across an edge does not count for either.
+    static func holding(_ window: CGRect, displays: [Self]) -> UInt32? {
+        guard window.width > 0, window.height > 0, window.minX.isFinite, window.minY.isFinite,
+              window.maxX.isFinite, window.maxY.isFinite else { return nil }
+        let shares = displays.map { display -> (id: UInt32, area: CGFloat) in
+            let rect = display.frame.intersection(window)
+            return (display.id, rect.isNull ? 0 : rect.width * rect.height)
+        }
+        guard let best = shares.max(by: { $0.area < $1.area }),
+              best.area >= window.width * window.height * 0.6 else { return nil }
+        return best.id
     }
 }

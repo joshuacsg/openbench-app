@@ -39,7 +39,7 @@ swift_test AdaptiveRequest iOS/ViewerCompanion.swift Tests/AdaptiveRequestTests.
 swift_test MacCommands Host/MacCommands.swift Tests/MacCommandTests.swift
 
 display=(-import-objc-header Host/CGVirtualDisplayPrivate.h Host/{VirtualDisplay,VirtualDisplayManager}.swift)
-host=("${display[@]}" Shared/CompanionLink.swift Host/{HostCompanion,MacAudioSource,MicrophoneOutput,MacCommands}.swift)
+host=("${display[@]}" Shared/CompanionLink.swift Shared/HostIdentity.swift Host/{HostCompanion,MacAudioSource,MicrophoneOutput,MacCommands}.swift)
 swift_test AdaptiveDisplay "${display[@]}" Tests/AdaptiveDisplayTests.swift
 swift_test StreamAttachment "${host[@]}" Tests/StreamAttachmentTests.swift
 swift_test Clipboard "${host[@]}" Host/MacClipboardBridge.swift Tests/ClipboardTests.swift
@@ -59,8 +59,8 @@ echo "==> project membership"
 Scripts/project-files.py check
 
 # These scripts manage their own specialized fixtures and compiler flags.
-for script in Scripts/test-localizations.py Scripts/test-audio.sh Microphone/test.sh \
-              Scripts/test-recovery.sh Scripts/test-frame-delivery.sh Scripts/test-companion-session.sh; do
+for script in Scripts/test-exclusions.sh Scripts/test-localizations.py Scripts/test-audio.sh Microphone/test.sh \
+              Scripts/test-recovery.sh Scripts/test-frame-delivery.sh Scripts/test-companion-session.sh Scripts/test-companion-compat.sh; do
     echo "==> $script"
     "$script"
 done
@@ -68,7 +68,9 @@ done
 if [[ -f "$flux" && -x "$flux" ]]; then
     echo "==> Scripts/test-stream-identity.sh"
     FLUX_HOST="$flux" Scripts/test-stream-identity.sh
+    echo "==> Scripts/test-identity-link.sh"
+    FLUX_HOST="$flux" Scripts/test-identity-link.sh
 else
-    echo "SKIP StreamIdentity: no executable at $flux. Set FLUX_HOST to a local flux-host binary."
+    echo "SKIP StreamIdentity and IdentityLink: no executable at $flux. Set FLUX_HOST to a local flux-host binary."
 fi
 echo "All enabled offline checks passed."

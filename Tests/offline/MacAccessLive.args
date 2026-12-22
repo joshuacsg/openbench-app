@@ -11,5 +11,6 @@ Host/MenuSearch.swift
 Host/TextSelection.swift
 Host/NearbyControls.swift
 Shared/CompanionLink.swift
+Shared/HostIdentity.swift
 Shared/MacAccessMessages.swift
 Tests/MacAccessLiveTests.swift
