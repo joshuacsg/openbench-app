@@ -207,7 +207,7 @@ extension NearbyControlsMessage.Kind {
 #if os(iOS)
 extension NearbyControlsPicker {
     func connect(_ companion: ViewerCompanion) {
-        connect { [weak companion] in companion?.send($0, to: Message.feature) == true }
+        connect { [weak companion] in companion?.send($0, to: Message.feature, acting: $0.acts) == true }
         companion.onFeature(Message.feature) { [weak self] in self?.receive($0) }
     }
 }

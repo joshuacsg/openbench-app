@@ -1218,6 +1218,7 @@ struct StreamView: View {
                 session?.identify(verdict, for: fingerprint)
             }
             companion.onForget = { [weak session] in session?.forgetIdentity() }
+            companion.acceptsInput = { [weak session] in session?.identity.allowsInput ?? false }
 #endif
             session.connect(endpoint: host.endpoint, hostName: host.name, penPort: host.penPort)
 
@@ -1288,8 +1289,8 @@ struct StreamView: View {
 
             // Incoming ClipboardSync from host → write to local clipboard.
 #if canImport(UIKit)
-            macFiles.connect(companion, key: ViewerProfile.key(for: host))
             let preferences = $profile
+            macFiles.connect(companion, key: ViewerProfile.key(for: host))
             menuSearch.connect(companion)
             selectionAdjuster.connect(companion)
             nearbyControls.connect(companion)

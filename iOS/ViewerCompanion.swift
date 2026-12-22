@@ -55,7 +55,12 @@ final class ViewerCompanion: ObservableObject {
     private var link: CompanionLink?
     let clipboard = CompanionClipboard()
 
+    /// The stream's input gate. Menu, window and clipboard actions reach the
+    /// Mac without the stream, so they ask here as well.
+    var acceptsInput: () -> Bool = { true }
+
     func sendText(_ text: String, completion: @escaping (Bool) -> Void) {
+        guard acceptsInput() else { completion(false); return }
         clipboard.send(text, over: ready ? link : nil, completion: completion)
     }
 
@@ -69,13 +74,17 @@ final class ViewerCompanion: ObservableObject {
     /// unknown packet, so never send a name it did not advertise.
     func supports(_ name: String) -> Bool { ready && status.features?.contains(name) == true }
 
+    /// `acting` marks a request that changes something on the Mac.
     @discardableResult
-    func send<Value: Encodable>(_ value: Value, to name: String) -> Bool {
-        guard supports(name), let link, let payload = try? JSONEncoder().encode(value),
+    func send<Value: Encodable>(_ value: Value, to name: String, acting: Bool = false) -> Bool {
+        guard supports(name), !acting || acceptsInput(), let link, let payload = try? JSONEncoder().encode(value),
               CompanionMessage.validFeature(name, payload) else { return false }
         link.send(.feature(name: name, payload: payload))
         return true
     }
+
+    let screenCover = ScreenCoverModel()
+    let microphoneSetup = MicrophoneSetupModel()
 
     private static let audioStopFeature = "audio-stop"
     private static let focusFeature = "focus-display"
@@ -190,6 +199,8 @@ final class ViewerCompanion: ObservableObject {
     var reachable: Bool { ready || resizing || state == .connecting && retries == 0 }
 
     init() {
+        screenCover.bind(to: self)
+        microphoneSetup.bind(to: self)
         audio.onInterruption = { [weak self] reason in
             guard let self else { return }
             let microphoneOnly = self.sharingMicrophone && !self.listening
@@ -358,6 +369,7 @@ final class ViewerCompanion: ObservableObject {
     }
 
     func runMenu(path: [String], bundleID: String) {
+        guard acceptsInput() else { return }
         guard ready, !bundleID.isEmpty, bundleID == status.bundleID, menuPaths.contains(path) else {
             show(String(localized: "The active app changed. Refresh the menu and try again."))
             return
@@ -366,7 +378,7 @@ final class ViewerCompanion: ObservableObject {
     }
 
     func moveWindow(to displayID: UInt32?) {
-        guard ready, status.accessibility else { return }
+        guard ready, status.accessibility, acceptsInput() else { return }
         link?.send(.moveWindow(displayID: displayID))
     }
 

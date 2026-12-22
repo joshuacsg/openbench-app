@@ -41,7 +41,11 @@ struct HostCompanionControls: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if companion.enabled { HostAccessOptions() }
+            if companion.enabled {
+                HostAccessOptions()
+                ScreenCoverControls(cover: HostFeatures.screenCover)
+                MicrophoneSetupButton(setup: HostFeatures.microphoneSetup, sharing: companion.status.microphone)
+            }
             if !streaming {
                 Button {
                     pairing = true

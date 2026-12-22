@@ -22,7 +22,7 @@ final class MacFiles: ObservableObject {
         saver.open(mac: key)
         saver.send = { [weak companion] in companion?.send($0, to: FileSaver.feature) ?? false }
         fetcher.send = { [weak companion] in companion?.send($0, to: FileFetcher.feature) ?? false }
-        job.send = { [weak companion] in companion?.send($0, to: SharedJobModel.feature) ?? false }
+        job.send = { [weak companion] in companion?.send($0, to: SharedJobModel.feature, acting: $0.acts) ?? false }
         let announce: (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) }
         saver.announce = announce
         fetcher.announce = announce

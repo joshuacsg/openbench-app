@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build a notarized, direct-download DMG of FastPort Host (flux-host embedded).
 #
-# Usage: ./Scripts/build-host-dmg.sh [--skip-notarize]
+# Usage: ./Scripts/build-host-dmg.sh [--skip-notarize] [--with-microphone]
 #
 # The Host can't ship via TestFlight / the Mac App Store (no sandbox, input
 # injection, private CGVirtualDisplay), so it goes out Developer ID-signed and
@@ -22,6 +22,10 @@
 #   SIGN_IDENTITY   codesign identity (default: first "Developer ID Application")
 #   NOTARY_PROFILE  notarytool keychain profile (default: fastport-notary)
 #
+# --with-microphone Put the signed microphone driver package inside the app. The
+#                   person at the Mac still chooses to install it. Needs a
+#                   "Developer ID Installer" certificate in INSTALLER_IDENTITY.
+#
 # --skip-notarize   Build + sign + DMG only (e.g. testing with an
 #                   Apple Development identity, which can't be notarized).
 
@@ -29,11 +33,13 @@ set -euo pipefail
 
 # --- args -------------------------------------------------------------------
 NOTARIZE=1
+MICROPHONE=0
 for arg in "$@"; do
   case "$arg" in
     --skip-notarize) NOTARIZE=0 ;;
+    --with-microphone) MICROPHONE=1 ;;
     -h|--help)
-      sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *)
@@ -73,6 +79,12 @@ fi
 if [[ "$NOTARIZE" == 1 && "$SIGN_IDENTITY" != *"Developer ID Application"* ]]; then
   echo "✗ only Developer ID builds can be notarized; got \"$SIGN_IDENTITY\"." >&2
   echo "  Pass --skip-notarize to build a local test DMG." >&2
+  exit 1
+fi
+
+if [[ "$MICROPHONE" == 1 && ( "${INSTALLER_IDENTITY:-}" != *"Developer ID Installer"* || "$NOTARIZE" == 0 ) ]]; then
+  # The host refuses to open any other package, so don't ship a dead button.
+  echo "✗ --with-microphone needs notarization and INSTALLER_IDENTITY=\"Developer ID Installer: …\"." >&2
   exit 1
 fi
 
@@ -122,6 +134,15 @@ DMG="$OUT_DIR/FastPort-Host-$VERSION.dmg"
 # --- embed + sign (inside-out: helper first, then the app) ------------------
 echo "→ embedding flux-host in Contents/MacOS..."
 ditto "$FLUX_BIN" "$APP/Contents/MacOS/flux-host"
+
+if [[ "$MICROPHONE" == 1 ]]; then
+  echo "→ packaging the microphone driver..."
+  DRIVER_IDENTITY="$SIGN_IDENTITY" "$REPO_ROOT/Microphone/package.sh" "$OUT_DIR/microphone"
+  MIC_PKG="$(ls "$OUT_DIR"/microphone/FastPortMicrophone-*.pkg)"
+  xcrun notarytool submit "$MIC_PKG" --keychain-profile "$NOTARY_PROFILE" --wait
+  xcrun stapler staple "$MIC_PKG"
+  ditto "$MIC_PKG" "$APP/Contents/Resources/$(basename "$MIC_PKG")"
+fi
 
 echo "→ signing..."
 codesign --force --timestamp --options runtime \

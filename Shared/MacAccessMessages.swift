@@ -16,6 +16,9 @@ enum MenuSearchMessage {
     enum Request: Codable, Equatable, Sendable {
         case search(id: UUID, query: String)
         case run(id: UUID, token: UUID)
+
+        /// Changes something on the Mac, so it needs a Mac that takes input.
+        var acts: Bool { if case .run = self { true } else { false } }
     }
 
     enum Reply: Codable, Equatable, Sendable {
@@ -48,6 +51,8 @@ enum TextSelectionMessage {
         case begin(id: UUID)
         case adjust(id: UUID, token: UUID, sequence: Int, edge: Edge, unit: Unit, forward: Bool)
         case end(token: UUID)
+
+        var acts: Bool { if case .adjust = self { true } else { false } }
     }
 
     enum Outcome: String, Codable, Sendable {
@@ -77,6 +82,8 @@ enum NearbyControlsMessage {
         /// Both are 0...1 across the display. Nil means the Mac's own pointer.
         case find(id: UUID, displayID: UInt32, x: Double?, y: Double?)
         case press(id: UUID, token: UUID)
+
+        var acts: Bool { if case .press = self { true } else { false } }
     }
 
     enum Reply: Codable, Equatable, Sendable {

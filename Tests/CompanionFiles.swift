@@ -342,6 +342,11 @@ private extension CompanionSessionTests {
         fetcher.close()
         model.showWindow()
         try await wait("window shown") { model.windowShown }
+        viewer.acceptsInput = { false }
+        model.showWindow()
+        try await Task.sleep(for: .milliseconds(200))
+        viewer.acceptsInput = { true }
+        try check(FileFixtures.windows.shown == ["render.log"], "raised a window for a viewer that may not act")
         FileFixtures.windows.open = false
         model.showWindow()
         try await wait("window closed") { model.windowClosed }

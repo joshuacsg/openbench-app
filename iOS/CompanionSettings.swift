@@ -121,6 +121,7 @@ struct CompanionSettings: View {
                     }
                     .disabled(request == nil || monitorAttached)
                 }
+                if companion.status.displayID != nil { ScreenCoverRow(model: companion.screenCover) }
             } else {
                 Text("This Mac doesn’t support virtual displays.")
             }
@@ -207,8 +208,7 @@ struct CompanionSettings: View {
                     HStack { ProgressView(); Text("Starting microphone…") }
                 }
             } else {
-                Text("Install the optional FastPort Microphone driver on your Mac, then reconnect.")
-                    .foregroundStyle(.secondary)
+                MicrophoneSetupNote(model: companion.microphoneSetup)
             }
         } header: {
             Text("Microphone")

@@ -149,6 +149,18 @@
 		3B681354EC028039EE4CFD97 /* FileSaver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68E1A7F02ADBEF02DD70ABB8 /* FileSaver.swift */; };
 		3B9447212E58156C7606172E /* MacFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6A1323B1E7549FDB25CB1D4 /* MacFiles.swift */; };
 		D09E3AC9E3908A09F070E61D /* SharedJobView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90226FDD84F8FA3E5A5C224 /* SharedJobView.swift */; };
+		5B453C75DCA65AECC8C5B7E0 /* MicrophoneSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42D745A9E467126FF35697E8 /* MicrophoneSetup.swift */; };
+		FE6DCAF3144F5AB5C7B61708 /* MicrophoneSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C9C7ED5483B598F4C30FBED /* MicrophoneSetupView.swift */; };
+		0C1573860537D06ECD735DF8 /* ScreenCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52E0727B30BFB50B36497356 /* ScreenCover.swift */; };
+		4DA9FBC0E5CB6EB4B86B5FAD /* ScreenCoverControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 521E5DFDE7F872137AEAD186 /* ScreenCoverControls.swift */; };
+		898678781DA60BA49F30FAB9 /* ScreenCoverFeature.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13EB15F404D5932ED2873012 /* ScreenCoverFeature.swift */; };
+		368C285C0439EBA43BC4C5B5 /* ScreenCoverWindows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49BF62E35DBAD7FF888DCB89 /* ScreenCoverWindows.swift */; };
+		9F478CC4C99F099BDD16B7A1 /* MicrophoneSetupMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ACC53A5781C9C5E9241918D /* MicrophoneSetupMessage.swift */; };
+		276BA5CC59E22FC657BF1F6A /* MicrophoneSetupMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ACC53A5781C9C5E9241918D /* MicrophoneSetupMessage.swift */; };
+		E54DF3AAC4AC83E6F1E173C8 /* ScreenCoverMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45C558A65975C39073DC6E4E /* ScreenCoverMessage.swift */; };
+		DCF5AA0D855C7C4DE849F38C /* ScreenCoverMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45C558A65975C39073DC6E4E /* ScreenCoverMessage.swift */; };
+		CAF2B9B7BC985AA1CBDB056C /* MicrophoneSetupNote.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F49F78993B955E9B0BB47F7 /* MicrophoneSetupNote.swift */; };
+		D1F58DE8921CDE4ED5DB520A /* ScreenCoverControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1208FC98A724F436A312CA81 /* ScreenCoverControl.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -319,6 +331,16 @@
 		68E1A7F02ADBEF02DD70ABB8 /* FileSaver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/FileSaver.swift"; sourceTree = SOURCE_ROOT; };
 		A6A1323B1E7549FDB25CB1D4 /* MacFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/MacFiles.swift"; sourceTree = SOURCE_ROOT; };
 		C90226FDD84F8FA3E5A5C224 /* SharedJobView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/SharedJobView.swift"; sourceTree = SOURCE_ROOT; };
+		42D745A9E467126FF35697E8 /* MicrophoneSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/MicrophoneSetup.swift"; sourceTree = SOURCE_ROOT; };
+		0C9C7ED5483B598F4C30FBED /* MicrophoneSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/MicrophoneSetupView.swift"; sourceTree = SOURCE_ROOT; };
+		52E0727B30BFB50B36497356 /* ScreenCover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/ScreenCover.swift"; sourceTree = SOURCE_ROOT; };
+		521E5DFDE7F872137AEAD186 /* ScreenCoverControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/ScreenCoverControls.swift"; sourceTree = SOURCE_ROOT; };
+		13EB15F404D5932ED2873012 /* ScreenCoverFeature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/ScreenCoverFeature.swift"; sourceTree = SOURCE_ROOT; };
+		49BF62E35DBAD7FF888DCB89 /* ScreenCoverWindows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/ScreenCoverWindows.swift"; sourceTree = SOURCE_ROOT; };
+		3ACC53A5781C9C5E9241918D /* MicrophoneSetupMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/MicrophoneSetupMessage.swift"; sourceTree = SOURCE_ROOT; };
+		45C558A65975C39073DC6E4E /* ScreenCoverMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/ScreenCoverMessage.swift"; sourceTree = SOURCE_ROOT; };
+		8F49F78993B955E9B0BB47F7 /* MicrophoneSetupNote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/MicrophoneSetupNote.swift"; sourceTree = SOURCE_ROOT; };
+		1208FC98A724F436A312CA81 /* ScreenCoverControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ScreenCoverControl.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -371,6 +393,8 @@
 				68E1A7F02ADBEF02DD70ABB8 /* FileSaver.swift */,
 				A6A1323B1E7549FDB25CB1D4 /* MacFiles.swift */,
 				C90226FDD84F8FA3E5A5C224 /* SharedJobView.swift */,
+				8F49F78993B955E9B0BB47F7 /* MicrophoneSetupNote.swift */,
+				1208FC98A724F436A312CA81 /* ScreenCoverControl.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -417,6 +441,12 @@
 				8CE07EE4D9544081C66F7454 /* HostFileControls.swift */,
 				EC3E8A1976A73C9066A92CF4 /* HostJobControls.swift */,
 				429A2EFCBE5FD4029655D412 /* SharedJob.swift */,
+				42D745A9E467126FF35697E8 /* MicrophoneSetup.swift */,
+				0C9C7ED5483B598F4C30FBED /* MicrophoneSetupView.swift */,
+				52E0727B30BFB50B36497356 /* ScreenCover.swift */,
+				521E5DFDE7F872137AEAD186 /* ScreenCoverControls.swift */,
+				13EB15F404D5932ED2873012 /* ScreenCoverFeature.swift */,
+				49BF62E35DBAD7FF888DCB89 /* ScreenCoverWindows.swift */,
 			);
 			path = Host;
 			sourceTree = "<group>";
@@ -484,6 +514,8 @@
 				8B0126C50F1A0090ABF3A7BF /* SharingEndMessage.swift */,
 				D0D394E494AE32BEEBC9B2E4 /* MacAccessMessages.swift */,
 				2B81B79E7A7BFB8B72991EF0 /* FileTransfer.swift */,
+				3ACC53A5781C9C5E9241918D /* MicrophoneSetupMessage.swift */,
+				45C558A65975C39073DC6E4E /* ScreenCoverMessage.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -772,6 +804,10 @@
 				3B681354EC028039EE4CFD97 /* FileSaver.swift in Sources */,
 				3B9447212E58156C7606172E /* MacFiles.swift in Sources */,
 				D09E3AC9E3908A09F070E61D /* SharedJobView.swift in Sources */,
+				9F478CC4C99F099BDD16B7A1 /* MicrophoneSetupMessage.swift in Sources */,
+				E54DF3AAC4AC83E6F1E173C8 /* ScreenCoverMessage.swift in Sources */,
+				CAF2B9B7BC985AA1CBDB056C /* MicrophoneSetupNote.swift in Sources */,
+				D1F58DE8921CDE4ED5DB520A /* ScreenCoverControl.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -822,6 +858,14 @@
 				6016C74B529AF6D8BD79317D /* HostJobControls.swift in Sources */,
 				EE5E259F35FC1AB1E56E0BEE /* SharedJob.swift in Sources */,
 				1D5997CD1B9FAAFDDF3E515D /* FileTransfer.swift in Sources */,
+				5B453C75DCA65AECC8C5B7E0 /* MicrophoneSetup.swift in Sources */,
+				FE6DCAF3144F5AB5C7B61708 /* MicrophoneSetupView.swift in Sources */,
+				0C1573860537D06ECD735DF8 /* ScreenCover.swift in Sources */,
+				4DA9FBC0E5CB6EB4B86B5FAD /* ScreenCoverControls.swift in Sources */,
+				898678781DA60BA49F30FAB9 /* ScreenCoverFeature.swift in Sources */,
+				368C285C0439EBA43BC4C5B5 /* ScreenCoverWindows.swift in Sources */,
+				276BA5CC59E22FC657BF1F6A /* MicrophoneSetupMessage.swift in Sources */,
+				DCF5AA0D855C7C4DE849F38C /* ScreenCoverMessage.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

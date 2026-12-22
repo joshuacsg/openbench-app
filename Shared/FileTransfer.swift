@@ -96,6 +96,9 @@ enum SharedJobRequest: Codable, Equatable, Sendable {
     case refresh
     case requestFile(id: UUID)
     case showWindow(id: UUID)
+
+    /// Changes something on the Mac, so it needs a Mac that takes input.
+    var acts: Bool { if case .showWindow = self { true } else { false } }
 }
 
 enum SharedJobReply: Codable, Equatable, Sendable {

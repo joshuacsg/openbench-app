@@ -9,7 +9,18 @@ private enum MacAccessViewerTests {
         try await menus()
         try await selection()
         try await controls()
+        acting()
         print("Viewer accessibility feature checks passed")
+    }
+
+    /// Only these wait for a Mac that takes input. Looking and letting go never do.
+    static func acting() {
+        let id = UUID()
+        precondition(MenuSearchMessage.Request.run(id: id, token: id).acts && !MenuSearchMessage.Request.search(id: id, query: "x").acts)
+        precondition(TextSelectionMessage.Request.adjust(id: id, token: id, sequence: 1, edge: .end, unit: .word, forward: true).acts)
+        precondition(!TextSelectionMessage.Request.begin(id: id).acts && !TextSelectionMessage.Request.end(token: id).acts)
+        precondition(NearbyControlsMessage.Request.press(id: id, token: id).acts)
+        precondition(!NearbyControlsMessage.Request.find(id: id, displayID: 1, x: nil, y: nil).acts)
     }
 
     static func data<Value: Encodable>(_ value: Value) throws -> Data { try JSONEncoder().encode(value) }
