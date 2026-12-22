@@ -341,18 +341,30 @@ private final class CompanionSessionTests {
         let last = SharingPeriod(defaults: defaults) { true }
         let closing = HostSharingDeadline(period: last)
         var stopped = false
-        last.onExpire = { stopped = true; last.end() }
+        last.onExpire = { [self] in stopped = true; last.end(); host.stop() }
+        let (sizes, restores) = (displays.sizes, displays.restores)
+        try await startAudio()
         closing.attached(feature.currentReply!)
         closing.receive(Data("{\"watch\":true}".utf8))
         last.begin(resuming: true)
         try await wait("last warning") { end.banner != nil }
         try await wait("end of sharing") { stopped }
         try check(end.ended && end.endsAt == nil, "the viewer didn't hear why")
-        viewer.pause()
+        // Everything the pairing gave is off, and nothing listens for more.
+        try check(host.stopped && !host.isListening && !displays.isAdaptive, "still sharing after the end")
+        try await wait("viewer offline") { viewer.state == .offline }
+        try checkSilent()
         try check(end.ended, "the reason disappeared with the link")
-        try await wait("paused host") { !host.connected }
+        viewer.stop()
         viewer.onFeature(SharingEndMessage.feature, nil)
+
+        // Hand the next test a running host with the display it expects.
+        host.start(certificateURL: certificate)
+        try await wait("listener") { host.boundPort != nil }
+        Loopback.port = host.boundPort
         try await attach()
+        try await startWorkspace()
+        (displays.sizes, displays.restores) = (sizes, restores)
     }
 
     func lostDevice() async throws {
