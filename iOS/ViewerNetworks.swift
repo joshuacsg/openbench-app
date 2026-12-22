@@ -91,8 +91,12 @@ struct ViewerNetworks: View {
 
     private func verify(_ address: String) {
         Task {
+            let before = routes.mac?.routes.count ?? 0
             await routes.approve(address)
             if let problem = routes.problem { VoiceOver.say(problem.text) }
+            else if let added = routes.mac, added.routes.count > before, let route = added.routes.last {
+                VoiceOver.say(String(localized: "Verified \(route.address)"))
+            }
         }
     }
 
