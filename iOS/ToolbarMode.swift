@@ -26,6 +26,18 @@ enum ToolbarMode: String, CaseIterable {
         if used { defaults.set(true, forKey: hintKey) }
         return mode
     }
+
+    /// Room above the picture. On a compact width the full toolbar has two rows.
+    func inset(compactWidth: Bool, collapsed: Bool) -> CGFloat {
+        collapsed ? 0 : (compactWidth && self != .essential ? 104 : 58)
+    }
+
+    /// What More would take from the picture. A temporary Mac display leaves this
+    /// out of its shape, because a new shape rebuilds it and restarts the stream.
+    func reserve(compactWidth: Bool, collapsed: Bool) -> CGFloat {
+        Self.all.inset(compactWidth: compactWidth, collapsed: collapsed) -
+            inset(compactWidth: compactWidth, collapsed: collapsed)
+    }
 }
 
 /// Everything the stream toolbar can hold, leading to trailing.
@@ -42,6 +54,13 @@ enum ToolbarPart: Hashable {
         let monitor: [Self] = monitorAttached ? [.externalDisplay] : []
         if mode == .essential { return monitor + [.status] + stop + [.keyboard, .send, .more, .close] }
         return [.displays, .streamSettings] + monitor + [.status] + stop + [.actions, .hide, .close]
+    }
+
+    /// Goes with any text that sends people to this part, when the short toolbar
+    /// that new viewers start with leaves it out.
+    var direction: String? {
+        let short = Self.visible(mode: .essential, sharingMedia: true, monitorAttached: true, collapsed: false)
+        return short.contains(self) ? nil : String(localized: "With the short toolbar, tap More (…) first.")
     }
 }
 

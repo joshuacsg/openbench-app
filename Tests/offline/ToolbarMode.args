@@ -1,3 +1,5 @@
 Shared/SavedHosts.swift
 iOS/ToolbarMode.swift
+iOS/ViewerInputDeck.swift
+iOS/ViewerCompanion.swift
 Tests/ToolbarModeTests.swift

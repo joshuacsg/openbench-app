@@ -34592,61 +34592,61 @@
         }
       }
     },
-    "While connected, open Controls to adjust the pointer, keyboard and clipboard. Tap the connection status for paired features." : {
+    "While connected, open Controls to adjust the pointer, keyboard and clipboard. With the short toolbar, tap More (…) first. Tap the connection status for paired features." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Öffne während der Verbindung „Steuerung“, um Zeiger, Tastatur und Zwischenablage anzupassen. Tippe auf den Verbindungsstatus, um die Funktionen für gekoppelte Geräte zu nutzen."
+            "value" : "Öffne während der Verbindung „Steuerung“, um Zeiger, Tastatur und Zwischenablage anzupassen. Tippe bei der kurzen Symbolleiste zuerst auf „Mehr“ (…). Tippe auf den Verbindungsstatus, um die Funktionen für gekoppelte Geräte zu nutzen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "While connected, open Controls to adjust the pointer, keyboard and clipboard. Tap the connection status for paired features."
+            "value" : "While connected, open Controls to adjust the pointer, keyboard and clipboard. With the short toolbar, tap More (…) first. Tap the connection status for paired features."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Una vez conectado, abre «Controles» para ajustar el puntero, el teclado y el portapapeles. Toca el estado de la conexión para acceder a las funciones del dispositivo enlazado."
+            "value" : "Una vez conectado, abre «Controles» para ajustar el puntero, el teclado y el portapapeles. Con la barra de herramientas corta, toca antes Más (…). Toca el estado de la conexión para acceder a las funciones del dispositivo enlazado."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Une fois la connexion établie, ouvrez « Commandes » pour régler le pointeur, le clavier et le presse-papiers. Touchez l’état de la connexion pour accéder aux fonctions liées au jumelage."
+            "value" : "Une fois la connexion établie, ouvrez « Commandes » pour régler le pointeur, le clavier et le presse-papiers. Avec la barre d’outils courte, touchez d’abord Plus (…). Touchez l’état de la connexion pour accéder aux fonctions liées au jumelage."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "कनेक्ट होने पर पॉइंटर, कीबोर्ड और क्लिपबोर्ड की सेटिंग्ज़ बदलने के लिए “कंट्रोल” खोलें। पेयर करने पर मिलने वाली सुविधाओं के लिए कनेक्शन की स्थिति पर टैप करें।"
+            "value" : "कनेक्ट होने पर पॉइंटर, कीबोर्ड और क्लिपबोर्ड की सेटिंग्ज़ बदलने के लिए “कंट्रोल” खोलें। छोटे टूलबार में पहले “और” (…) पर टैप करें। पेयर करने पर मिलने वाली सुविधाओं के लिए कनेक्शन की स्थिति पर टैप करें।"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Una volta stabilita la connessione, apri “Controlli” per regolare il puntatore, la tastiera e gli appunti. Tocca lo stato della connessione per accedere alle funzioni disponibili con l’abbinamento."
+            "value" : "Una volta stabilita la connessione, apri “Controlli” per regolare il puntatore, la tastiera e gli appunti. Con la barra strumenti breve, tocca prima Altro (…). Tocca lo stato della connessione per accedere alle funzioni disponibili con l’abbinamento."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "接続中に「コントロール」を開くと、ポインタ、キーボード、クリップボードの設定を変更できます。ペアリングで使える機能にアクセスするには、接続状況をタップしてください。"
+            "value" : "接続中に「コントロール」を開くと、ポインタ、キーボード、クリップボードの設定を変更できます。短いツールバーでは、先に「その他」(…) をタップします。ペアリングで使える機能にアクセスするには、接続状況をタップしてください。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Após a conexão, abra “Controles” para ajustar o cursor, o teclado e a área de transferência. Toque no status da conexão para acessar os recursos disponíveis após o emparelhamento."
+            "value" : "Após a conexão, abra “Controles” para ajustar o cursor, o teclado e a área de transferência. Com a barra de ferramentas curta, toque primeiro em Mais (…). Toque no status da conexão para acessar os recursos disponíveis após o emparelhamento."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "连接后，打开“控制”可调整指针、键盘和剪贴板设置。轻点连接状态可使用配对后才有的功能。"
+            "value" : "连接后，打开“控制”可调整指针、键盘和剪贴板设置。使用精简工具栏时，请先轻点“更多”(…)。轻点连接状态可使用配对后才有的功能。"
           }
         }
       }
@@ -34706,6 +34706,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "指针位于文件夹上时，用双指轻点任意位置。"
+          }
+        }
+      }
+    },
+    "With the short toolbar, tap More (…) first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe bei der kurzen Symbolleiste zuerst auf „Mehr“ (…)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With the short toolbar, tap More (…) first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con la barra de herramientas corta, toca antes Más (…)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec la barre d’outils courte, touchez d’abord Plus (…)."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "छोटे टूलबार में पहले “और” (…) पर टैप करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con la barra strumenti breve, tocca prima Altro (…)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短いツールバーでは、先に「その他」(…) をタップします。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Com a barra de ferramentas curta, toque primeiro em Mais (…)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用精简工具栏时，请先轻点“更多”(…)。"
           }
         }
       }

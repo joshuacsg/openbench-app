@@ -15,10 +15,12 @@ struct ReleaseNote: Identifiable {
     let id: String
     let title: String
     let detail: String
+    /// The part of the stream toolbar that `detail` points to.
+    var toolbar: ToolbarPart?
     var tags: [Tag] = []
 
     func matches(_ term: String) -> Bool {
-        ([title, detail] + tags.map(\.title)).contains { $0.localizedStandardContains(term) }
+        ([title, detail, toolbar?.direction].compactMap { $0 } + tags.map(\.title)).contains { $0.localizedStandardContains(term) }
     }
 }
 
@@ -38,7 +40,8 @@ struct Release: Identifiable {
 
 enum ReleaseNotes {
     // Newest first. A change that adds something people can see adds its entry
-    // in the same commit. Say where to find it, and keep the latest six releases.
+    // in the same commit. Say where to find it, naming the toolbar part so that
+    // people with the short toolbar get there too. Keep the latest six releases.
     static var all: [Release] { [
         Release(id: "29", year: 2026, month: 12, notes: [
             ReleaseNote(id: "pair", title: String(localized: "Pair Mac"),
@@ -46,23 +49,31 @@ enum ReleaseNotes {
             ReleaseNote(id: "practice", title: String(localized: "Practice gestures"),
                         detail: String(localized: "In Settings, try clicking, dragging and scrolling without connecting.")),
             ReleaseNote(id: "keys", title: String(localized: "Mac keys"),
-                        detail: String(localized: "Tap Mac in the toolbar for letters, arrows and modifiers such as Command. Drag the handle to resize them.")),
+                        detail: String(localized: "Tap Mac in the toolbar for letters, arrows and modifiers such as Command. Drag the handle to resize them."),
+                        toolbar: .actions),
             ReleaseNote(id: "trackpad", title: String(localized: "Separate trackpad"),
-                        detail: String(localized: "Turn it on in the toolbar or in Controls to aim without covering the picture.")),
+                        detail: String(localized: "Turn it on in the toolbar or in Controls to aim without covering the picture."),
+                        toolbar: .actions),
             ReleaseNote(id: "overview", title: String(localized: "Overview and zoom"),
-                        detail: String(localized: "Tap the map in the toolbar to zoom in, then drag on the overview to move around.")),
+                        detail: String(localized: "Tap the map in the toolbar to zoom in, then drag on the overview to move around."),
+                        toolbar: .actions),
             ReleaseNote(id: "shortcuts", title: String(localized: "Shortcuts for each app"),
-                        detail: String(localized: "Tap the Command symbol in the toolbar to search, pin and edit shortcuts. A paired Mac adds the menus of its active app.")),
+                        detail: String(localized: "Tap the Command symbol in the toolbar to search, pin and edit shortcuts. A paired Mac adds the menus of its active app."),
+                        toolbar: .actions),
             ReleaseNote(id: "send", title: String(localized: "Send photos, files and dictation"),
-                        detail: String(localized: "Open the paperclip menu while connected. You review everything before it’s sent.")),
+                        detail: String(localized: "Open the paperclip menu while connected. You review everything before it’s sent."),
+                        toolbar: .send),
             ReleaseNote(id: "adaptive", title: String(localized: "Adaptive display"),
                         detail: String(localized: "Tap the connection status to add a temporary display sized for this screen. The Mac must support virtual displays."),
+                        toolbar: .status,
                         tags: [.pairing]),
             ReleaseNote(id: "audio", title: String(localized: "Listen to Mac audio"),
                         detail: String(localized: "Tap the connection status to play your Mac’s sound here. Quiet on Mac needs macOS 14.2 or later."),
+                        toolbar: .status,
                         tags: [.pairing]),
             ReleaseNote(id: "monitor", title: String(localized: "External monitor"),
                         detail: String(localized: "Connect a monitor to your iPad, then use the monitor menu in the toolbar to rotate or arrange displays."),
+                        toolbar: .externalDisplay,
                         tags: [.iPad]),
             ReleaseNote(id: "watch", title: String(localized: "Apple Watch controls"),
                         detail: String(localized: "Allow them in Settings, then change slides or open Mission Control from your wrist."),
@@ -97,6 +108,9 @@ struct ReleaseNotesView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(note.title).font(.headline)
                         Text(note.detail).font(.subheadline).foregroundStyle(.secondary)
+                        if let direction = note.toolbar?.direction {
+                            Text(direction).font(.subheadline).foregroundStyle(.secondary)
+                        }
                         ForEach(note.tags, id: \.self) { tag in
                             Text(tag.title)
                                 .font(.caption.weight(.semibold))

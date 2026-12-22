@@ -587,14 +587,15 @@ struct StreamView: View {
     @AppStorage(ToolbarMode.key) private var toolbarMode = ToolbarMode.all
     @AppStorage(ToolbarMode.hintKey) private var hintShown = false
     @State private var pictureSize: CGSize = .zero
+    @State private var displayArea: CGSize = .zero
     private var topInset: CGFloat {
-        compactChrome ? 0 : (hSizeClass == .compact && toolbarMode != .essential ? 104 : 58)
+        toolbarMode.inset(compactWidth: hSizeClass == .compact, collapsed: compactChrome)
     }
     private var trackpadMode: Bool { profile.trackpad }
 
     private var adaptiveRequest: AdaptiveRequest? {
         guard !monitorAttached else { return nil }
-        return AdaptiveRequest(size: pictureSize, longEdge: profile.displaySize,
+        return AdaptiveRequest(size: displayArea, longEdge: profile.displaySize,
                                followsViewport: profile.followViewport)
     }
 
@@ -763,7 +764,10 @@ struct StreamView: View {
             } else {
                 ViewerWorkspace(profile: $profile, showKeys: showKeys, systemKeyboard: showKeyboard,
                                 session: session, input: inputManager, surfaces: inputSurfaces, cursor: cursor,
-                                scale: $viewportScale, offset: $viewportOffset) {
+                                scale: $viewportScale, offset: $viewportOffset,
+                                toolbarReserve: toolbarMode.reserve(compactWidth: hSizeClass == .compact,
+                                                                    collapsed: compactChrome),
+                                displayArea: $displayArea) {
                     videoStack.onGeometryChange(for: CGSize.self) { $0.size } action: { size in
                         pictureSize = size
                         viewportOffset = minimapOffset(for: viewportOffset, scale: viewportScale)

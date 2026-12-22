@@ -56,7 +56,7 @@ Open **Controls** for tracking speed, drag lock, pointer following, separate pad
 
 The display button selects an individual monitor or the combined desktop when more than one is available. FastPort remembers the selection and can fall back to a display name after the Mac assigns a new ID. On iPad, the external display controls also support using the device as the input surface for another screen.
 
-In **Mac companion**, choose **Start adaptive display** on a supported Mac. Pick a long edge of 960, 1120, 1280 or 1440 points. A smaller desktop makes text larger. **Match the viewer’s shape** adjusts to the space available after opening controls or rotating. Turn it off for a 16∶10 desktop. External monitor arrangements and adaptive displays are separate modes.
+In **Mac companion**, choose **Start adaptive display** on a supported Mac. Pick a long edge of 960, 1120, 1280 or 1440 points. A smaller desktop makes text larger. **Match the viewer’s shape** adjusts to the space available after opening Mac keys or the trackpad, hiding controls or rotating. **More** and **Fewer controls** don’t resize it. The short toolbar can leave narrow bars above and below the picture instead. Turn it off for a 16∶10 desktop. External monitor arrangements and adaptive displays are separate modes.
 
 - Creating or resizing this monitor briefly restarts streaming. Audio stops and requires an explicit restart. The viewer reconnects and selects the temporary screen once the host reports it.
 - Use **Move focused window** for the selected or next display. This requires macOS Accessibility. Only supported windows can move. **Show keyboard for text fields** also requires a supported focus context. Secure fields are excluded.

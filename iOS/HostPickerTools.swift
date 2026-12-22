@@ -360,7 +360,7 @@ private struct ConnectionGuide: View {
                 Text("Turn off Streaming before showing a code. Pair Mac adds audio, Mac commands and a temporary display. Start Streaming again after pairing.")
             }
             Section("Controls") {
-                Text("While connected, open Controls to adjust the pointer, keyboard and clipboard. Tap the connection status for paired features.")
+                Text("While connected, open Controls to adjust the pointer, keyboard and clipboard. With the short toolbar, tap More (…) first. Tap the connection status for paired features.")
             }
         }
         .navigationTitle("Connection guide")

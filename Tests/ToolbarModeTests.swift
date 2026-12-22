@@ -9,6 +9,45 @@ enum ToolbarModeTests {
         store.removePersistentDomain(forName: suite)
     }
 
+    /// The Mac rebuilds a temporary display and restarts the stream when the
+    /// request changes, so it must be the same under all three toolbars.
+    static func moreKeepsDisplayShape() -> Int {
+        var checked = 0, pictureChanged = false
+        // Safe-area sizes of small to large phones, both ways up, and an iPad.
+        for size in [CGSize(width: 320, height: 548), CGSize(width: 375, height: 647), CGSize(width: 390, height: 763),
+                     CGSize(width: 430, height: 839), CGSize(width: 667, height: 375), CGSize(width: 750, height: 369),
+                     CGSize(width: 1024, height: 1322)] {
+            let compact = size.width < 1000
+            for collapsed in [false, true] {
+                for pad: CGFloat? in [nil, 90, 186, 500] {
+                    for keys: CGFloat? in [nil, 165, 244, 420] {
+                        // Global top of the docked system keyboard.
+                        for keyboardTop: CGFloat? in [nil, size.height - 160, size.height - 300] {
+                            func request(_ mode: ToolbarMode, reserve: Bool = true) -> AdaptiveRequest? {
+                                let inset = mode.inset(compactWidth: compact, collapsed: collapsed)
+                                let room = InputDeckGeometry.available(
+                                    CGSize(width: size.width - 16, height: size.height - inset - 8),
+                                    keyboardTop: keyboardTop.map { $0 - inset },
+                                    reserve: reserve ? mode.reserve(compactWidth: compact, collapsed: collapsed) : 0)
+                                let deck = InputDeckGeometry(size: room, padHeight: pad, keysHeight: keys)
+                                return AdaptiveRequest(size: deck.video, longEdge: 1280, followsViewport: true)
+                            }
+                            let full = request(.all)
+                            precondition(request(.essential) == full && request(.expanded) == full)
+                            // People who already had the full toolbar see no change.
+                            precondition(request(.all, reserve: false) == full)
+                            if request(.essential, reserve: false) != full { pictureChanged = true }
+                            checked += 1
+                        }
+                    }
+                }
+            }
+        }
+        // Without the reserve, these same layouts do ask the Mac for a new display.
+        precondition(pictureChanged)
+        return checked
+    }
+
     @MainActor static func main() {
         // The key below is the one the saved-host store really writes.
         defaults { store in
@@ -67,6 +106,8 @@ enum ToolbarModeTests {
                      == [.status, .keyboard, .send, .more, .close])
         precondition(ToolbarPart.visible(mode: .all, sharingMedia: true, monitorAttached: true, collapsed: false)
                      == [.displays, .streamSettings, .externalDisplay, .status, .mediaStop, .actions, .hide, .close])
+        let shapes = moreKeepsDisplayShape()
         print("First use, upgrades, damaged values and \(combinations) toolbar combinations passed")
+        print("More and Fewer controls kept the temporary display's shape in \(shapes) layouts")
     }
 }
