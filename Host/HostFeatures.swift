@@ -3,5 +3,6 @@
 @MainActor
 enum HostFeatures {
     static func install(on companion: HostCompanion, manager: HostManager) {
+        RemoteCheckWindow.shared.install(on: companion, manager: manager)
     }
 }

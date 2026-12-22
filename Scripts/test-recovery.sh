@@ -12,5 +12,6 @@ cat Tests/RecoverySession.swift >> "$work/Session.swift"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     -module-cache-path "$work/cache" -parse-as-library \
     "$work/Session.swift" Shared/{InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
+    Shared/{ConnectionRoute,FailureStage,SupportReport,FailureRecorder}.swift \
     -o "$work/recovery"
 "$work/recovery"

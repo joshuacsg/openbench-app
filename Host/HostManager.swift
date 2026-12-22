@@ -45,6 +45,7 @@ final class HostManager: ObservableObject {
     private var certificateURL: URL?
     @Published private(set) var exitingProcesses = Set<ObjectIdentifier>()
     private var process: Process?
+    var enginePID: pid_t? { process.flatMap { $0.isRunning ? $0.processIdentifier : nil } }
     private var outputPipe: Pipe?
 
     // MARK: - Quality / performance settings (persisted)

@@ -59,6 +59,8 @@ public final class StreamSession: ObservableObject {
     /// Live peer identification only. Neither value is evidence of trust.
     @Published public private(set) var remoteHostIP: String?
     @Published public private(set) var connectedPeerFingerprint: String?
+    /// Route and typed error of the current connection. Fed by handleState.
+    let facts = ConnectionFacts()
 
     @Published public var stats = StreamStats()
     @Published public var rttMs: Int? = nil
@@ -718,6 +720,7 @@ public final class StreamSession: ObservableObject {
 
     private func handleState(_ newState: NWConnection.State, on conn: NWConnection) {
         guard conn === pixelConnection else { return }
+        facts.observe(newState, on: conn)
         switch newState {
         case .ready:
             guard state == .connecting else { return }

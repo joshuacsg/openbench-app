@@ -519,6 +519,9 @@ private struct ConnectionFeedback: View {
                 Image(systemName: "wifi.exclamationmark").font(.title)
                 Text(name).font(.headline)
                 Text(message).font(.callout).foregroundStyle(.secondary)
+#if os(iOS)
+                SupportReportPrompt()
+#endif
                 if let date = session.retryDate {
                     TimelineView(.periodic(from: .now, by: 1)) { value in
                         let seconds = max(0, Int(ceil(date.timeIntervalSince(value.date))))
@@ -695,8 +698,12 @@ struct StreamView: View {
             .sheet(isPresented: $showCompanion) {
                 CompanionSettings(companion: companion, profile: $profile, name: host.displayName,
                                   displays: session.availableDisplays, request: adaptiveRequest,
-                                  monitorAttached: monitorAttached)
+                                  monitorAttached: monitorAttached,
+                                  check: RemoteCheckSource(session: session, input: inputManager, mac: host.name,
+                                                           displayID: selectedDisplayID ?? (session.availableDisplays.count == 1
+                                                               ? session.availableDisplays.first?.id : nil)))
             }
+            .modifier(FailureRecording(companion: companion, session: session))
             .onChange(of: viewerPhase) { _, phase in
                 if phase != .active { watchPreviewEnabled = false }
                 if phase == .background {

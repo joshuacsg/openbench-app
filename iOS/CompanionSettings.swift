@@ -7,11 +7,14 @@ struct CompanionSettings: View {
     let displays: [DisplayInfo]
     let request: AdaptiveRequest?
     let monitorAttached: Bool
+    let check: RemoteCheckSource
 
+    @EnvironmentObject private var recorder: FailureRecorder
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingForget = false
     @State private var quiet = false
     @State private var asDefault = false
+    @State private var report: FailureRecord?
 
     var body: some View {
         NavigationStack {
@@ -28,6 +31,7 @@ struct CompanionSettings: View {
                             .font(.callout).foregroundStyle(.orange)
                     }
                 }
+                if companion.state != .unpaired && companion.state != .missingCertificate { remoteCheck }
                 if companion.ready {
                     workspace
                     app
@@ -77,6 +81,29 @@ struct CompanionSettings: View {
                 Text("Check that pairing is enabled on the Mac and that TCP port 9003 is reachable. If the Mac revoked access, pair again.")
             }
             Button("Try again") { companion.retryNow() }
+            Button("Prepare report…") {
+                report = companion.state.failure.map(recorder.record) ?? recorder.last
+            }
+            .navigationDestination(isPresented: Binding(get: { report != nil }, set: { if !$0 { report = nil } })) {
+                SupportReportView(record: report)
+            }
+        }
+    }
+
+    private var remoteCheck: some View {
+        Section {
+            NavigationLink {
+                RemoteCheckView(source: check, companion: companion)
+            } label: {
+                Label("Remote check", systemImage: "checklist")
+            }
+            .disabled(monitorAttached)
+        } footer: {
+            if monitorAttached {
+                Text("Disconnect your external monitor to run the check.")
+            } else {
+                Text("Before you leave, test this route to your Mac with one tap and one word.")
+            }
         }
     }
 

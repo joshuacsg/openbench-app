@@ -177,6 +177,7 @@ struct HostApp: App {
                 VirtualDisplayStatusView(virtualDisplay: hostManager.virtualDisplay)
                 HostCompanionControls(companion: hostManager.companion, clipboard: hostManager.sharedText,
                                       streaming: hostManager.isRunning || !hostManager.exitingProcesses.isEmpty)
+                RemoteCheckButton(manager: hostManager, companion: hostManager.companion)
 
                 Divider()
 
