@@ -212,18 +212,19 @@ struct ExternalTrackpadSurface: View {
     var profile: ViewerProfile
     var surfaces: NSHashTable<InputCaptureView>
     var showKeyboard: Bool
+    var holdBarInset: CGFloat = 0
 
     @StateObject private var keyboard = DockedKeyboardTracker()
 
     var body: some View {
         GeometryReader { geo in
             let height = surfaceHeight(in: geo.frame(in: .global))
-            VStack(spacing: 8) {
+            RoomHoldPad(held: controller.room.state.engaged, barInset: holdBarInset) {
+                RoomHoldBar(controller: controller)
+            } preview: {
                 // Nobody can steer a screen that only shows a held picture.
-                if controller.room.state.engaged {
-                    RoomPreview(controller: controller, abovePad: true)
-                        .frame(height: height * 0.55)
-                }
+                RoomPreview(controller: controller, abovePad: true)
+            } pad: {
                 surface
             }
                 .frame(height: height)

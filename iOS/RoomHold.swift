@@ -10,8 +10,10 @@ struct RoomHold: Equatable, Sendable {
         /// The picture the room was showing, if it could be kept.
         case hold(captured: Bool)
         case preview, keepHolding
-        /// "Show this to the room", with proof of a current picture.
-        case confirm(current: Bool)
+        /// "Show this to the room". The tap waits for proof of a current picture.
+        case ask
+        /// The proof for one tap. An answer to a withdrawn tap does nothing.
+        case confirm(request: Int, current: Bool)
         /// The room's own renderer drew a frame.
         case drawn
         case resumeTimedOut
@@ -32,6 +34,9 @@ struct RoomHold: Equatable, Sendable {
     /// current frame is ready.
     private(set) var resuming = false
     private(set) var attached = false
+    /// The tap still waiting for its proof. Leaving the preview withdraws it.
+    private(set) var asking: Int?
+    private var asked = 0
 
     var output: Output { engaged ? (hasImage ? .image : .black) : .live }
 
@@ -48,18 +53,29 @@ struct RoomHold: Equatable, Sendable {
             previewing = engaged
         case .keepHolding:
             previewing = false
+            asking = nil
             resuming = false
-        case .confirm(let current):
+        case .ask:
+            guard engaged, previewing, attached, !resuming, asking == nil else { return }
+            asked += 1
+            asking = asked
+        case .confirm(let request, let current):
+            guard request == asking else { return }
+            asking = nil
             if engaged, previewing, attached, current { resuming = true }
         case .drawn:
             if resuming { release() }
-        case .resumeTimedOut, .streamLost, .background:
+        case .resumeTimedOut:
+            resuming = false
+        case .streamLost, .background:
+            asking = nil
             resuming = false
         case .imageLost:
             hasImage = false
         case .displayRemoved:
             attached = false
             hasImage = false
+            asking = nil
             resuming = false
         case .displayReturned:
             attached = true
@@ -74,6 +90,7 @@ struct RoomHold: Equatable, Sendable {
         engaged = false
         hasImage = false
         previewing = false
+        asking = nil
         resuming = false
     }
 }

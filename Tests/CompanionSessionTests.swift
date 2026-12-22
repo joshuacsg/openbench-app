@@ -55,6 +55,14 @@ final class KeyClicks {
     var isMuted = false
 }
 
+/// Records what a forgotten pairing asks to delete. The real store is on disk.
+@MainActor
+final class ViewReferenceStore {
+    static let shared = ViewReferenceStore()
+    var forgotten: [[String]] = []
+    func forget(address: String, name: String) { forgotten.append([address, name]) }
+}
+
 @MainActor
 final class InputManager {
     var events: [String] = []
@@ -422,6 +430,7 @@ private final class CompanionSessionTests {
                   viewer.device.emit != nil && host.source.emit != nil && host.sink.active &&
                   host.sink.starts.last == true && viewer.status.quiet == viewer.status.supportsQuiet &&
                   host.source.quiet == viewer.status.quiet && KeyClicks.shared.isMuted, "audio controls")
+        try check(AudioDesk.shared.active == [.listening, .microphone], "audio in use without a claim")
     }
 
     func checkSilent() throws {
@@ -431,6 +440,7 @@ private final class CompanionSessionTests {
         }
         try check(!viewer.listening && !viewer.sharingMicrophone && !viewer.device.playing &&
                   viewer.device.emit == nil && !KeyClicks.shared.isMuted, "viewer still recording or playing")
+        try check(AudioDesk.shared.active.isEmpty, "a finished use still holds the audio desk")
         try check(!host.sink.active && host.source.emit == nil && !host.source.quiet, "host still routing audio")
     }
 
@@ -451,8 +461,35 @@ private final class CompanionSessionTests {
         }
         try check(viewer.device.emit == nil && !host.sink.active && !viewer.status.defaultInput &&
                   viewer.listening && KeyClicks.shared.isMuted, "microphone loss affected playback")
+        try check(AudioDesk.shared.active == [.listening], "a lost microphone still holds the audio desk")
         host.source.onInterruption?(nil)
         try await wait("source interruption") { !viewer.listening && !viewer.status.listening }
+        try checkSilent()
+        try await recording()
+    }
+
+    /// A recording on this device keeps the Mac's audio off, and dictation stops playback.
+    func recording() async throws {
+        let desk = AudioDesk.shared, starts = viewer.device.starts
+        try check(desk.claim(.narration, by: self, stop: {}), "nothing else was using audio")
+        viewer.notice = nil
+        viewer.setListening(true, quiet: false)
+        try check(!viewer.listening && !viewer.device.playing && viewer.notice != nil, "played over a recording")
+        viewer.notice = nil
+        viewer.setMicrophone(true, useAsDefault: false)
+        try check(!viewer.sharingMicrophone && viewer.notice != nil, "opened the microphone over a recording")
+        try await Task.sleep(for: .milliseconds(200))
+        try check(viewer.device.starts == starts && host.source.emit == nil && !viewer.status.listening,
+                  "a refused start reached the microphone or the Mac")
+        desk.release(.narration, by: self)
+        try checkSilent()
+
+        viewer.setListening(true, quiet: false)
+        try await wait("listening after the recording") { viewer.status.listening }
+        try check(desk.claim(.dictation, by: self, stop: {}) && !viewer.listening && !viewer.device.playing,
+                  "dictation left the Mac playing")
+        desk.release(.dictation, by: self)
+        try await wait("Mac told to stop") { !viewer.status.listening && host.source.emit == nil }
         try checkSilent()
     }
 
@@ -559,7 +596,10 @@ private final class CompanionSessionTests {
         try await wait("host termination") { host.stopped && viewer.state == .offline }
         try checkCleared(.offline)
         try check(displays.restores == 4, "termination did not restore exactly once")
+        viewer.macName = "Studio"
         viewer.forget()
+        try check(ViewReferenceStore.shared.forgotten == [[Loopback.address, "Studio"]],
+                  "a forgotten pairing kept its remembered view")
         host.revoke()
         try checkCleared(.unpaired)
         try check(!host.enabled && MemoryDefaults.standard.values.isEmpty &&

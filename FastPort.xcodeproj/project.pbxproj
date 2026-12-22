@@ -104,6 +104,8 @@
 		6C01DF6208ADF79EEE7A929A /* NarrationWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2629C9C4BB17C99B85ED6996 /* NarrationWriter.swift */; };
 		C2133195320051B898EA92A6 /* NarrationRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB02ED54F679D1DC94CD5576 /* NarrationRecorder.swift */; };
 		17EA07F53B5912E019C7D013 /* NarrationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E99663C5B8460A4A03C1157 /* NarrationView.swift */; };
+		A27546FB78F1812EF8805FFC /* RoomHoldPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21A3968C4C5EFD88CABE9CAF /* RoomHoldPad.swift */; };
+		7BC7DF72C4FB2809CEED8D56 /* RoomHoldViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B49D26A0B84D332433BCCDE2 /* RoomHoldViews.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -236,6 +238,8 @@
 		2629C9C4BB17C99B85ED6996 /* NarrationWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/NarrationWriter.swift"; sourceTree = SOURCE_ROOT; };
 		FB02ED54F679D1DC94CD5576 /* NarrationRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/NarrationRecorder.swift"; sourceTree = SOURCE_ROOT; };
 		1E99663C5B8460A4A03C1157 /* NarrationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/NarrationView.swift"; sourceTree = SOURCE_ROOT; };
+		21A3968C4C5EFD88CABE9CAF /* RoomHoldPad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/RoomHoldPad.swift"; sourceTree = SOURCE_ROOT; };
+		B49D26A0B84D332433BCCDE2 /* RoomHoldViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/RoomHoldViews.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -321,6 +325,8 @@
 				2629C9C4BB17C99B85ED6996 /* NarrationWriter.swift */,
 				FB02ED54F679D1DC94CD5576 /* NarrationRecorder.swift */,
 				1E99663C5B8460A4A03C1157 /* NarrationView.swift */,
+				21A3968C4C5EFD88CABE9CAF /* RoomHoldPad.swift */,
+				B49D26A0B84D332433BCCDE2 /* RoomHoldViews.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -637,6 +643,8 @@
 				6C01DF6208ADF79EEE7A929A /* NarrationWriter.swift in Sources */,
 				C2133195320051B898EA92A6 /* NarrationRecorder.swift in Sources */,
 				17EA07F53B5912E019C7D013 /* NarrationView.swift in Sources */,
+				A27546FB78F1812EF8805FFC /* RoomHoldPad.swift in Sources */,
+				7BC7DF72C4FB2809CEED8D56 /* RoomHoldViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

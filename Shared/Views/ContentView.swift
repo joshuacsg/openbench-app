@@ -761,7 +761,8 @@ struct StreamView: View {
                     inputManager: inputManager,
                     profile: profile,
                     surfaces: inputSurfaces,
-                    showKeyboard: showKeyboard && pillSession.videoReady
+                    showKeyboard: showKeyboard && pillSession.videoReady,
+                    holdBarInset: compactChrome ? (hSizeClass == .compact ? 60 : 8) : 0
                 )
                 .padding(.horizontal, 8)
                 .padding(.top, topInset)
