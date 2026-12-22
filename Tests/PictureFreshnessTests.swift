@@ -1,7 +1,9 @@
 import Foundation
 
-/// A synthetic Mac, network and glass around the real state machine. Time
-/// moves in the session's 50 ms ticks. Capture times use the Mac's clock.
+/// A synthetic Mac, network and glass around the real state machine. Frames
+/// land in 5 ms steps, and the session looks every 50 ms. Capture times use the
+/// Mac's clock. "Current" means that encoder and path are current. Whether the
+/// Mac still captures its display cannot be told apart here or in the app.
 private struct Bench {
     static let clockGap: TimeInterval = 81_234.5
     var freshness = PictureFreshness()
@@ -12,6 +14,10 @@ private struct Bench {
     /// Drop this request, by its number since the last answer.
     var lost: (Int) -> Bool = { _ in false }
     var typing = false
+    /// A button or key stays down without moving.
+    var holding = false
+    /// Fragments of an answer keep coming and never complete a frame.
+    var partial = false
 
     private(set) var probes = 0
     private(set) var holds: [TimeInterval] = []
@@ -19,6 +25,7 @@ private struct Bench {
     private var inFlight: [(at: TimeInterval, captured: TimeInterval)] = []
     private var unanswered = 0
     private var lastPing: TimeInterval = 0
+    private var step = 0
 
     init(rtt: TimeInterval = 0.02, hostClock: Bool = true) {
         self.rtt = rtt
@@ -45,10 +52,9 @@ private struct Bench {
 
     /// Control traffic keeps flowing whatever happens to the video.
     mutating func advance(_ seconds: TimeInterval) {
-        for _ in 0..<Int((seconds / 0.05).rounded()) {
-            now += 0.05
-            if now - lastPing >= 2 { pong() }
-            if typing { freshness.input(at: now) }
+        for _ in 0..<Int((seconds / 0.005).rounded()) {
+            now += 0.005
+            step += 1
             while let next = inFlight.first, next.at <= now {
                 inFlight.removeFirst()
                 if videoAlive {
@@ -56,15 +62,54 @@ private struct Bench {
                     unanswered = 0
                 }
             }
-            switch freshness.tick(at: now, rtt: rtt) {
-            case .probe:
-                probes += 1
-                unanswered += 1
-                if !lost(unanswered) { inFlight.append((now + rtt + 0.03, now + rtt / 2)) }
+            guard step.isMultiple(of: 10) else { continue }
+            if now - lastPing >= 2 { pong() }
+            if typing { use() }
+            if freshness.isHeld { everHeld = true }
+            let arriving = partial && freshness.firstProbe.map { now - $0 > rtt } ?? false
+            switch freshness.tick(at: now, rtt: rtt, arriving: arriving, holding: holding) {
+            case .probe: ask()
             case .hold: holds.append(now)
             case nil: break
             }
         }
+    }
+    private(set) var everHeld = false
+
+    /// 30 ms to encode, decode and reach the glass, plus the round trip.
+    private mutating func ask() {
+        probes += 1
+        unanswered += 1
+        if !lost(unanswered) { inFlight.append((now + rtt + 0.03, now + rtt / 2)) }
+    }
+
+    /// What the session does when a finger, pointer or key goes down.
+    mutating func use() {
+        if freshness.input(at: now) == .probe { ask() }
+    }
+
+    /// The gate's answer for an action now.
+    mutating func act() -> Bool {
+        use()
+        return freshness.acceptsInput
+    }
+
+    mutating func tapResume() -> Bool {
+        let probing = freshness.firstProbe
+        let asked = freshness.resume(at: now)
+        if asked, freshness.firstProbe != probing { ask() }
+        return asked
+    }
+
+    /// How long after the last presentation an action still got through.
+    mutating func acceptedFor() -> TimeInterval {
+        let last = freshness.lastProof
+        var latest = last
+        for _ in 0..<2_000 {
+            advance(0.005)
+            if freshness.lastProof == last, act() { latest = now }
+        }
+        return latest - last
     }
 }
 
@@ -79,6 +124,12 @@ private enum PictureFreshnessTests {
         clocks()
         awayAndBack()
         slowLink()
+        oldProofs()
+        deadPictureAtEveryRoundTrip()
+        firstTaps()
+        heldStill()
+        coveredAndReturned()
+        gate()
         print("PictureFreshness checks passed")
     }
 
@@ -143,7 +194,7 @@ private enum PictureFreshnessTests {
                 bench.lost = lost
                 bench.typing = typing
                 bench.advance(30 * 60)
-                precondition(bench.holds.isEmpty && bench.freshness.acceptsInput, "False hold: \(name)")
+                precondition(bench.holds.isEmpty && bench.freshness.isOpen, "False hold: \(name)")
                 print("30 simulated minutes of a still desktop, \(name)\(typing ? ", constant input" : ""): "
                       + "0 holds, \(bench.probes) requests")
             }
@@ -173,18 +224,35 @@ private enum PictureFreshnessTests {
         bench.advance(3)
         precondition(bench.freshness.canResume && !bench.freshness.acceptsInput, "The picture alone resumed input")
         bench.typing = false
-        bench.advance(30)
-        precondition(bench.freshness.canResume && bench.holds.count == 1)
+        // The offer stays true for as long as it is shown.
+        for _ in 0..<600 {
+            bench.advance(0.05)
+            precondition(bench.freshness.canResume && bench.holds.count == 1, "The Resume offer came and went")
+            precondition(bench.now - bench.freshness.lastProof <= PictureFreshness.acceptedAge)
+        }
         // It froze again behind the Resume button.
         bench.videoAlive = false
-        bench.advance(7)
-        precondition(!bench.freshness.canResume && !bench.freshness.resume(at: bench.now))
+        bench.advance(1.55)
+        precondition(!bench.freshness.canResume && !bench.tapResume(), "Resume was offered on an old picture")
         bench.videoAlive = true
         bench.advance(3)
-        precondition(bench.freshness.resume(at: bench.now) && bench.freshness.acceptsInput)
+        // It freezes in the moment of the tap. The hold stays.
+        bench.videoAlive = false
+        precondition(bench.tapResume() && bench.freshness.isResuming && !bench.freshness.acceptsInput)
+        precondition(!bench.tapResume(), "A second tap asked twice")
+        bench.advance(PictureFreshness.acceptedAge + 0.1)
+        precondition(bench.freshness.isHeld && !bench.freshness.isResuming && !bench.freshness.canResume)
+        // The next current picture offers it again, and that tap works.
+        bench.videoAlive = true
+        bench.advance(2)
+        precondition(bench.freshness.canResume && bench.freshness.isHeld, "Resumed by itself after a failed tap")
+        precondition(bench.tapResume() && !bench.freshness.acceptsInput, "Resumed on a picture from before the tap")
+        let tapped = bench.now
+        while bench.freshness.isHeld { bench.advance(0.005); precondition(bench.now - tapped < 0.2) }
+        precondition(bench.freshness.lastProof > tapped && bench.freshness.acceptsInput)
         bench.advance(60)
         precondition(bench.holds.count == 1)
-        print("Resume needs a frame presented after the hold and a tap")
+        print("Resume needs a tap and a frame presented after that tap")
     }
 
     static func lateAndOldFrames() {
@@ -252,7 +320,7 @@ private enum PictureFreshnessTests {
         bench.freshness.suspend()
         let requests = bench.probes
         bench.advance(600)
-        precondition(bench.probes == requests && bench.holds.isEmpty && !bench.freshness.acceptsInput)
+        precondition(bench.probes == requests && bench.holds.isEmpty && !bench.act() && bench.probes == requests)
         // Back: blocked until a picture was shown, without a Resume prompt.
         bench.freshness.begin(at: bench.now, probeNow: true)
         precondition(!bench.freshness.acceptsInput)
@@ -272,7 +340,9 @@ private enum PictureFreshnessTests {
         bench.freshness.begin(at: bench.now)
         bench.advance(1)
         precondition(!bench.freshness.acceptsInput && bench.freshness.canResume)
-        precondition(bench.freshness.resume(at: bench.now) && bench.freshness.acceptsInput)
+        precondition(bench.tapResume())
+        bench.advance(0.1)
+        precondition(bench.freshness.acceptsInput)
         print("Background, return and reconnect keep their own rules")
     }
 
@@ -290,9 +360,207 @@ private enum PictureFreshnessTests {
             if freshness.tick(at: now, rtt: 0.05, arriving: arriving) == .probe { probe = probe ?? now }
             precondition(!freshness.isHeld)
         }
+        precondition(!freshness.acceptsInput, "A slow answer kept an old picture usable")
         // Fragments that never add up to a frame still end in a hold.
         while now < 5 { now += 0.05; _ = freshness.tick(at: now, rtt: 0.05, arriving: true) }
         precondition(freshness.isHeld)
-        print("A slow answer gets time, an endless one does not")
+
+        // An answer slower than the accepted age: refused meanwhile, no hold, then open again.
+        var bench = Bench(rtt: 0.05)
+        bench.advance(3)
+        bench.videoAlive = false
+        bench.partial = true
+        bench.advance(2)
+        precondition(!bench.act() && bench.holds.isEmpty, "An answer still arriving was called a freeze")
+        bench.present(captured: bench.now - 0.9)
+        precondition(bench.act())
+        // The same fragments without an end.
+        let last = bench.now
+        bench.advance(6)
+        precondition(bench.holds.count == 1 && bench.holds[0] - last < 5 && !bench.act())
+        print("A slow answer gets time, an endless one does not, and neither lets old pictures take input")
+    }
+
+    /// The auditor's two cases, step by step.
+    static func oldProofs() {
+        let clock = HostClock()
+        var idle = PictureFreshness()
+        idle.begin(at: 0)
+        for tick in 20...300 {
+            let time = Double(tick) / 20
+            if tick % 20 == 0 { idle.presented(captureUs: UInt64(tick * 50_000), at: time, clock: clock, rtt: 0.02) }
+            _ = idle.tick(at: time, rtt: 0.02)
+        }
+        precondition(idle.acceptsInput)
+        for tick in 301...380 { _ = idle.tick(at: Double(tick) / 20, rtt: 0.02) }
+        precondition(!idle.acceptsInput, "An action 4 s after the last picture was accepted")
+
+        var hold = PictureFreshness()
+        hold.begin(at: 0)
+        hold.presented(captureUs: 1_000_000, at: 1, clock: clock, rtt: 0.02)
+        hold.input(at: 1.01)
+        for tick in 21...50 { _ = hold.tick(at: Double(tick) / 20, rtt: 0.02) }
+        precondition(hold.isHeld)
+        hold.presented(captureUs: 3_000_000, at: 3, clock: clock, rtt: 0.02)
+        precondition(hold.canResume)
+        for tick in 61...100 { _ = hold.tick(at: Double(tick) / 20, rtt: 0.02) }
+        precondition(!hold.resume(at: 5) && !hold.acceptsInput && hold.isHeld, "Resumed on a picture from 2 s ago")
+
+        // Even without a single tick in between.
+        var late = PictureFreshness()
+        late.begin(at: 0)
+        late.presented(captureUs: 1_000_000, at: 1, clock: clock, rtt: 0.02)
+        precondition(late.input(at: 2.6) == .probe && !late.acceptsInput, "The first action did not ask at once")
+        late.presented(captureUs: 2_650_000, at: 2.65, clock: clock, rtt: 0.02)
+        precondition(late.input(at: 2.7) == nil && late.acceptsInput)
+        print("An old proof opens neither the gate nor a hold")
+    }
+
+    static func deadPictureAtEveryRoundTrip() {
+        var report: [String] = []
+        for rtt in [0.005, 0.05, 0.1, 0.15, 0.3, 0.6, 1, 1.9] {
+            var slowest = 0.0
+            for offset in 0..<20 {
+                var bench = Bench(rtt: rtt)
+                bench.typing = true
+                bench.advance(3 + Double(offset) * 0.045)
+                bench.videoAlive = false
+                slowest = max(slowest, bench.acceptedFor())
+                precondition(bench.holds.count == 1 && !bench.freshness.acceptsInput)
+            }
+            precondition(slowest <= PictureFreshness.acceptedAge + 0.0001, "\(rtt) s RTT accepted input for \(slowest) s")
+            report.append(String(format: "%.0f ms %.2f s", rtt * 1000, slowest))
+        }
+        // One Pong was held up just before the path died.
+        var bench = Bench(rtt: 0.05)
+        bench.typing = true
+        bench.advance(3)
+        bench.rtt = 1.9
+        bench.videoAlive = false
+        precondition(bench.acceptedFor() <= PictureFreshness.acceptedAge + 0.0001, "A slow Pong stretched the limit")
+        // Nor does a round trip make an old frame current.
+        var old = Bench(rtt: 1.9)
+        old.freshness.begin(at: old.now)
+        precondition(!old.present(captured: old.now - 1.6))
+        print("Input on a dead picture ended after: " + report.joined(separator: ", "))
+    }
+
+    /// Taps in a healthy session on a still desktop that sends nothing by itself.
+    static func firstTaps() {
+        for rtt in [0.005, 0.05, 0.15] {
+            // Down, then recognized 60 to 140 ms later.
+            func tap(_ bench: inout Bench, _ index: Int) -> Bool {
+                bench.use()
+                bench.advance(0.06 + Double(index * 7 % 17) * 0.005)
+                return bench.act()
+            }
+            var bench = Bench(rtt: rtt)
+            var reading = 0, rested = 0, keys = 0
+            for index in 0..<200 {
+                bench.advance(2 + Double(index * 13 % 80) * 0.1) // Every 2 to 10 s
+                if !tap(&bench, index) { reading += 1 }
+            }
+            for index in 0..<200 {
+                bench.advance(40 + Double(index * 13 % 200) * 0.05)
+                if !tap(&bench, index) { rested += 1 }
+                bench.advance(0.5)
+                precondition(tap(&bench, index), "The second try was refused too")
+            }
+            for index in 0..<200 {
+                bench.advance(40 + Double(index * 13 % 200) * 0.05)
+                if !bench.act() { keys += 1 }
+            }
+            precondition(bench.holds.isEmpty)
+            precondition(reading == 0, "\(reading) taps lost while reading at \(rtt) s")
+            if rtt < 0.01 { precondition(rested == 0, "\(rested) first taps lost") }
+            print(String(format: "%.0f ms RTT: discarded %d of 200 taps every 2 to 10 s, %d of 200 first taps and "
+                         + "%d of 200 first keys after 40 to 50 s of rest", rtt * 1000, reading, rested, keys))
+        }
+    }
+
+    static func heldStill() {
+        var bench = Bench(rtt: 0.05)
+        bench.advance(1)
+        bench.use()
+        bench.holding = true
+        for _ in 0..<(120 * 20) {
+            bench.advance(0.05)
+            precondition(bench.freshness.acceptsInput, "Checking relaxed while a button was held")
+        }
+        bench.videoAlive = false
+        let last = bench.lastPresented
+        bench.advance(3)
+        precondition(bench.holds.count == 1 && bench.holds[0] - last <= 1.85, "\(bench.holds) \(last)")
+        print(String(format: "A button held still for 2 minutes is dropped %.2f s after the last picture",
+                     bench.holds[0] - last))
+    }
+
+    static func coveredAndReturned() {
+        var bench = Bench()
+        bench.advance(2)
+        // Shown again. What was decoded meanwhile was never seen.
+        bench.freshness.uncovered(at: bench.now)
+        precondition(!bench.freshness.isOpen && !bench.freshness.acceptsInput)
+        precondition(!bench.present(captured: bench.now - 5), "A frame from under the cover counted")
+        bench.advance(0.15)
+        precondition(bench.freshness.acceptsInput && !bench.everHeld)
+        // A callback from before the return.
+        bench.freshness.suspend()
+        bench.advance(60)
+        bench.freshness.begin(at: bench.now, probeNow: true)
+        precondition(!bench.freshness.presented(captureUs: bench.hostUs(bench.now - 60), at: bench.now - 60,
+                                                clock: HostClock(), rtt: 0.02), "A presentation from before the return counted")
+        precondition(!bench.freshness.isOpen)
+        print("Uncovering and returning start without proof")
+    }
+
+    /// One refused part refuses the rest. Releases always pass.
+    static func gate() {
+        var gate = InputGate()
+        func key(_ name: String, _ pressed: Bool) -> ControlMessage { .keyEvent(key: name, modifiers: 0, pressed: pressed) }
+        func button(_ pressed: Bool) -> ControlMessage { .mouseButton(button: 0, pressed: pressed) }
+        func scroll(_ phase: TrackpadPhase) -> ControlMessage { .trackpadScroll(dx: 0, dy: 1, phase: phase, vx: 9, vy: 9) }
+        func pen(_ phase: UInt8, _ id: UInt64 = 7) -> StylusSampleData {
+            StylusSampleData(strokeId: id, seq: 1, phase: phase, x: 1, y: 1, pressure: 1, tiltX: 0, tiltY: 0,
+                             predicted: false, timestampUs: 1)
+        }
+        let move = ControlMessage.mouseMove(x: 1, y: 1, absolute: true)
+        // The picture is checked between the move and the press of one tap.
+        precondition(!gate.admits(move, open: false, at: 1) && !gate.admits(button(true), open: true, at: 1),
+                     "Clicked where the pointer is not")
+        precondition(gate.admits(button(false), open: false, at: 1))
+        precondition(gate.admits(move, open: true, at: 1) && gate.admits(button(true), open: true, at: 1))
+        // W without its Command.
+        precondition(!gate.admits(key("Meta", true), open: false, at: 2) && !gate.admits(key("w", true), open: true, at: 2.1))
+        precondition(gate.admits(key("w", false), open: true, at: 2.2) && gate.admits(key("Meta", false), open: false, at: 2.3))
+        precondition(gate.admits(key("w", true), open: true, at: 2.4) && gate.admits(key("w", false), open: false, at: 2.5))
+        // A window that lost focus never reports the release.
+        precondition(!gate.admits(key("Meta", true), open: false, at: 3) && gate.admits(key("a", true), open: true, at: 7))
+        precondition(gate.admits(key("a", false), open: true, at: 7))
+        // Middles and ends of gestures that never started.
+        precondition(!gate.admits(scroll(.began), open: false, at: 8) && !gate.admits(scroll(.changed), open: true, at: 8)
+                     && !gate.admits(scroll(.ended), open: true, at: 8))
+        precondition(!gate.admits(pen(1), open: false, at: 8) && !gate.admits(pen(2), open: true, at: 8)
+                     && !gate.admits(pen(3), open: true, at: 8))
+        precondition(!gate.admits(.trackpadGesture(kind: .smartMagnify, phase: .ended, delta: 0, velocity: 0), open: false, at: 8),
+                     "A new smart zoom passed as a release")
+        func zoom(_ open: Bool, _ time: TimeInterval) -> Bool {
+            gate.admits(.trackpadGesture(kind: .smartMagnify, phase: .ended, delta: 0, velocity: 0), open: open, at: time)
+        }
+        precondition(!zoom(true, 8.03) && !zoom(true, 8.09), "The repeat of a refused smart zoom got through")
+        precondition(zoom(true, 8.5) && zoom(true, 8.53))
+        // Everything down when the picture freezes is over, and owed to the Mac.
+        precondition(gate.admits(scroll(.began), open: true, at: 9) && gate.admits(pen(1), open: true, at: 9))
+        precondition(gate.admits(pen(1, 8), open: true, at: 9) && gate.admits(pen(3, 8), open: true, at: 9.5))
+        gate.freeze(at: 10)
+        precondition(gate.down.isEmpty && gate.owed == [.button(0), .scroll, .stroke(7), .stroke(8), .key("a")], "\(gate.owed)")
+        precondition(gate.admits(scroll(.cancelled), open: false, at: 10) && gate.admits(pen(4), open: false, at: 10)
+                     && gate.admits(button(false), open: false, at: 10))
+        precondition(!gate.admits(pen(2), open: true, at: 11) && !gate.admits(scroll(.changed), open: true, at: 11),
+                     "The old gesture went on after Resume")
+        precondition(gate.admits(pen(1, 9), open: true, at: 12) && gate.admits(pen(2, 9), open: true, at: 12))
+        gate.settle()
+        precondition(gate.owed.isEmpty && gate.down == [.stroke(9)])
+        print("A refused start refuses the rest, releases always pass")
     }
 }

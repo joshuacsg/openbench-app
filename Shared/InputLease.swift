@@ -6,6 +6,9 @@ struct InputLease: Codable, Equatable, Sendable {
     static let feature = "input-lease"
     static let renewal: Duration = .milliseconds(250)
     static let lifetime: Duration = .milliseconds(1_500)
+    /// For something no longer listed. The stream's own release and its
+    /// repeats take about 150 ms, and a new press is listed within one renewal.
+    static let grace: Duration = .milliseconds(600)
 
     var buttons: [UInt8] = []
     /// Key names as the stream sends them.

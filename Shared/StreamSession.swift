@@ -62,15 +62,42 @@ public final class StreamSession: ObservableObject {
         case waiting
         /// A current picture is back. Input stays off until `resumeInput()`.
         case ready
+        /// Resume was tapped. One more current frame ends the hold.
+        case checking
     }
+    /// Counts actions refused only because the picture had aged. For a hint.
+    @Published public private(set) var staleRefusals = 0
 
-    /// The one gate for new input. Every reason to refuse stands on its own.
-    /// Add another line here, not a second check at the call sites.
+    /// The lasting reasons to refuse input. Each stands on its own, and ending
+    /// one never ends another. Add another line here, not a second check at the
+    /// call sites. Controls on screen follow this. Sending asks `admitInput()`.
     public var acceptsNewInput: Bool {
         guard videoReady else { return false }
         guard pictureCurrent, inputHold == nil else { return false }
         return true
     }
+
+    /// The one gate for an action happening now: no lasting reason, and a frame
+    /// was presented within `PictureFreshness.acceptedAge`. Otherwise the action
+    /// is dropped, never queued, and a frame is requested at once.
+    func admitInput(hint: Bool = true) -> Bool {
+        expectInput()
+        if acceptsNewInput, freshness.acceptsInput { return true }
+        // A hold and a lost picture already say so on screen.
+        if hint, videoReady, inputHold == nil { staleRefusals &+= 1 }
+        return false
+    }
+
+    /// A finger, pointer or key went down. Ask now, so that a current picture is
+    /// here by the time a tap is recognized.
+    func expectInput() {
+        let now = ProcessInfo.processInfo.systemUptime
+        checkFreshness(at: now)
+        if freshness.input(at: now) == .probe { pipeline.withLock { $0.probePicture() } }
+    }
+
+    /// Someone is writing or choosing something to send, so keep checking.
+    public var isComposing = false
     /// One-based scheduled/in-progress retry. Zero on a fresh dial or ready.
     @Published public private(set) var retryAttempt: Int = 0
     /// Wall-clock deadline for countdown UI, nil unless a retry is scheduled.
@@ -186,6 +213,12 @@ public final class StreamSession: ObservableObject {
     // Proof that the picture is current. All times are system uptime.
     private var freshness = PictureFreshness()
     private var hostClock = HostClock()
+    /// After a return, frames may have waited since before it. None of them
+    /// counts until a ping sent on the return was answered.
+    private var awaitsReturnPong = false
+    private var gate = InputGate()
+    private var lastStylus: StylusSampleData?
+    private(set) var keepsHold = false
     private var freshnessTimer: Timer?
 
     /// Whether a sheet or another window covers the picture, so it may never
@@ -275,6 +308,11 @@ public final class StreamSession: ObservableObject {
         var recent: [UInt64] = []
         var presented: (captureUs: UInt64, time: TimeInterval)?
         var covered = false
+
+        mutating func forgetFrames() {
+            recent = []
+            presented = nil
+        }
 
         mutating func present(_ captureUs: UInt64, at time: TimeInterval) {
             guard recent.contains(captureUs) else { return }
@@ -437,6 +475,8 @@ public final class StreamSession: ObservableObject {
                 guard let frame = output.withLockUnchecked({ $0.record(size, captureUs: ts, on: conn) }) else { return }
                 let generation = frame.generation
                 if frame.resize {
+                    // It may reach the glass before the main actor gets here.
+                    let decoded = ProcessInfo.processInfo.systemUptime
                     Task { @MainActor [weak self] in
                         guard let self, self.pixelConnection === conn, !self.isDecodePaused,
                               output.withLock({ $0.generation == generation }) else { return }
@@ -444,7 +484,7 @@ public final class StreamSession: ObservableObject {
                         if !self.hasVideoFrame {
                             self.hasVideoFrame = true
                             if !self.isBackgrounded {
-                                self.freshness.begin(at: ProcessInfo.processInfo.systemUptime)
+                                self.freshness.begin(at: decoded)
                             }
                         }
                     }
@@ -524,14 +564,20 @@ public final class StreamSession: ObservableObject {
             guard let self else { timer.invalidate(); return }
             MainActor.assumeIsolated {
                 guard self.pixelConnection === conn, self.state == .connected, !self.isBackgrounded else { return }
-                let nonce = UInt64.random(in: 0...UInt64.max)
-                self.pendingPingNonce = nonce
-                self.pendingPingTime = ProcessInfo.processInfo.systemUptime
-                self.sendControl(.ping(nonce: nonce))
+                self.sendPing()
             }
         }
         RunLoop.main.add(timer, forMode: .common)
         pingTimer = timer
+        // The first answer brings the Mac's clock and the round trip.
+        sendPing()
+    }
+
+    private func sendPing() {
+        let nonce = UInt64.random(in: 0...UInt64.max)
+        pendingPingNonce = nonce
+        pendingPingTime = ProcessInfo.processInfo.systemUptime
+        sendControl(.ping(nonce: nonce))
     }
 
     private func handlePong(_ nonce: UInt64, hostUs: UInt64? = nil, received: TimeInterval = 0) {
@@ -542,6 +588,11 @@ public final class StreamSession: ObservableObject {
             pipeline.withLock { $0.receiveRttMs = UInt32(clamping: rtt) }
             pendingPingNonce = nil
             pendingPingTime = nil
+            if awaitsReturnPong {
+                awaitsReturnPong = false
+                // Without the Mac's clock nothing dates the frames so far.
+                if hostClock.offset == nil { output.withLock { $0.forgetFrames() } }
+            }
         }
         onPong?(nonce)
     }
@@ -580,41 +631,73 @@ public final class StreamSession: ObservableObject {
         let covered = isPictureCovered?() ?? false
         if covered != pictureCovered {
             pictureCovered = covered
-            output.withLock { $0.covered = covered }
-            if !covered { freshness.input(at: now) }
+            output.withLock {
+                $0.covered = covered
+                if !covered { $0.presented = nil }
+            }
+            // Decoded frames did while nobody could see them. No longer.
+            if !covered { freshness.uncovered(at: now) }
         }
-        let presented = output.withLock { state in
+        let presented = awaitsReturnPong ? nil : output.withLock { state in
             defer { state.presented = nil }
             return state.presented
         }
         // Assume a slow path until the first pong.
         let rtt = Double(rttMs ?? 300) / 1000
-        if let presented {
-            freshness.presented(captureUs: presented.captureUs, at: presented.time, clock: hostClock, rtt: rtt)
+        if let presented,
+           freshness.presented(captureUs: presented.captureUs, at: presented.time, clock: hostClock, rtt: rtt) {
+            // The path works again. Say once more what is no longer held.
+            repeatReleases()
         }
         let arriving = freshness.firstProbe.map { probe in
             pipeline.withLock { $0.isAnswering(since: probe, now: now) }
         } ?? false
-        if freshness.tick(at: now, rtt: rtt, arriving: arriving) == .probe {
-            pipeline.withLock { $0.probePicture() }
+        switch freshness.tick(at: now, rtt: rtt, arriving: arriving, holding: isComposing || !gate.down.isEmpty) {
+        case .probe: pipeline.withLock { $0.probePicture() }
+        case .hold: gate.freeze(at: now)
+        case nil: break
         }
+        if freshness.isOpen, !gate.owed.isEmpty { gate.settle() }
         publishFreshness()
     }
 
     /// Close the gate before anyone reacts to the hold.
     private func publishFreshness() {
-        if pictureCurrent != freshness.acceptsInput { pictureCurrent = freshness.acceptsInput }
-        let hold: InputHold? = freshness.isHeld ? (freshness.canResume ? .ready : .waiting) : nil
+        if pictureCurrent != freshness.isOpen { pictureCurrent = freshness.isOpen }
+        let hold: InputHold? = !freshness.isHeld ? nil
+            : freshness.isResuming ? .checking : freshness.canResume ? .ready : .waiting
         if inputHold != hold { inputHold = hold }
     }
 
-    /// Only for a deliberate tap on Resume. Does nothing unless a current
-    /// frame was presented after the hold began and is still current.
+    /// Only for a deliberate tap on Resume. It asks for a frame, and the hold
+    /// ends when a current one was presented after the tap. If none comes, the
+    /// hold stays and Resume can be tapped again.
     public func resumeInput() {
         let now = ProcessInfo.processInfo.systemUptime
         checkFreshness(at: now)
         guard freshness.resume(at: now) else { return }
+        repeatReleases()
+        pipeline.withLock { $0.probePicture() }
         publishFreshness()
+    }
+
+    /// The releases sent when a hold began may have gone into a dead path. The
+    /// Mac would keep dragging. Send them again for as long as the hold lasts.
+    private func repeatReleases() {
+        for item in gate.owed {
+            switch item {
+            case .button(let button): sendControl(.mouseButton(button: button, pressed: false))
+            case .key(let key): sendControl(.keyEvent(key: key, modifiers: 0, pressed: false))
+            case .scroll: sendControl(.trackpadScroll(dx: 0, dy: 0, phase: .cancelled, vx: 0, vy: 0))
+            case .gesture(let kind): sendControl(.trackpadGesture(kind: kind, phase: .cancelled, delta: 0, velocity: 0))
+            case .stroke(let id):
+                guard var cancel = lastStylus, cancel.strokeId == id else { continue }
+                cancel.phase = 4
+                cancel.predicted = false
+                cancel.seq &+= 1
+                transmit(cancel)
+            }
+        }
     }
 
     private func startReceivePipeline(on conn: NWConnection) {
@@ -738,9 +821,12 @@ public final class StreamSession: ObservableObject {
             foregroundProbe = now
             hostClock = HostClock() // Either clock can stop during sleep.
             if videoReady {
-                output.withLock { $0.presented = nil }
+                // A frame from before may still wait for the screen.
+                output.withLock { $0.forgetFrames() }
+                awaitsReturnPong = true
                 freshness.begin(at: now, probeNow: true)
             }
+            if let conn = pixelConnection { startPingLoop(on: conn) }
         case .disconnected:
             break
         }
@@ -793,8 +879,9 @@ public final class StreamSession: ObservableObject {
             reconnectDelay = 0.5
             retryAttempt = 0
             resolvedEndpoint = nil
-            forgetHold()
+            if !keepsHold { forgetHold() }
         }
+        keepsHold = false
         state = .connecting
         guard !isBackgrounded else { return }
 
@@ -895,8 +982,7 @@ public final class StreamSession: ObservableObject {
             $0.generation &+= 1
             $0.canvas = .zero
             $0.lastThumbnailTime = 0
-            $0.recent = []
-            $0.presented = nil
+            $0.forgetFrames()
         }
         // A hold already on screen outlives this. See PictureFreshness.suspend.
         freshness.suspend()
@@ -908,17 +994,26 @@ public final class StreamSession: ObservableObject {
     }
 
     public func disconnect() {
+        standDown()
+        forgetHold()
+    }
+
+    /// Close the connection for now. A hold the person saw is still there on
+    /// the next `connect`, and still needs Resume.
+    func standDown() {
         lastEndpoint = nil
         lastHostName = ""
         retryAttempt = 0
         stopTransport()
-        forgetHold()
+        keepsHold = true
         state = .disconnected
     }
 
     /// A deliberate new or closed connection starts without a hold.
     private func forgetHold() {
+        keepsHold = false
         freshness = PictureFreshness()
+        gate = InputGate()
         publishFreshness()
     }
 
@@ -933,6 +1028,8 @@ public final class StreamSession: ObservableObject {
         watchdog?.invalidate()
         watchdog = nil
         foregroundProbe = nil
+        awaitsReturnPong = false
+        gate.freeze(at: ProcessInfo.processInfo.systemUptime)
         let old = pixelConnection
         pixelConnection = nil
         cancelClipboardTransfer()
@@ -1025,7 +1122,7 @@ public final class StreamSession: ObservableObject {
 
     public func sendClipboardBlob(_ blob: ClipboardBlobData, onComplete: ((Bool) -> Void)? = nil) {
         // A paused session still carries files for the picture on a monitor.
-        guard attachment == nil, !isBackgrounded, state == .connected, isDecodePaused || acceptsNewInput,
+        guard attachment == nil, !isBackgrounded, state == .connected, isDecodePaused || admitInput(),
               !blob.data.isEmpty, blob.data.count <= ClipboardBlobData.maxBytes,
               blob.filename.utf8.count + blob.uti.utf8.count <= 64 * 1024 - 30,
               let fingerprint = connectedPeerFingerprint,
@@ -1126,8 +1223,13 @@ public final class StreamSession: ObservableObject {
     /// mouse events (no pressure) when the pen connection is down so
     /// the Pencil always draws something.
     public func sendStylusSample(_ sample: StylusSampleData) {
-        guard acceptsNewInput || sample.phase == 3 || sample.phase == 4 else { return }
-        if acceptsNewInput { freshness.input(at: ProcessInfo.processInfo.systemUptime) }
+        let open = admitInput(hint: sample.phase == 1)
+        guard gate.admits(sample, open: open, at: ProcessInfo.processInfo.systemUptime) else { return }
+        lastStylus = sample
+        transmit(sample)
+    }
+
+    private func transmit(_ sample: StylusSampleData) {
         if penReady, let conn = penConnection {
             conn.send(content: sample.encodeWire(), completion: .idempotent)
             return
@@ -1147,22 +1249,35 @@ public final class StreamSession: ObservableObject {
     // MARK: - Control message send
 
     /// A first responder can still deliver hardware events behind a SwiftUI
-    /// overlay. Allow pending releases through, including after display changes.
+    /// overlay. Pending releases always pass, including after display changes.
     func acceptsViewerInput(_ message: ControlMessage) -> Bool {
-        if acceptsNewInput { return true }
-        guard state == .connected else { return false }
-        switch message {
-        case .mouseButton(_, false), .keyEvent(_, _, false): return true
-        case .trackpadScroll(_, _, let phase, _, _), .trackpadGesture(_, let phase, _, _):
-            return phase == .ended || phase == .cancelled
-        default: return false
-        }
+        let open = admitInput(hint: message.startsAction)
+        let admitted = gate.admits(message, open: open, at: ProcessInfo.processInfo.systemUptime)
+        if open, !admitted, message.startsAction { staleRefusals &+= 1 }
+        return admitted && state == .connected
     }
 
-    func sendViewerInput(_ message: ControlMessage) {
-        guard acceptsViewerInput(message) else { return }
-        if acceptsNewInput { freshness.input(at: ProcessInfo.processInfo.systemUptime) }
+    /// What this viewer holds down on the Mac, for the paired Mac to let go of
+    /// if the viewer vanishes. A pen stroke is a held left button.
+    var heldInput: (buttons: [UInt8], keys: [String]) {
+        var buttons: Set<UInt8> = [], keys: [String] = []
+        for item in gate.down {
+            switch item {
+            case .button(let button): buttons.insert(button)
+            case .key(let key): keys.append(key)
+            case .stroke: buttons.insert(0)
+            case .scroll, .gesture: break
+            }
+        }
+        return (buttons.sorted(), keys.sorted())
+    }
+
+    /// Returns whether it was sent. A refused action is gone, so keep a draft.
+    @discardableResult
+    func sendViewerInput(_ message: ControlMessage) -> Bool {
+        guard acceptsViewerInput(message) else { return false }
         sendControl(message)
+        return true
     }
 
     /// Serialise `message` to JSON, prepend the 0x02 type byte, and send

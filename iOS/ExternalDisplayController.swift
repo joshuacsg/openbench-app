@@ -412,7 +412,13 @@ final class ExternalDisplayController: ObservableObject {
             controlRepeater.cancelAll()
             livenessTask?.cancel()
             hasBeenLive = false
-            if monitorSession.state != .disconnected { monitorSession.disconnect() }
+            // The person closes with no iPad session or a disconnected one.
+            // Everything else is an outage, and a hold on the monitor outlives it.
+            if let primary, primary.state != .disconnected {
+                if monitorSession.state != .disconnected { monitorSession.standDown() }
+            } else if monitorSession.state != .disconnected || monitorSession.keepsHold {
+                monitorSession.disconnect()
+            }
             if !isParked { status = .idle }
             readyAt = nil
             return

@@ -117,12 +117,16 @@ private func encodePair() -> (Picture, Picture) {
 @main
 private enum FrameDelivery {
     @MainActor static func main() async throws {
-        DispatchQueue.global().asyncAfter(deadline: .now() + 60) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + 90) {
             fatalError("Frame delivery stalled")
         }
         let (red, blue) = encodePair()
         try await StreamSession().exercise(red: red, blue: blue)
         try await StreamSession().exerciseFreeze(red)
+        try await StreamSession().exerciseEveryPath(red)
+        try await StreamSession().exerciseBlackout(red)
+        try await StreamSession().exerciseUncovering(red)
+        for sendsClock in [true, false] { try await StreamSession().exerciseReturn(red, sendsClock: sendsClock) }
         print("Frame delivery and Watch snapshot checks passed")
     }
 }
@@ -206,6 +210,7 @@ private extension StreamSession {
         precondition(!acceptsNewInput, "A frame this session never decoded opened the gate")
         picturePresented(captureUs: 33_333 + 0x1_0000_0000, at: ProcessInfo.processInfo.systemUptime)
         checkFreshness(at: ProcessInfo.processInfo.systemUptime)
+        precondition(acceptsViewerInput(.keyEvent(key: "Shift", modifiers: 0, pressed: false)))
         precondition(acceptsViewerInput(.keyEvent(key: "Shift", modifiers: 0, pressed: true)))
 
         let cancelled = try await request()
@@ -293,6 +298,12 @@ private final class FakeMac: @unchecked Sendable {
     private var peer: NWConnection?
     private var received: [String] = []
     var onRequest: (@Sendable () -> Void)?
+    private var losesEverything = false
+    /// Lose every datagram in this direction too.
+    var deaf: Bool {
+        get { queue.sync { losesEverything } }
+        set { queue.sync { losesEverything = newValue } }
+    }
     var port: NWEndpoint.Port { listener.port! }
 
     init() async throws {
@@ -313,7 +324,7 @@ private final class FakeMac: @unchecked Sendable {
     private func read(_ connection: NWConnection) {
         connection.receiveMessage { [weak self] data, _, _, error in
             guard let self, error == nil else { return }
-            if let data, data.first == 2 {
+            if let data, data.first == 2, !self.losesEverything {
                 let text = String(decoding: data.dropFirst(), as: UTF8.self)
                 self.received.append(text)
                 if text.contains("RequestKeyframe") { self.onRequest?() }
@@ -330,7 +341,61 @@ private final class FakeMac: @unchecked Sendable {
             }
         }
     }
+    /// The same without releases, which may repeat.
+    var actions: [String] {
+        input.filter { !$0.contains(#""pressed":false"#) && !$0.contains("Cancelled") }
+    }
     func stop() { listener.cancel(); peer?.cancel() }
+}
+
+/// A live session against the fake Mac.
+@MainActor
+private final class Rig {
+    struct Video { var alive = true, shown = true, next: UInt16 = 1 }
+    let mac: FakeMac
+    let session: StreamSession
+    let manager = InputManager()
+    let video = OSAllocatedUnfairLock(initialState: Video())
+    /// Pongs and other control traffic from the Mac.
+    var control = true
+    static let gap = 5_000_000_000 as UInt64
+    private var pongs: Task<Void, Never>?
+
+    init(_ session: StreamSession, _ still: Picture, sendsClock: Bool = true) async throws {
+        self.session = session
+        mac = try await FakeMac()
+        let video = video
+        session.start(against: mac)
+        session.onDecodedFrame = { [weak session] _, captureUs in
+            guard video.withLock({ $0.shown }) else { return }
+            session?.picturePresented(captureUs: captureUs, at: ProcessInfo.processInfo.systemUptime)
+        }
+        mac.onRequest = { [weak session] in
+            guard let id = video.withLock({ state -> UInt16? in
+                guard state.alive else { return nil }
+                defer { state.next += 1 }
+                return state.next
+            }) else { return }
+            let now = UInt64(ProcessInfo.processInfo.systemUptime * 1_000_000) + Self.gap
+            Task { await session?.deliver(still, id: id, captureUs: now) }
+        }
+        pongs = Task { [weak self] in
+            while !Task.isCancelled {
+                if let self, self.control { self.session.answerPing(gap: sendsClock ? Self.gap : nil) }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        manager.sendControl = { [weak session] in session?.sendViewerInput($0) }
+        manager.sendStylus = { [weak session] in session?.sendStylusSample($0) }
+        mac.onRequest?()
+        try await session.waitFor("first picture") { session.acceptsNewInput }
+    }
+
+    func stop() {
+        pongs?.cancel()
+        session.disconnect()
+        mac.stop()
+    }
 }
 
 private extension StreamSession {
@@ -413,6 +478,7 @@ private extension StreamSession {
         precondition(inputHold == .waiting && !acceptsNewInput && state == .connected && canRetry)
         let duringHold = mac.input.count
 
+        precondition(heldInput.buttons.isEmpty && heldInput.keys.isEmpty, "The lease still listed input during a hold")
         // What the app does on a hold, twice, as two views would.
         for _ in 0..<2 {
             manager.trackpadScroll(dx: 0, dy: 0, phase: .cancelled)
@@ -455,7 +521,8 @@ private extension StreamSession {
         glass.withLock { $0 = true }
         try await waitFor("a current picture") { inputHold == .ready }
         precondition(!acceptsNewInput, "Input came back without a tap")
-        precondition(mac.input.count == quiet)
+        let acted = mac.input.prefix(quiet).filter { mac.actions.contains($0) }.count
+        precondition(mac.actions.count == acted)
 
         // The hold outlives a display change and a lost connection.
         resetDecodePipeline()
@@ -463,16 +530,29 @@ private extension StreamSession {
         frame()
         try await waitFor("the next display") { inputHold == .ready }
 
+        // The picture freezes again in the moment of the tap.
+        video.withLock { $0.alive = false }
         manager.releaseHeld()
         resumeInput()
-        precondition(inputHold == nil && acceptsNewInput)
+        precondition(inputHold == .checking && !acceptsNewInput, "Resumed on a picture from before the tap")
+        try await waitFor("the failed check") { inputHold == .waiting }
+        precondition(!acceptsNewInput)
+        video.withLock { $0.alive = true }
+        try await waitFor("the next offer") { inputHold == .ready }
+        resumeInput()
+        precondition(!acceptsNewInput)
+        try await waitFor("a picture after the tap") { inputHold == nil }
+        precondition(acceptsNewInput)
         try await Task.sleep(for: .milliseconds(400))
-        precondition(mac.input.dropFirst(quiet).allSatisfy { !$0.contains("true") && $0.contains("KeyEvent") || $0.contains("MouseButton") && $0.contains("false") },
-                     "Input from the hold was replayed: \(mac.input.dropFirst(quiet))")
-        let resumed = mac.input.count
+        precondition(mac.actions.count == acted, "Input from the hold was replayed: \(mac.input.dropFirst(quiet))")
+        // The finger and the Pencil that were down before the hold are still down.
+        manager.trackpadScroll(dx: 0, dy: 9, phase: .changed)
+        manager.sendStylus?(Self.pen(2))
+        try await Task.sleep(for: .milliseconds(100))
+        precondition(mac.actions.count == acted, "A gesture from before the hold went on: \(mac.actions.dropFirst(acted))")
         manager.textInput("after")
-        try await waitFor("input after Resume") { mac.input.count == resumed + 1 }
-        precondition(mac.input.last!.contains("after") && !mac.input.contains { $0.contains("rm ") || $0.contains("secret") })
+        try await waitFor("input after Resume") { mac.actions.count == acted + 1 }
+        precondition(mac.actions.last!.contains("after") && !mac.input.contains { $0.contains("rm ") || $0.contains("secret") })
 
         // Behind a sheet the picture never reaches the glass. Decoding still counts.
         var covered = true
@@ -480,14 +560,15 @@ private extension StreamSession {
         try await Task.sleep(for: .milliseconds(100))
         glass.withLock { $0 = false }
         for _ in 0..<12 {
-            manager.textInput("x")
+            precondition(sendViewerInput(.textInput(text: "x")))
             try await Task.sleep(for: .milliseconds(100))
             precondition(acceptsNewInput, "A sheet over the picture was taken for a freeze")
         }
         glass.withLock { $0 = true }
         covered = false
-        try await Task.sleep(for: .milliseconds(700))
-        precondition(acceptsNewInput)
+        checkFreshness(at: uptime)
+        precondition(!acceptsNewInput, "Frames decoded under a sheet still counted after it closed")
+        try await waitFor("the uncovered picture") { acceptsNewInput }
 
         // Back from the background: blocked until shown, and no Resume prompt.
         handleBackground()
@@ -498,6 +579,232 @@ private extension StreamSession {
         precondition(inputHold == nil)
         print(String(format: "Dead video under live control traffic stopped input after %.2f s", detection))
         print("0 of 100 actions sent during the hold or after Resume, held input released")
+    }
+
+    func start(against mac: FakeMac) {
+        persistsStreamSettings = false
+        let conn = NWConnection(host: "127.0.0.1", port: mac.port, using: .udp)
+        pixelConnection = conn
+        lastEndpoint = .hostPort(host: "127.0.0.1", port: mac.port)
+        conn.start(queue: receiveQueue)
+        state = .connected
+        startReceivePipeline(on: conn)
+        startPingLoop(on: conn)
+        startFreshnessChecks(on: conn)
+    }
+
+    func answerPing(gap: UInt64?) {
+        guard let conn = pixelConnection else { return }
+        let clock = gap.map { #","host_us":\#(UInt64(uptime * 1_000_000) + $0)"# } ?? ""
+        let pong = Data([2]) + Data(#"{"Pong":{"nonce":\#(pendingPingNonce ?? 0)\#(clock)}}"#.utf8)
+        receiveQueue.async { [self] in _ = handleReceive(pong, complete: true, error: nil, on: conn) }
+    }
+
+    /// Each way input leaves a viewer, by the call its view makes. Menu, window
+    /// and copy actions travel over the paired link and ask `admitInput` through
+    /// `ViewerCompanion.acceptsInput`. Tests/CompanionSessionTests.swift has those.
+    func paths(_ manager: InputManager) -> [(name: String, act: () -> Void)] {
+        [("touch and pointer movement", { manager.mouseMove(x: 3, y: 3) }),
+         ("touch, pointer and drag lock press", { manager.mouseMove(x: 3, y: 3); manager.mouseButton(0, pressed: true) }),
+         ("wheel and two-finger scroll", { manager.scroll(dx: 0, dy: 5) }),
+         ("trackpad scroll", { manager.trackpadScroll(dx: 0, dy: 5, phase: .began) }),
+         ("trackpad gesture", { manager.trackpadGesture(.magnify, phase: .began, delta: 1) }),
+         ("smart zoom", { manager.trackpadGesture(.smartMagnify, phase: .ended) }),
+         ("hardware and on-screen keys", { manager.keyDown("q", modifiers: 8) }),
+         ("macros, shortcuts, palette, toolbar and Watch", { manager.tapHostAction("MissionControl") }),
+         ("typed text", { manager.textInput("typed") }),
+         ("reviewed text from the sheet", { [self] in sendViewerInput(.textInput(text: "reviewed")) }),
+         ("clipboard", { manager.syncClipboard("copied") }),
+         ("paste shortcut", { manager.pasteShortcut() }),
+         ("Pencil", { manager.sendStylus?(Self.pen(1)) }),
+         ("paired link and Watch reply", { [self] in if admitInput() { manager.textInput("paired") } })]
+    }
+
+    func exerciseEveryPath(_ still: Picture) async throws {
+        let rig = try await Rig(self, still)
+        defer { rig.stop() }
+        let manager = rig.manager, mac = rig.mac
+
+        func expectNothing(_ why: String) async throws {
+            let before = mac.actions.count
+            for path in paths(manager) { path.act() }
+            var transfer: Bool?
+            if !isDecodePaused { // Then the monitor's session is asked first. See ContentView.
+                sendClipboardBlob(ClipboardBlobData(kind: .file, uti: "public.data", filename: "a", data: Data([1]))) { transfer = $0 }
+                precondition(transfer == false, "attachment while \(why)")
+            }
+            try await Task.sleep(for: .milliseconds(150))
+            precondition(mac.actions.count == before, "Sent while \(why): \(mac.actions.dropFirst(before))")
+        }
+        func releaseEverything() {
+            manager.releaseHeld()
+            manager.trackpadScroll(dx: 0, dy: 0, phase: .cancelled)
+            manager.trackpadGesture(.magnify, phase: .cancelled)
+            manager.sendStylus?(Self.pen(4))
+        }
+
+        // Open: every path arrives, so the refusals below mean something.
+        for path in paths(manager) {
+            let before = mac.actions.count
+            path.act()
+            try await waitFor(path.name) { mac.actions.count > before }
+            releaseEverything()
+        }
+
+        // The last picture is old, but nothing was missed yet, so there is no
+        // hold. The first action is dropped, asks at once and leaves a hint.
+        manager.mouseButton(0, pressed: true)
+        try await Task.sleep(for: .milliseconds(150))
+        freshnessTimer?.invalidate()
+        rig.video.withLock { $0.alive = false }
+        try await Task.sleep(for: .seconds(PictureFreshness.acceptedAge + 0.1))
+        precondition(acceptsNewInput && inputHold == nil && staleRefusals == 0)
+        try await expectNothing("the picture was old")
+        precondition(staleRefusals > 0, "A dropped action left no hint")
+        // A release still goes out.
+        let ups = mac.input.filter { $0.contains("MouseButton") && $0.contains("false") }.count
+        manager.mouseButton(0, pressed: false)
+        try await waitFor("the release") { mac.input.filter { $0.contains("MouseButton") && $0.contains("false") }.count > ups }
+        releaseEverything()
+        // It works again once a picture was shown, and nothing comes late.
+        rig.video.withLock { $0.alive = true }
+        startFreshnessChecks(on: pixelConnection!)
+        try await waitFor("a current picture") { freshness.acceptsInput }
+        let healthy = mac.actions.count
+        try await Task.sleep(for: .milliseconds(200))
+        precondition(mac.actions.count == healthy, "A dropped action was sent later")
+        manager.textInput("again")
+        try await waitFor("the second try") { mac.actions.last?.contains("again") == true }
+
+        // Every reason stands on its own. Ending one never ends another.
+        rig.video.withLock { $0.alive = false }
+        try await waitFor("a hold") { inputHold == .waiting }
+        try await expectNothing("held")
+        releaseEverything()
+        isDecodePaused = true
+        try await expectNothing("held and paused")
+        rig.video.withLock { $0.alive = true }
+        isDecodePaused = false
+        precondition(inputHold != nil, "Showing the picture again ended the hold")
+        try await expectNothing("held without a picture")
+        handleBackground()
+        try await expectNothing("held in the background")
+        handleForeground()
+        mac.onRequest?()
+        try await waitFor("the offer") { inputHold == .ready }
+        try await expectNothing("waiting for Resume")
+        releaseEverything()
+        resumeInput()
+        try await expectNothing("checking after Resume was tapped, or a picture came before a tap could")
+        print("\(paths(manager).count) paths and attachments share one gate")
+    }
+
+    /// Both directions die in the middle of a drag, then come back.
+    func exerciseBlackout(_ still: Picture) async throws {
+        let rig = try await Rig(self, still)
+        defer { rig.stop() }
+        let manager = rig.manager, mac = rig.mac
+        func isDown(_ what: String) -> Bool? {
+            mac.input.last { $0.contains(what) }.map { $0.contains(#""pressed":true"#) }
+        }
+        manager.mouseMove(x: 1, y: 1)
+        manager.mouseButton(0, pressed: true)
+        manager.keyDown("Shift")
+        manager.trackpadScroll(dx: 0, dy: 5, phase: .began)
+        try await waitFor("the drag") { isDown("MouseButton") == true && isDown("Shift") == true
+            && mac.input.contains { $0.contains("TrackpadScroll") } }
+
+        mac.deaf = true
+        rig.control = false
+        rig.video.withLock { $0.alive = false }
+        try await waitFor("the hold") { inputHold == .waiting }
+        // What the app does then. Every repeat is lost.
+        manager.trackpadScroll(dx: 0, dy: 0, phase: .cancelled)
+        manager.releaseHeld()
+        try await Task.sleep(for: .milliseconds(500))
+        precondition(isDown("MouseButton") == true && manager.buttonsDown.isEmpty)
+
+        mac.deaf = false
+        rig.control = true
+        rig.video.withLock { $0.alive = true }
+        try await waitFor("the picture") { inputHold == .ready }
+        try await waitFor("the releases after the outage") {
+            isDown("MouseButton") == false && isDown("Shift") == false
+                && mac.input.last { $0.contains("TrackpadScroll") }!.contains("Cancelled")
+        }
+        // Resume says it once more before the gate opens.
+        let before = mac.input.count
+        resumeInput()
+        precondition(!acceptsNewInput)
+        try await waitFor("Resume") { inputHold == nil }
+        manager.mouseMove(x: 8, y: 8)
+        try await waitFor("new movement") { mac.input.last?.contains("MouseMove") == true }
+        let after = mac.input.dropFirst(before)
+        precondition(after.contains { $0.contains("MouseButton") && $0.contains("false") }, "\(after)")
+        precondition(!after.contains { $0.contains(#""pressed":true"#) })
+        // And never again, or it would end the next drag.
+        manager.mouseButton(0, pressed: true)
+        try await Task.sleep(for: .milliseconds(1_500))
+        precondition(isDown("MouseButton") == true, "An old release ended a new drag")
+        manager.mouseButton(0, pressed: false)
+        print("After a blackout in mid-drag the Mac hears the releases again, before Resume and with it")
+    }
+
+    /// Minimized on a Mac, or on another Space.
+    func exerciseUncovering(_ still: Picture) async throws {
+        let rig = try await Rig(self, still)
+        defer { rig.stop() }
+        var covered = true
+        isPictureCovered = { covered }
+        rig.video.withLock { $0.shown = false }
+        try await Task.sleep(for: .seconds(2))
+        precondition(acceptsNewInput)
+        // The path dies, and the window comes back with the old picture.
+        rig.video.withLock { $0.alive = false; $0.shown = true }
+        covered = false
+        let before = rig.mac.actions.count
+        let shown = uptime
+        while uptime - shown < 1 {
+            precondition(!sendViewerInput(.mouseMove(x: 1, y: 1, absolute: true)), "Accepted input on a picture nobody saw")
+            precondition(!sendViewerInput(.mouseButton(button: 0, pressed: true)))
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        precondition(rig.mac.actions.count == before)
+        rig.video.withLock { $0.alive = true }
+        try await waitFor("the picture on the glass") { acceptsNewInput }
+        print("After uncovering, input waits for a picture on the glass")
+    }
+
+    /// The last frame before leaving was still waiting for a drawable.
+    func exerciseReturn(_ still: Picture, sendsClock: Bool) async throws {
+        let rig = try await Rig(self, still, sendsClock: sendsClock)
+        defer { rig.stop() }
+        rig.video.withLock { $0.shown = false }
+        let old = UInt64(uptime * 1_000_000) + Rig.gap
+        await deliver(still, id: 900, captureUs: old)
+        try await waitFor("a decoded frame") { output.withLock { $0.recent.contains(old) } }
+        rig.video.withLock { $0.alive = false }
+        handleBackground()
+        try await Task.sleep(for: .seconds(2))
+        rig.control = false
+        handleForeground()
+        picturePresented(captureUs: old, at: uptime)
+        checkFreshness(at: uptime)
+        precondition(!acceptsNewInput, "A frame from before the return opened input")
+        // One that waited in the network is decoded only now, before the Mac answered.
+        rig.video.withLock { $0.shown = true }
+        await deliver(still, id: 901, captureUs: old + 1)
+        try await Task.sleep(for: .milliseconds(150))
+        precondition(!sendViewerInput(.textInput(text: "x")), "A frame that waited in the network opened input")
+        rig.control = true
+        try await waitFor("the answer") { !awaitsReturnPong }
+        try await Task.sleep(for: .milliseconds(150))
+        precondition(!sendViewerInput(.textInput(text: "x")), "The Mac's answer made an old frame current")
+        rig.video.withLock { $0.alive = true }
+        let asked = uptime
+        try await waitFor("a new picture") { acceptsNewInput }
+        precondition(uptime - asked < 1.5 && inputHold == nil)
+        print("Returning \(sendsClock ? "with" : "without") the Mac's clock ignores frames from before")
     }
 
     static func pen(_ phase: UInt8) -> StylusSampleData {

@@ -46,13 +46,18 @@ final class InputLeaseHost: HostFeature {
     static let name = InputLease.feature
     private let input: HeldInput
     private let lifetime: Duration
+    private let grace: Duration
     private var buttons: [UInt8] = []
     private var keys: [CGKeyCode] = []
     private var expiry: Task<Void, Never>?
+    /// Left the lease a moment ago. The stream should release these itself.
+    private var leavingButtons: [UInt8: UUID] = [:]
+    private var leavingKeys: [CGKeyCode: UUID] = [:]
 
-    init(input: HeldInput? = nil, lifetime: Duration = InputLease.lifetime) {
+    init(input: HeldInput? = nil, lifetime: Duration = InputLease.lifetime, grace: Duration = InputLease.grace) {
         self.input = input ?? .system
         self.lifetime = lifetime
+        self.grace = grace
     }
 
     func attached(_ reply: HostFeatureReply) {}
@@ -62,8 +67,12 @@ final class InputLeaseHost: HostFeature {
               lease.buttons.count <= 3, lease.keys.count <= 16 else { return }
         expiry?.cancel()
         expiry = nil
+        let oldButtons = buttons, oldKeys = keys
         buttons = lease.buttons.filter { $0 <= 2 }
         keys = lease.keys.compactMap(Self.keyCode)
+        for button in buttons { leavingButtons[button] = nil }
+        for key in keys { leavingKeys[key] = nil }
+        watch(oldButtons.filter { !buttons.contains($0) }, oldKeys.filter { !keys.contains($0) })
         guard !buttons.isEmpty || !keys.isEmpty else { return }
         let lifetime = lifetime
         expiry = Task { [weak self] in
@@ -72,15 +81,45 @@ final class InputLeaseHost: HostFeature {
         }
     }
 
-    func detached() { release() }
+    func detached() {
+        buttons += leavingButtons.keys.filter { !buttons.contains($0) }
+        keys += leavingKeys.keys.filter { !keys.contains($0) }
+        leavingButtons = [:]
+        leavingKeys = [:]
+        release()
+    }
 
-    /// Buttons first and modifiers last, so an Option drag still ends as one.
+    /// The viewer let go, but its release travels on the stream and may be
+    /// lost there while this link lives on. Look again after a moment.
+    private func watch(_ goneButtons: [UInt8], _ goneKeys: [CGKeyCode]) {
+        guard !goneButtons.isEmpty || !goneKeys.isEmpty else { return }
+        let id = UUID()
+        for button in goneButtons { leavingButtons[button] = id }
+        for key in goneKeys { leavingKeys[key] = id }
+        let grace = grace
+        Task { [weak self] in
+            try? await Task.sleep(for: grace)
+            guard let self else { return }
+            // Pressed again and listed again, or the viewer left: not ours now.
+            let lateButtons = goneButtons.filter { self.leavingButtons[$0] == id }
+            let lateKeys = goneKeys.filter { self.leavingKeys[$0] == id }
+            for button in lateButtons { self.leavingButtons[button] = nil }
+            for key in lateKeys { self.leavingKeys[key] = nil }
+            self.letGo(lateButtons, lateKeys)
+        }
+    }
+
     private func release() {
         expiry?.cancel()
         expiry = nil
         let heldButtons = buttons, heldKeys = keys
         buttons = []
         keys = []
+        letGo(heldButtons, heldKeys)
+    }
+
+    /// Buttons first and modifiers last, so an Option drag still ends as one.
+    private func letGo(_ heldButtons: [UInt8], _ heldKeys: [CGKeyCode]) {
         for button in heldButtons where input.isButtonDown(button) { input.releaseButton(button) }
         let modifiers = Set(["Shift", "Control", "Alt", "Meta"].compactMap(Self.keyCode))
         for key in heldKeys.filter({ !modifiers.contains($0) }) + heldKeys.filter(modifiers.contains)

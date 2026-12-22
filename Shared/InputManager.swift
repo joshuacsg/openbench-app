@@ -292,9 +292,6 @@ public final class InputManager: ObservableObject {
     /// Keys likewise, with the modifiers they were pressed with.
     private(set) var keysDown: [String: UInt16] = [:]
 
-    /// A pen stroke is a held left button that travels its own way.
-    var penDown = false
-
     /// Let go of every held button and key once.
     public func releaseHeld() {
         for button in buttonsDown { mouseButton(button, pressed: false) }
@@ -388,6 +385,123 @@ public final class InputManager: ObservableObject {
     public func setActiveDisplay(_ displayId: UInt32?) {
         guard let sendControl else { return }
         controlRepeater.send(.setActiveDisplay(displayId: displayId), using: sendControl)
+    }
+}
+
+// MARK: - Input gate
+
+/// Follows what this viewer has down on the Mac. Refusing the start of an
+/// action refuses the rest of it, so a click never lands where the pointer is
+/// not and a stroke never starts in the middle. Releases always pass.
+struct InputGate {
+    enum Item: Hashable {
+        case button(UInt8), key(String), scroll, gesture(TrackpadGestureKind)
+        /// A pen stroke, by its id.
+        case stroke(UInt64)
+    }
+
+    private(set) var down: Set<Item> = []
+    /// What may still be down on the Mac after a hold, because the releases
+    /// went out while the path was dead.
+    private(set) var owed: Set<Item> = []
+    private var released: [Item: TimeInterval] = [:]
+    private var aimLost = false
+    private var zoomRefused: TimeInterval = -.infinity
+    /// Key presses that were refused, until they are let go. They expire,
+    /// because a window that lost focus never sees the release.
+    private var refusedKeys: [String: TimeInterval] = [:]
+
+    private static let modifiers: Set<String> = ["Shift", "Control", "Alt", "Option", "Meta", "Command"]
+
+    mutating func admits(_ message: ControlMessage, open: Bool, at time: TimeInterval) -> Bool {
+        switch message {
+        case .mouseMove:
+            aimLost = !open
+            return open
+        case .mouseButton(let button, let pressed):
+            return pressed ? press(.button(button), open: open && !aimLost) : release(.button(button), at: time)
+        case .keyEvent(let key, _, let pressed):
+            guard pressed else {
+                refusedKeys[key] = nil
+                return release(.key(key), at: time)
+            }
+            // W must not arrive without the Command that was refused before it.
+            let whole = open && !refusedKeys.contains {
+                time - $0.value < 3 && ($0.key == key || Self.modifiers.contains($0.key))
+            }
+            if !whole { refusedKeys[key] = time }
+            return press(.key(key), open: whole)
+        case .trackpadScroll(_, _, let phase, _, _): return admits(.scroll, phase, open: open, at: time)
+        case .trackpadGesture(.smartMagnify, _, _, _):
+            // A single event and a new action, whatever its phase says. It is
+            // repeated for up to 90 ms, and a refused one must not slip in then.
+            let whole = open && time - zoomRefused > 0.2
+            if !whole { zoomRefused = time }
+            return whole
+        case .trackpadGesture(let kind, let phase, _, _): return admits(.gesture(kind), phase, open: open, at: time)
+        default: return open
+        }
+    }
+
+    mutating func admits(_ sample: StylusSampleData, open: Bool, at time: TimeInterval) -> Bool {
+        let stroke = Item.stroke(sample.strokeId)
+        switch sample.phase {
+        case 1: return press(stroke, open: open)
+        case 3, 4: return finish(stroke, at: time)
+        default: return open && down.contains(stroke)
+        }
+    }
+
+    private mutating func admits(_ item: Item, _ phase: TrackpadPhase, open: Bool, at time: TimeInterval) -> Bool {
+        switch phase {
+        case .began: press(item, open: open)
+        case .changed: open && down.contains(item)
+        case .ended, .cancelled: finish(item, at: time)
+        }
+    }
+
+    private mutating func press(_ item: Item, open: Bool) -> Bool {
+        guard open else { return false }
+        down.insert(item)
+        owed.remove(item)
+        return true
+    }
+
+    private mutating func release(_ item: Item, at time: TimeInterval) -> Bool {
+        if down.remove(item) != nil { released[item] = time }
+        return true
+    }
+
+    /// The end of a gesture that was refused would be a fling or a dot by itself.
+    private mutating func finish(_ item: Item, at time: TimeInterval) -> Bool {
+        guard down.contains(item) || owed.contains(item) || released[item] != nil else { return false }
+        return release(item, at: time)
+    }
+
+    /// The path is known to be dead. Releases of the last few seconds may be
+    /// lost as well.
+    mutating func freeze(at time: TimeInterval) {
+        owed.formUnion(down)
+        owed.formUnion(released.filter { time - $0.value < 4 }.keys)
+        // A gesture that was running is over. It needs a new touch down.
+        down = []
+        released = [:]
+        refusedKeys = [:]
+    }
+
+    /// The hold is over and the Mac was told again.
+    mutating func settle() { owed = [] }
+}
+
+extension ControlMessage {
+    /// Worth a hint when it is refused. Movement and releases are not.
+    var startsAction: Bool {
+        switch self {
+        case .mouseMove, .mouseScroll, .mouseButton(_, false), .keyEvent(_, _, false): false
+        case .trackpadGesture(.smartMagnify, _, _, _): true
+        case .trackpadScroll(_, _, let phase, _, _), .trackpadGesture(_, let phase, _, _): phase == .began
+        default: true
+        }
     }
 }
 

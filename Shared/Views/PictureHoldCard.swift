@@ -14,10 +14,11 @@ struct PictureHoldCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var ready: Bool { session.inputHold == .ready }
+    private var checking: Bool { session.inputHold == .checking }
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Color.black.opacity(ready ? 0 : 0.55)
+            Color.black.opacity(ready || checking ? 0 : 0.55)
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
             ViewThatFits(in: .vertical) {
@@ -38,6 +39,9 @@ struct PictureHoldCard: View {
             do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
             armed = true
         }
+        .onChange(of: session.inputHold) { old, hold in
+            if old == .checking, hold == .waiting { announce("Waiting for a current picture…") }
+        }
         .task {
             do { try await Task.sleep(for: .seconds(5)) } catch { return }
             canRetry = true
@@ -56,7 +60,8 @@ struct PictureHoldCard: View {
                 Text("Picture paused. Input stopped.").font(.headline)
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Waiting for a current picture…").font(.callout).foregroundStyle(.secondary)
+                    Text(checking ? "Checking the picture…" : "Waiting for a current picture…")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -86,5 +91,66 @@ struct PictureHoldCard: View {
 
     private func announce(_ text: LocalizedStringResource) {
         AccessibilityNotification.Announcement(String(localized: text)).post()
+    }
+}
+
+/// The same hold inside a sheet, which covers the card. Without it the only way
+/// back to the card would throw away a draft.
+struct PictureHoldNotice: View {
+    @ObservedObject var session: StreamSession
+    let resume: () -> Void
+
+    var body: some View {
+        if let hold = session.inputHold {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Picture paused. Input stopped.", systemImage: "pause.circle").font(.subheadline.weight(.medium))
+                Text(hold == .ready ? "Picture is current. Check it, then resume."
+                     : hold == .checking ? "Checking the picture…" : "Waiting for a current picture…")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Button("Resume", action: resume).buttonStyle(.bordered).disabled(hold != .ready)
+            }
+            .accessibilityElement(children: .contain)
+        }
+    }
+}
+
+/// Says briefly that an action was dropped because the picture had aged.
+struct StaleInputHint: View {
+    @ObservedObject var session: StreamSession
+    @State private var visible = false
+    @State private var seen: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(session: StreamSession) {
+        self.session = session
+        _seen = State(initialValue: session.staleRefusals)
+    }
+
+    var body: some View {
+        ZStack {
+            if visible {
+                Text("Not sent. The picture was out of date. Try again.")
+                    .font(.callout.weight(.medium))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    .environment(\.colorScheme, .dark)
+                    .padding()
+                    .transition(.opacity)
+            }
+        }
+        .allowsHitTesting(false)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: visible)
+        .task(id: session.staleRefusals) {
+            guard session.staleRefusals != seen else { return }
+            seen = session.staleRefusals
+            if !visible {
+                visible = true
+                AccessibilityNotification.Announcement(
+                    String(localized: "Not sent. The picture was out of date. Try again.")).post()
+            }
+            do { try await Task.sleep(for: .seconds(2.5)) } catch { return }
+            visible = false
+        }
     }
 }

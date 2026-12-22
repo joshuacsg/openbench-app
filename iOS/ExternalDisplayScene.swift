@@ -155,8 +155,9 @@ struct ExternalDisplayView: View {
     /// The monitor takes no touches. Resume is on the device in hand.
     private func heldPicture(_ hold: StreamSession.InputHold) -> some View {
         ZStack(alignment: .bottom) {
-            Color.black.opacity(hold == .ready ? 0 : 0.55)
-            Text(hold == .ready ? "Picture is current. Check it, then resume." : "Picture paused. Input stopped.")
+            Color.black.opacity(hold == .waiting ? 0.55 : 0)
+            Text(hold == .ready ? "Picture is current. Check it, then resume."
+                 : hold == .checking ? "Checking the picture…" : "Picture paused. Input stopped.")
                 .font(.system(.title2, design: .rounded, weight: .medium))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 24).padding(.vertical, 14)

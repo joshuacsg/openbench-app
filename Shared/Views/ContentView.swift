@@ -721,7 +721,7 @@ struct StreamView: View {
             .onChange(of: adaptiveRequest) { _, next in companion.resize(next) }
             .onChange(of: companion.status.textFocused) { _, focused in
                 guard focused, profile.autoKeyboard, !showKeys, !presentingControls,
-                      viewerPhase == .active, pillSession.acceptsNewInput else { return }
+                      viewerPhase == .active, inputSession.acceptsNewInput else { return }
                 showKeyboard = true
             }
             .onChange(of: showPasteModal) { _, open in
@@ -756,7 +756,7 @@ struct StreamView: View {
                     inputManager: inputManager,
                     profile: profile,
                     surfaces: inputSurfaces,
-                    showKeyboard: showKeyboard && pillSession.acceptsNewInput
+                    showKeyboard: showKeyboard && pillSession.videoReady && heldSession == nil
                 )
                 .padding(.horizontal, 8)
                 .padding(.top, topInset)
@@ -942,9 +942,8 @@ struct StreamView: View {
 
             // Apple Pencil → dedicated pen flow (pressure + tilt at
             // 240 Hz, isolated from pixel traffic).
-            inputManager.sendStylus = { [weak session, weak external, weak inputManager] sample in
+            inputManager.sendStylus = { [weak session, weak external] sample in
                 guard let session else { return }
-                inputManager?.penDown = sample.phase == 1 || sample.phase == 2
                 (external?.inputSession(primary: session) ?? session).sendStylusSample(sample)
             }
 #else
@@ -995,14 +994,14 @@ struct StreamView: View {
 
             // Incoming ClipboardSync from host → write to local clipboard.
 #if canImport(UIKit)
-            inputLease.start(held: { [weak inputManager, weak companion] in
-                guard let inputManager, companion?.acceptsInput() == true else { return InputLease() }
-                return InputLease(buttons: inputManager.buttonsDown.union(inputManager.penDown ? [0] : []).sorted(),
-                                  keys: inputManager.keysDown.keys.sorted())
+            inputLease.start(held: { [weak session, weak external] in
+                guard let session else { return InputLease() }
+                let held = (external?.inputSession(primary: session) ?? session).heldInput
+                return InputLease(buttons: held.buttons, keys: held.keys)
             }, send: { [weak companion] in companion?.send($0, to: InputLease.feature) ?? false })
             companion.acceptsInput = { [weak session, weak external] in
                 guard let session else { return false }
-                return (external?.inputSession(primary: session) ?? session).acceptsNewInput
+                return (external?.inputSession(primary: session) ?? session).admitInput()
             }
             let preferences = $profile
             companion.clipboard.receive = { [weak clipboardManager] text in
@@ -1046,7 +1045,18 @@ struct StreamView: View {
     }
 
     private var canTransfer: Bool {
-        session.state == .connected && pillSession.acceptsNewInput
+        session.state == .connected && inputSession.acceptsNewInput
+    }
+
+    /// A sheet that sends to the Mac or the keyboard is open, or files are on
+    /// their way. The keyboard has its own window, so its touches are not seen
+    /// in time, and losing the first letter of a word is worse than losing a tap.
+    private var composing: Bool {
+#if canImport(UIKit)
+        showKeyboard || showPasteModal || showCommands || transferID != nil
+#else
+        false
+#endif
     }
 
     private var streamingView: some View {
@@ -1105,13 +1115,27 @@ struct StreamView: View {
         }
         .overlay {
             if pillSession.videoReady, let held = heldSession {
-                PictureHoldCard(session: held, onMonitor: held !== session, close: disconnectViewer) {
-                    // Whatever was pressed over the frozen picture stays unsent.
-                    releaseInput()
-                    held.resumeInput()
-                }
-                .transition(.opacity)
+                PictureHoldCard(session: held, onMonitor: held !== session, close: disconnectViewer,
+                                resume: resumeHeld)
+                    .transition(.opacity)
             }
+        }
+        .overlay(alignment: .bottom) {
+            StaleInputHint(session: inputSession).id(ObjectIdentifier(inputSession))
+        }
+#if canImport(UIKit)
+        .background {
+            TouchDownWatcher { [weak session, weak external] in
+                guard let session else { return }
+                (external?.inputSession(primary: session) ?? session).expectInput()
+            }
+        }
+#endif
+        .onChange(of: composing) { _, open in
+            session.isComposing = open
+#if canImport(UIKit)
+            external.monitorSession.isComposing = open
+#endif
         }
         .overlay {
             if !pillSession.videoReady {
@@ -1129,11 +1153,13 @@ struct StreamView: View {
 
     /// The frozen session that stopped input: where input goes, or what is shown.
     private var heldSession: StreamSession? {
-#if canImport(UIKit)
-        [external.inputSession(primary: session), pillSession].first { $0.inputHold != nil }
-#else
-        session.inputHold == nil ? nil : session
-#endif
+        [inputSession, pillSession].first { $0.inputHold != nil }
+    }
+
+    private func resumeHeld() {
+        // Whatever was pressed over the frozen picture stays unsent.
+        releaseInput()
+        heldSession?.resumeInput()
     }
 
     /// Release buttons, keys, gestures, a pen stroke and drag lock, and drop
@@ -1225,7 +1251,7 @@ struct StreamView: View {
                 canvasSize: session.canvasSize,
                 profile: profile,
                 surfaces: inputSurfaces,
-                showKeyboard: showKeyboard && session.acceptsNewInput,
+                showKeyboard: showKeyboard && session.videoReady && heldSession == nil,
                 trackpadMode: trackpadMode,
                 trackpadGestures: session.trackpadGestures,
                 viewportScale: viewportScale,
@@ -1322,7 +1348,7 @@ struct StreamView: View {
 
     private var watchRegistration: WatchRegistration {
         let available = viewerPhase == .active && !presentingControls && pendingPasteItems.isEmpty && session.trustPrompt == nil
-        return WatchRegistration(connected: pillSession.acceptsNewInput && available,
+        return WatchRegistration(connected: inputSession.acceptsNewInput && available,
                                  enabled: watchEnabled, monitor: monitorDrivesInput,
                                  preview: watchEnabled && watchPreviewEnabled)
     }
@@ -1339,8 +1365,10 @@ struct StreamView: View {
         }
         CompanionBridge.shared.setSession(watchSessionID, connected: registration.connected,
             allowed: registration.enabled ? Set(WatchAction.allCases) : [],
-            preview: capture) { [weak target, weak inputManager] action in
-            guard let inputManager, target?.acceptsNewInput == true,
+            preview: capture) { [weak session, weak external, weak inputManager] action in
+            // Ask the session that gets the input now, which may have changed.
+            guard let inputManager, let session,
+                  (external?.inputSession(primary: session) ?? session).admitInput(),
                   UserDefaults.standard.bool(forKey: "watch.controls") else { return false }
             switch action {
             case .previousSlide: inputManager.tapHostAction("ArrowLeft")
@@ -1379,6 +1407,10 @@ struct StreamView: View {
         monitorDrivesInput ? external.monitorSession : session
     }
 
+    /// Session that receives input. Not `pillSession` once the cursor crossed
+    /// onto the monitor in Second screen mode.
+    private var inputSession: StreamSession { external.inputSession(primary: session) }
+
     /// Hand the iPad session to the external-monitor coordinator.
     private func attachExternalDisplay() {
         external.iPadDisplayID = selectedDisplayID
@@ -1388,6 +1420,7 @@ struct StreamView: View {
     private var monitorDrivesInput: Bool { false }
     private var monitorAttached: Bool { false }
     private var pillSession: StreamSession { session }
+    private var inputSession: StreamSession { session }
 #endif
 
 #if canImport(UIKit)
@@ -1478,7 +1511,7 @@ struct StreamView: View {
     /// Keep the Mac pasteboard from being overwritten by concurrent transfers.
     private func sendNextAttachment(_ id: UUID) {
         guard transferID == id else { return }
-        guard viewerPhase == .active, canTransfer,
+        guard viewerPhase == .active, canTransfer, inputSession.admitInput(),
               let index = pendingPasteItems.firstIndex(where: \.isSending) else {
             cancelAttachmentSend()
             return
@@ -1512,9 +1545,9 @@ struct StreamView: View {
     private var pasteModalContent: some View {
 #if canImport(UIKit)
         PasteModalView(destination: host.displayName, initialText: draftText,
-                       connected: canTransfer, history: $dictationHistory,
-                       companion: companion) { text in
-            inputManager.textInput(text)
+                       connected: canTransfer, session: inputSession, resume: resumeHeld,
+                       history: $dictationHistory, companion: companion) { text in
+            inputSession.sendViewerInput(.textInput(text: text))
         }
 #else
         EmptyView()
@@ -1701,8 +1734,9 @@ struct StreamView: View {
         ViewerCommandBar(hostKey: ViewerProfile.key(for: host),
                          bundleID: companion.status.bundleID, appName: companion.status.appName,
                          menuPaths: companion.menuPaths,
-                         connected: viewerPhase == .active && pillSession.acceptsNewInput,
-                         input: inputManager, isPresented: $showCommands,
+                         connected: viewerPhase == .active && inputSession.acceptsNewInput,
+                         input: inputManager, session: inputSession, resume: resumeHeld,
+                         isPresented: $showCommands,
                          refresh: companion.requestCommands, runMenu: companion.runMenu)
 
         if !monitorDrivesInput {

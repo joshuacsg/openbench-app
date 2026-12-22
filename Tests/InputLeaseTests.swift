@@ -26,6 +26,7 @@ private enum InputLeaseTests {
     @MainActor static func main() async throws {
         try await lapse()
         try await renewalAndRelease()
+        try await lostRelease()
         try await detach()
         rejectsUnknownInput()
         eventShapes()
@@ -71,11 +72,54 @@ private enum InputLeaseTests {
             try await Task.sleep(for: .milliseconds(100))
         }
         precondition(mac.released.isEmpty, "Released during renewals")
+        // The stream's own release arrives a little later than the empty lease.
         host.receive(payload())
-        try await Task.sleep(for: .milliseconds(600))
+        try await Task.sleep(for: .milliseconds(150))
+        mac.buttons = []
+        try await Task.sleep(for: .milliseconds(700))
         host.detached()
-        precondition(mac.released.isEmpty, "An empty lease left something behind")
+        precondition(mac.released.isEmpty, "Released what the stream had released")
         print("Renewed and cleanly ended leases release nothing")
+    }
+
+    /// The stream's datagrams are lost, and this link is not.
+    @MainActor static func lostRelease() async throws {
+        let mac = FakeMac()
+        mac.buttons = [0, 1]
+        mac.keys = [0, 56]
+        let host = InputLeaseHost(input: mac.input)
+        host.receive(payload([0], ["Shift", "a"]))
+        let start = ContinuousClock.now
+        host.receive(payload())
+        try await Task.sleep(for: .milliseconds(400))
+        precondition(mac.released.isEmpty, "Did not wait for the stream")
+        while mac.released.count < 3 {
+            precondition(ContinuousClock.now - start < .milliseconds(1_000), "An empty lease left input down: \(mac.released)")
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let elapsed = ContinuousClock.now - start
+        precondition(mac.released == ["button 0", "key 0", "key 56"] && mac.buttons == [1], "\(mac.released)")
+
+        // One of two is let go. The other stays, and a new press is not cut short.
+        mac.buttons = [0]
+        mac.keys = [56]
+        mac.released = []
+        host.receive(payload([0], ["Shift"]))
+        host.receive(payload([], ["Shift"]))
+        try await Task.sleep(for: .milliseconds(250))
+        host.receive(payload([0], ["Shift"]))
+        try await Task.sleep(for: .milliseconds(700))
+        precondition(mac.released.isEmpty, "Ended a new press: \(mac.released)")
+        host.receive(payload([0]))
+        try await Task.sleep(for: .milliseconds(800))
+        precondition(mac.released == ["key 56"] && mac.buttons == [0])
+        // The viewer leaves inside the grace period.
+        host.receive(payload())
+        host.detached()
+        precondition(mac.released == ["key 56", "button 0"])
+        try await Task.sleep(for: .milliseconds(700))
+        precondition(mac.released.count == 2, "Released twice")
+        print("A release that never arrived is made up for \(elapsed) after the lease let go")
     }
 
     @MainActor static func detach() async throws {

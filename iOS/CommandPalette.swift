@@ -341,6 +341,8 @@ struct ViewerCommandBar: View {
     private let menuPaths: [[String]]
     private let connected: Bool
     private let input: InputManager
+    private let session: StreamSession
+    private let resume: () -> Void
     @Binding private var isPresented: Bool
     private let refresh: () -> Void
     private let runMenu: ([String], String) -> Void
@@ -350,14 +352,16 @@ struct ViewerCommandBar: View {
     @Environment(\.scenePhase) private var phase
 
     init(hostKey: String, bundleID: String, appName: String, menuPaths: [[String]],
-         connected: Bool, input: InputManager, isPresented: Binding<Bool>,
-         refresh: @escaping () -> Void, runMenu: @escaping ([String], String) -> Void) {
+         connected: Bool, input: InputManager, session: StreamSession, resume: @escaping () -> Void,
+         isPresented: Binding<Bool>, refresh: @escaping () -> Void, runMenu: @escaping ([String], String) -> Void) {
         self.hostKey = hostKey
         self.bundleID = bundleID
         self.appName = appName
         self.menuPaths = menuPaths
         self.connected = connected
         self.input = input
+        self.session = session
+        self.resume = resume
         _isPresented = isPresented
         self.refresh = refresh
         self.runMenu = runMenu
@@ -373,12 +377,13 @@ struct ViewerCommandBar: View {
 
     var body: some View {
         let context = ShortcutContext(bundle: bundleID, manual: library.manual, paths: menuPaths)
-        let session = ShortcutSession(host: hostKey, bundle: bundleID, scope: context.scope,
+        let shortcuts = ShortcutSession(host: hostKey, bundle: bundleID, scope: context.scope,
                                       input: ObjectIdentifier(input), connected: connected, presented: isPresented)
         CommandPalette(
             host: hostKey, context: context, automatic: !bundleID.isEmpty,
             app: appName.isEmpty ? (context.preset == .general ? bundleID : context.preset.name) : appName,
-            connected: connected, library: Binding(get: { library }, set: { library = $0 }),
+            connected: connected, session: session, resume: resume,
+            library: Binding(get: { library }, set: { library = $0 }),
             isPresented: $isPresented, refresh: refresh
         ) { item in
             runner.run(item, connected: connected, menu: context.menu, input: input, runMenu: runMenu)
@@ -387,7 +392,7 @@ struct ViewerCommandBar: View {
         .onAppear {
             if isPresented && connected { refresh() }
         }
-        .onChange(of: session) { old, new in
+        .onChange(of: shortcuts) { old, new in
             runner.cancel()
             if new.needsRefresh(after: old) { refresh() }
         }
@@ -403,6 +408,8 @@ private struct CommandPalette: View {
     let automatic: Bool
     let app: String
     let connected: Bool
+    @ObservedObject var session: StreamSession
+    let resume: () -> Void
     @Binding var library: ShortcutLibrary
     @Binding var isPresented: Bool
     let refresh: () -> Void
@@ -465,7 +472,9 @@ private struct CommandPalette: View {
     private var palette: some View {
         NavigationStack {
             List {
-                if !connected {
+                if session.inputHold != nil {
+                    PictureHoldNotice(session: session, resume: resume)
+                } else if !connected && !session.videoReady {
                     Label("Disconnected", systemImage: "wifi.slash").foregroundStyle(.secondary)
                 }
                 if !automatic {
@@ -505,6 +514,7 @@ private struct CommandPalette: View {
             }
             .environment(\.editMode, $editMode)
         }
+        .overlay(alignment: .bottom) { StaleInputHint(session: session).id(ObjectIdentifier(session)) }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .sheet(item: $draft, content: editor)

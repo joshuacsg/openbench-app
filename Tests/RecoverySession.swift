@@ -201,10 +201,29 @@ private extension StreamSession {
         present()
         try await wait("The new picture did not offer Resume") { inputHold == .ready }
         precondition(!acceptsNewInput, "A reconnect brought input back by itself")
+        // The external display controller closes the monitor's session when the
+        // iPad's connection fails, and dials again as a new connection.
+        standDown()
+        precondition(state == .disconnected && inputHold == .waiting && !canRetry)
+        connect(host: "127.0.0.1", port: 9000)
+        handleState(.ready, on: pixelConnection!)
+        precondition(inputHold == .waiting && !acceptsNewInput, "A new connection forgot the hold")
+        present()
+        try await wait("The monitor did not offer Resume") { inputHold == .ready }
         resumeInput()
-        precondition(inputHold == nil && acceptsNewInput)
+        precondition(inputHold == .checking && !acceptsNewInput, "Resumed on a picture from before the tap")
+        present()
+        try await wait("Resume did not work") { inputHold == nil && acceptsNewInput }
+
+        // The person closes it, or picks another Mac.
+        try await wait("A dead picture did not stop input") { freshness.input(at: ProcessInfo.processInfo.systemUptime); return inputHold == .waiting }
+        standDown()
+        precondition(keepsHold && inputHold != nil)
         disconnect()
-        precondition(inputHold == nil && !acceptsNewInput)
+        precondition(!keepsHold && inputHold == nil && !acceptsNewInput)
+        connect(host: "127.0.0.1", port: 9000)
+        precondition(inputHold == nil)
+        disconnect()
         print("Passed a hold that outlives a reconnect and still needs Resume")
     }
 

@@ -1,2 +1,3 @@
 Shared/PictureFreshness.swift
+Shared/InputManager.swift
 Tests/PictureFreshnessTests.swift
