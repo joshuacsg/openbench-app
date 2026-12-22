@@ -18,6 +18,9 @@ enum FileTransfer {
 // MARK: - Phone to Mac
 
 enum FileSaveRequest: Codable, Equatable, Sendable {
+    /// Always first. A viewer from before feature packets closes the link when
+    /// it gets one, so the Mac stays silent until the viewer has used the feature.
+    case hello
     case offer(id: UUID, name: String, size: Int64, sha256: Data)
     case chunk(id: UUID, offset: Int64, bytes: Data)
     case finish(id: UUID)
@@ -58,6 +61,8 @@ struct FileOffer: Codable, Equatable, Sendable, Identifiable {
 }
 
 enum FileFetchRequest: Codable, Equatable, Sendable {
+    /// Always first, as in FileSaveRequest.
+    case hello
     case request
     case confirm(id: UUID)
     case ack(id: UUID, offset: Int64)
@@ -87,6 +92,7 @@ enum FileRefusal: String, Codable, Sendable, Error {
 // MARK: - Shared job
 
 enum SharedJobRequest: Codable, Equatable, Sendable {
+    /// Always first, as in FileSaveRequest.
     case refresh
     case requestFile(id: UUID)
     case showWindow(id: UUID)

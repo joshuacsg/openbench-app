@@ -39,7 +39,7 @@ private enum SharedJobTests {
     }
 
     static func feature() -> (SharedJobFeature, FileFetchFeature) {
-        let defaults = UserDefaults(suiteName: "shared-job-tests-\(getpid())")!
+        let defaults = UserDefaults(suiteName: root.appendingPathComponent("defaults").path)!
         let fetch = FileFetchFeature(finder: NoFinder(), defaults: defaults)
         return (SharedJobFeature(fetch: fetch, windows: Windows(), interval: .milliseconds(20), now: { clock }), fetch)
     }

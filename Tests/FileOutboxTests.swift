@@ -286,9 +286,10 @@ private enum FileOutboxTests {
 
     /// The switch is the only thing that may ask macOS for Automation access.
     static func permission() async throws {
-        let name = "outbox-tests-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: name) else { throw Failure(description: "defaults") }
-        defer { defaults.removePersistentDomain(forName: name) }
+        // A path keeps the value in the temporary folder, out of this Mac's preferences.
+        guard let defaults = UserDefaults(suiteName: root.appendingPathComponent("defaults").path) else {
+            throw Failure(description: "defaults")
+        }
         let finder = FixedSelection()
         finder.answers = [.failure(.nothingSelected)]
         let feature = FileFetchFeature(finder: finder, defaults: defaults)

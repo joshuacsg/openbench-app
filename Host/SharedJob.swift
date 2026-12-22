@@ -121,6 +121,8 @@ final class SharedJobFeature: ObservableObject, HostFeature {
     private let fetch: FileFetchFeature
     private let now: () -> Date
     private let interval: Duration
+    private var attachment: HostFeatureReply?
+    /// The attachment, once the viewer has shown that it knows this feature.
     private var reply: HostFeatureReply?
     private var last: SharedJobStatus?
     private var watching: Task<Void, Never>?
@@ -175,8 +177,7 @@ final class SharedJobFeature: ObservableObject, HostFeature {
     }
 
     func attached(_ reply: HostFeatureReply) {
-        self.reply = reply
-        publish(force: true)
+        attachment = reply
         watching = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: self?.interval ?? .seconds(2)) } catch { return }
@@ -187,6 +188,7 @@ final class SharedJobFeature: ObservableObject, HostFeature {
 
     func receive(_ payload: Data) {
         guard let request = try? JSONDecoder().decode(SharedJobRequest.self, from: payload) else { return }
+        reply = attachment
         switch request {
         case .refresh: publish(force: true)
         case .requestFile(let id):
@@ -200,7 +202,7 @@ final class SharedJobFeature: ObservableObject, HostFeature {
 
     /// A stream restart and a lost link both end here. The job itself goes on.
     func detached() {
-        reply = nil
+        (attachment, reply) = (nil, nil)
         last = nil
         watching?.cancel()
     }

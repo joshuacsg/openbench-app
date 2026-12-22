@@ -24,13 +24,13 @@ private final class RecordedWindows: JobWindowSource {
 @MainActor
 private enum FileFixtures {
     static let root = FileManager.default.temporaryDirectory.appendingPathComponent("files-\(UUID().uuidString)")
-    static let suite = "companion-files-\(UUID().uuidString)"
-    static let defaults = UserDefaults(suiteName: suite)!
+    /// A path keeps the values in the temporary folder, out of this Mac's preferences.
+    static let defaults = UserDefaults(suiteName: root.appendingPathComponent("defaults").path)!
     static let finder = ChosenFile()
     static let windows = RecordedWindows()
     static let mac = HostFileTransfers(defaults: defaults, journal: root.appendingPathComponent("journal.json"),
                                        finder: finder, windows: windows)
-    static let phone = MacFiles()
+    static let phone = MacFiles(defaults: defaults)
     static let inbox = root.appendingPathComponent("Inbox", isDirectory: true)
 
     static func data(_ count: Int, _ seed: UInt32) -> Data {
@@ -54,10 +54,31 @@ private extension CompanionSessionTests {
     func installFiles() throws {
         try FileManager.default.createDirectory(at: FileFixtures.inbox, withIntermediateDirectories: true)
         FileFixtures.mac.install(on: host)
+    }
+
+    /// A viewer from before feature packets closes the link when it gets one.
+    func olderViewer() async throws {
+        var packets = 0
+        for name in [FileSaver.feature, FileFetcher.feature, SharedJobModel.feature] {
+            viewer.onFeature(name) { if $0 != nil { packets += 1 } }
+        }
+        FileFixtures.mac.inbox.choose(ApprovedFolder(FileFixtures.inbox))
+        FileFixtures.mac.fetch.allowFinder(true)
+        FileFixtures.mac.jobs.share(label: "x", file: FileFixtures.root.appendingPathComponent("x"), hours: 1, window: nil)
+        viewer.pause()
+        try await wait("paused older viewer") { !host.connected }
+        try await attach()
+        // Longer than the job's own refresh interval.
+        try await Task.sleep(for: .milliseconds(2_500))
+        try check(packets == 0 && viewer.ready, "the Mac sent \(packets) feature packets before the viewer asked")
+        FileFixtures.mac.inbox.choose(nil)
+        FileFixtures.mac.fetch.allowFinder(false)
+        FileFixtures.mac.jobs.end()
         FileFixtures.phone.connect(viewer, key: "test-mac")
     }
 
     func files() async throws {
+        try await olderViewer()
         try await saveWithAudio()
         try await saveInterrupted()
         try await fetchInterrupted()
@@ -164,6 +185,7 @@ private extension CompanionSessionTests {
                 companion.onFeature(FileSaver.feature) { payload in
                     guard let payload, let reply = try? JSONDecoder().decode(FileSaveReply.self, from: payload),
                           case .receipt = reply else { FileFixtures.phone.saver.receive(payload); return }
+                    FileFixtures.phone.connect(companion, key: "test-mac")
                     companion.channel?.close()
                 }
             }
@@ -171,8 +193,6 @@ private extension CompanionSessionTests {
         }
         saver.save([(item, "Lost.bin", contents)])
         try await wait("unknown result") { saver.entries.last?.state == .unknown }
-        saver.send = forward
-        FileFixtures.phone.connect(viewer, key: "test-mac")
         guard let unknown = saver.entries.last else { throw Failure(description: "no entry") }
         try check(!saver.canSave(item), "an unknown file could be sent again without a check")
         try await reconnect()
@@ -304,6 +324,6 @@ private extension CompanionSessionTests {
     func filesRevoked() throws {
         let mac = FileFixtures.mac
         try check(mac.jobs.job == nil && mac.inbox.folder == nil && !mac.fetch.finderAllowed, "file access survived a revoked pairing")
-        FileFixtures.defaults.removePersistentDomain(forName: FileFixtures.suite)
+        try FileManager.default.removeItem(at: FileFixtures.root)
     }
 }

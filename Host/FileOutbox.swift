@@ -195,6 +195,8 @@ final class FileFetchFeature: ObservableObject, HostFeature {
     private let defaults: UserDefaults
     private let outbox: FileOutbox
     private let events: AsyncStream<Event>.Continuation
+    private var attachment: HostFeatureReply?
+    /// The attachment, once the viewer has shown that it knows this feature.
     private var reply: HostFeatureReply?
     /// Nil for a Finder request, otherwise the job that owns the current offer.
     private var owner: UUID?
@@ -244,19 +246,19 @@ final class FileFetchFeature: ObservableObject, HostFeature {
     func withdrawShared(owner: UUID) { events.yield(.withdraw(owner: owner, .ended)) }
 
     func attached(_ reply: HostFeatureReply) {
-        self.reply = reply
-        reply.send(FileFetchReply.available(finder: finderAllowed))
+        attachment = reply
     }
 
     func receive(_ payload: Data) {
-        guard let reply, queued < 32,
+        guard let reply = attachment, queued < 32,
               let request = try? JSONDecoder().decode(FileFetchRequest.self, from: payload) else { return }
+        self.reply = reply
         queued += 1
         events.yield(.request(request, reply))
     }
 
     func detached() {
-        reply = nil
+        (attachment, reply) = (nil, nil)
         events.yield(.leave)
     }
 
@@ -278,6 +280,7 @@ final class FileFetchFeature: ObservableObject, HostFeature {
 
     private func answer(_ request: FileFetchRequest, _ reply: HostFeatureReply) async {
         switch request {
+        case .hello: reply.send(FileFetchReply.available(finder: finderAllowed))
         case .request:
             guard await !outbox.busy else { reply.send(FileFetchReply.refused(.busy)); return }
             await offer(await selection(), owner: nil, reply)

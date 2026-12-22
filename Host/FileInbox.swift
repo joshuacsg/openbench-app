@@ -129,6 +129,7 @@ actor FileInbox {
     func handle(_ request: FileSaveRequest) -> [FileSaveReply] {
         do {
             switch request {
+            case .hello: return []
             case .offer(let id, let name, let size, let sha256):
                 return try begin(id, name, size, sha256)
             case .chunk(let id, let offset, let bytes):
@@ -381,6 +382,8 @@ final class FileInboxFeature: ObservableObject, HostFeature {
     private let inbox: FileInbox
     private let defaults: UserDefaults
     private let events: AsyncStream<Event>.Continuation
+    private var attachment: HostFeatureReply?
+    /// The attachment, once the viewer has shown that it knows this feature.
     private var reply: HostFeatureReply?
     private var queued = 0
 
@@ -409,12 +412,14 @@ final class FileInboxFeature: ObservableObject, HostFeature {
     }
 
     func attached(_ reply: HostFeatureReply) {
-        self.reply = reply
-        events.yield(.announce(reply))
+        attachment = reply
     }
 
     func receive(_ payload: Data) {
-        guard let reply, let request = try? JSONDecoder().decode(FileSaveRequest.self, from: payload) else { return }
+        guard let reply = attachment,
+              let request = try? JSONDecoder().decode(FileSaveRequest.self, from: payload) else { return }
+        self.reply = reply
+        if request == .hello { events.yield(.announce(reply)); return }
         // A viewer that ignores acknowledgements must not fill this Mac's memory.
         guard queued < FileTransfer.window * 2 + 4 else { events.yield(.leave(.damaged)); return }
         queued += 1
@@ -422,7 +427,7 @@ final class FileInboxFeature: ObservableObject, HostFeature {
     }
 
     func detached() {
-        reply = nil
+        (attachment, reply) = (nil, nil)
         events.yield(.leave(.disconnected))
     }
 
