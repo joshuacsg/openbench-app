@@ -65,8 +65,8 @@ each side, and a proof can't move between channels or connections.
 
 ## Limits
 
-- Connections are still accepted one at a time, as before, so a stalled QUIC
-  handshake can delay the next viewer.
+- Connections are still accepted one at a time, as before, so a QUIC
+  handshake that stalls or is abandoned can delay the next one by up to 10 s.
 - Someone who can reach the port can occupy the 8 waiting places, 2.5 s at a time.
 - Nobody outside this project has reviewed it. Don't call it safe for the public
   internet.
