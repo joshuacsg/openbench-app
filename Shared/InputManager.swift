@@ -185,6 +185,18 @@ public enum ControlMessage: Sendable {
     }
 }
 
+extension ControlMessage {
+    /// Something a person did, as opposed to releases, settings and copied text
+    /// that the app sends by itself.
+    var isWork: Bool {
+        switch self {
+        case .mouseMove, .mouseButton(_, true), .mouseScroll, .keyEvent(_, _, true), .textInput,
+             .executePasteShortcut, .trackpadScroll, .trackpadGesture: true
+        default: false
+        }
+    }
+}
+
 /// Repeats idempotent control edges over the lossy datagram path.
 /// Each instance belongs to one input/session route.
 @MainActor

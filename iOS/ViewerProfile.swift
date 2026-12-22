@@ -15,6 +15,12 @@ struct ViewerProfile: Equatable {
     var displaySize = 1280
     var padHeight: CGFloat = 186
     var keysHeight: CGFloat = 244
+    var autoResize = false
+    var startAdaptive = false
+    var pointToDialogs = true
+
+    /// Without a viewer shape to follow there is nothing to match automatically.
+    var resizesItself: Bool { autoResize && followViewport }
 
     static func key(for host: FluxHost) -> String {
         let name = host.name.isEmpty ? host.id : host.name
@@ -42,6 +48,9 @@ struct ViewerProfile: Equatable {
         profile.trackingSpeed = number("trackingSpeed", fallback: 1, limits: 0.25...4)
         profile.padHeight = number("padHeight", fallback: 186, limits: 90...500)
         profile.keysHeight = number("keysHeight", fallback: 244, limits: 165...420)
+        profile.autoResize = values["autoResize"] as? Bool ?? false
+        profile.startAdaptive = values["startAdaptive"] as? Bool ?? false
+        profile.pointToDialogs = values["pointToDialogs"] as? Bool ?? true
         return profile
     }
 
@@ -51,7 +60,9 @@ struct ViewerProfile: Equatable {
                       "keyClicks": keyClicks, "receiveClipboard": receiveClipboard,
                       "autoKeyboard": autoKeyboard, "padHeight": Double(padHeight),
                       "followViewport": followViewport, "displaySize": displaySize,
-                      "keysHeight": Double(keysHeight)] as [String: Any], forKey: key)
+                      "keysHeight": Double(keysHeight),
+                      "autoResize": autoResize, "startAdaptive": startAdaptive,
+                      "pointToDialogs": pointToDialogs] as [String: Any], forKey: key)
     }
 }
 

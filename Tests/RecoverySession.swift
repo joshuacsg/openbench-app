@@ -148,6 +148,7 @@ private extension StreamSession {
         precondition(canvasSize == CGSize(width: 16, height: 12))
         precondition(output.withLock { $0.count == 1 })
         precondition(videoReady && !canRetry)
+        checkPenIsInput()
         resetDecodePipeline()
         precondition(!videoReady && canRetry)
         // A refresh queued before a second display change is stale even
@@ -168,6 +169,35 @@ private extension StreamSession {
         retryNow()
         precondition(state == .connecting && !videoReady)
         print("Passed decoder generation, canvas inference and off-main renderer delivery")
+    }
+
+    /// A pending workspace start ends on the first input, so a stroke has to be
+    /// reported on the pen connection as well as on the mouse fallback.
+    func checkPenIsInput() {
+        func sample(_ phase: UInt8, predicted: Bool = false) -> StylusSampleData {
+            StylusSampleData(strokeId: 1, seq: 0, phase: phase, x: 8, y: 6, pressure: 0.5, tiltX: 0, tiltY: 0,
+                             predicted: predicted, timestampUs: 0)
+        }
+        let connection = (penConnection, penReady)
+        defer { (penConnection, penReady) = connection; onViewerInput = nil }
+        for ready in [false, true] {
+            penConnection = NWConnection(host: "127.0.0.1", port: 1, using: .udp)
+            penReady = ready
+            var work = 0
+            onViewerInput = { if $0.isWork { work += 1 } }
+            for (phase, expected) in [(1, 1), (2, 2), (3, 2), (4, 2)] {
+                sendStylusSample(sample(UInt8(phase)))
+                precondition(work == expected, "Pen phase \(phase), pen connection \(ready): \(work)")
+            }
+            sendStylusSample(sample(2, predicted: true))
+            precondition(work == 2, "A predicted sample is not input")
+            isDecodePaused = true
+            sendStylusSample(sample(1))
+            precondition(work == 2, "A stroke that is not sent is not input")
+            isDecodePaused = false
+            hasVideoFrame = true
+        }
+        print("Passed pen strokes reported as input on both paths")
     }
 
     func exerciseRecovery() async throws {

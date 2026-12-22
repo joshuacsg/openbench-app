@@ -10,7 +10,6 @@ struct CompanionSettings: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingForget = false
-    @State private var quiet = false
     @State private var asDefault = false
 
     var body: some View {
@@ -51,7 +50,6 @@ struct CompanionSettings: View {
                 Button("Forget pairing", role: .destructive) { companion.forget() }
             }
             .onAppear {
-                quiet = companion.status.quiet
                 asDefault = companion.status.defaultInput
             }
         }
@@ -89,6 +87,10 @@ struct CompanionSettings: View {
                     }
                 }
                 Toggle("Match the viewer’s shape", isOn: $profile.followViewport)
+                Toggle("Resize automatically", isOn: Binding(get: { profile.resizesItself },
+                                                             set: { profile.autoResize = $0 }))
+                    .disabled(!profile.followViewport)
+                Toggle("Start when I connect", isOn: $profile.startAdaptive)
                 if let request {
                     LabeledContent("Resolution", value: "\(request.points) pt · 2×")
                         .font(.callout)
@@ -96,10 +98,13 @@ struct CompanionSettings: View {
                 if companion.resizing {
                     HStack { ProgressView(); Text("Updating display…") }
                 } else if companion.status.displayID != nil {
+                    if companion.offersResize(to: request, monitorAttached: monitorAttached) {
+                        ResizeToFitButton(companion: companion, request: request)
+                    }
                     Button("Restore Mac workspace") { companion.restoreDisplay() }
                 } else {
                     Button {
-                        companion.resize(request, starting: true)
+                        companion.resizeNow(request, starting: true)
                     } label: {
                         Label("Start adaptive display", systemImage: "display.and.arrow.down")
                     }
@@ -115,7 +120,10 @@ struct CompanionSettings: View {
             if monitorAttached {
                 Text("Disconnect your external monitor to start an adaptive display.")
             } else {
-                Text("Smaller sizes make text larger. Disable matching for a fixed 16∶10 desktop. Display changes briefly restart streaming and stop shared audio. Disconnecting releases the extra screen.")
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Smaller sizes make text larger. Disable matching for a fixed 16∶10 desktop, which never resizes by itself. Resizing briefly restarts streaming and stops shared audio. Disconnecting releases the extra screen.")
+                    Text("Start when I connect creates a temporary display each time you connect to this Mac. macOS decides where windows go.")
+                }
             }
         }
     }
@@ -127,6 +135,9 @@ struct CompanionSettings: View {
             }
             Toggle("Show keyboard for text fields", isOn: $profile.autoKeyboard)
                 .disabled(!companion.status.accessibility)
+            if companion.reportsFocusedDisplay {
+                Toggle("Point to dialogs on other displays", isOn: $profile.pointToDialogs)
+            }
             if displays.count > 1 {
                 Menu {
                     Button("Next display") { companion.moveWindow(to: nil) }
@@ -155,17 +166,13 @@ struct CompanionSettings: View {
 
     private var sound: some View {
         Section {
+            ListeningCard(companion: companion)
             Toggle(isOn: Binding(get: { companion.listening },
-                                 set: { companion.setListening($0, quiet: quiet) })) {
+                                 set: { companion.setListening($0, quiet: companion.quiet && companion.status.supportsQuiet) })) {
                 Label("Listen to Mac audio", systemImage: "speaker.wave.2")
             }
             if companion.status.supportsQuiet {
-                Toggle("Quiet on Mac", isOn: $quiet)
-                    .onChange(of: quiet) { _, new in
-                        if companion.listening && new != companion.status.quiet {
-                            companion.setListening(true, quiet: new)
-                        }
-                    }
+                Toggle("Quiet on Mac", isOn: Binding(get: { companion.quiet }, set: { companion.setQuiet($0) }))
             }
             if companion.listening && !companion.status.listening {
                 HStack { ProgressView(); Text("Waiting for Mac audio…") }
