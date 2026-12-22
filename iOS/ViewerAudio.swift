@@ -12,7 +12,7 @@ enum AudioStop: String, Codable, CaseIterable, Sendable {
     enum Event: Equatable, Sendable {
         case interruption(reason: UInt?)
         case routeChange(reason: UInt?)
-        case engineChanged(from: AudioRoute, to: AudioRoute)
+        case engineChanged(outputMoved: Bool)
         case servicesLost, servicesReset, background
     }
 
@@ -23,7 +23,7 @@ enum AudioStop: String, Codable, CaseIterable, Sendable {
         case .interruption(reason: 4), .routeChange(reason: 2): self = .deviceLost
         case .interruption, .servicesLost, .servicesReset: self = .unknown
         case .routeChange: return nil
-        case .engineChanged(let old, let new): self = old == new ? .unknown : .outputChanged
+        case .engineChanged(let outputMoved): self = outputMoved ? .outputChanged : .unknown
         case .background: self = .background
         }
     }
@@ -76,10 +76,39 @@ struct AudioRoute: Equatable, Sendable {
 #endif
 }
 
-/// Everything one tap needs to bring the sound back. Kept in memory only.
+/// Follows the output while the engine runs. iOS reports a new output and the
+/// engine that stopped because of it separately, in either order.
+struct AudioRouteLog {
+    /// Where sound last played. Losing headphones moves the live route to the
+    /// speaker before the notice arrives, so this never steps down to it.
+    private(set) var heard = AudioRoute()
+    private var live = AudioRoute()
+    private var moved: ContinuousClock.Instant?
+
+    mutating func engineStarted(on route: AudioRoute) {
+        live = route
+        moved = nil
+    }
+
+    mutating func listening(on route: AudioRoute) { heard = route }
+
+    mutating func note(_ route: AudioRoute, at time: ContinuousClock.Instant) {
+        if route != live {
+            live = route
+            moved = time
+        }
+        if !heard.needsPermission(toPlayOn: route) { heard = route }
+    }
+
+    /// Whether the output moved shortly before the engine stopped, or since.
+    func outputMoved(around stop: ContinuousClock.Instant, now route: AudioRoute) -> Bool {
+        route != live || moved.map { $0 >= stop - .seconds(1) } ?? false
+    }
+}
+
+/// What the card needs to bring the sound back. Kept in memory only.
 struct ListeningResume: Equatable {
     let reason: AudioStop
-    let quiet: Bool
     let hadMicrophone: Bool
     let route: AudioRoute
 }
@@ -96,15 +125,9 @@ final class ViewerAudio {
     /// Both directions have stopped. Never restart the mic automatically.
     var onInterruption: (@MainActor (AudioStop) -> Void)?
 
-    /// Where sound last played. Losing headphones moves the live route to the
-    /// speaker before the notice arrives, so never step down to it here.
-    private(set) var lastRoute = AudioRoute()
+    private var routes = AudioRouteLog()
+    var lastRoute: AudioRoute { routes.heard }
     var route: AudioRoute { .current }
-
-    private func noteRoute() {
-        let now = AudioRoute.current
-        if !lastRoute.needsPermission(toPlayOn: now) { lastRoute = now }
-    }
 
     private let lifetime = AudioLifetime()
     private var listening = false
@@ -121,7 +144,7 @@ final class ViewerAudio {
         if microphone == nil { try configure(mic: nil, avoidingSpeaker: avoidingSpeaker) }
         else if avoidingSpeaker, AudioRoute.current.speaker { throw ListeningRefusal.speaker }
         listening = true
-        lastRoute = .current
+        routes.listening(on: .current)
     }
 
     func play(_ data: Data) {
@@ -229,7 +252,7 @@ final class ViewerAudio {
                 }
                 Task { @MainActor in
                     guard let self, self.graphID == token else { return }
-                    if let reason = AudioStop(event) { self.interrupt(reason) } else { self.noteRoute() }
+                    if let reason = AudioStop(event) { self.interrupt(reason) } else { self.routes.note(.current, at: .now) }
                 }
             }
             lifetime.observers.append(observer)
@@ -254,6 +277,7 @@ final class ViewerAudio {
             lifetime.active = true
             // Activation can move the route. Look once more before any sound.
             if avoidingSpeaker, AudioRoute.current.speaker { throw ListeningRefusal.speaker }
+            routes.engineStarted(on: .current)
             let engine = AVAudioEngine()
             lifetime.engine = engine
 
@@ -302,9 +326,11 @@ final class ViewerAudio {
                     // both this and their own reason, in either order, so
                     // stay silent for a moment and let the better one win.
                     self.lifetime.engine?.stop()
+                    let stopped = ContinuousClock.now
                     try? await Task.sleep(for: .milliseconds(300))
                     guard self.graphID == token else { return }
-                    self.interrupt(AudioStop(.engineChanged(from: self.lastRoute, to: .current)) ?? .unknown)
+                    let moved = self.routes.outputMoved(around: stopped, now: .current)
+                    self.interrupt(AudioStop(.engineChanged(outputMoved: moved)) ?? .unknown)
                 }
             }
             lifetime.observers.append(observer)

@@ -230,7 +230,7 @@ final class ViewerCompanion: ObservableObject {
 
     /// A deliberate end. Going to the background keeps the offer to resume.
     func stop(keepingResume: Bool = false) {
-        if !keepingResume { dismissResume() }
+        if !keepingResume { dismissResume(); quiet = false }
         let previous = link
         link = nil
         previous?.close()
@@ -328,6 +328,12 @@ final class ViewerCompanion: ObservableObject {
         catch { show(String(localized: "Couldn’t start audio playback.")) }
     }
 
+    func setQuiet(_ enabled: Bool) {
+        guard enabled != quiet else { return }
+        quiet = enabled
+        if listening { setListening(true, quiet: enabled) }
+    }
+
     private func listen(quiet: Bool, avoidingSpeaker: Bool = false) throws {
         try audio.startListening(avoidingSpeaker: avoidingSpeaker)
         listening = true
@@ -342,8 +348,10 @@ final class ViewerCompanion: ObservableObject {
     /// Sound that stopped by itself, until the person resumes or dismisses it.
     @Published private(set) var resume: ListeningResume?
     @Published private(set) var resumeProblem: ResumeProblem?
-    /// The choice behind the current or last listening of this session.
-    private var quiet = false
+    /// Listening can stop while the microphone keeps going, so ask what is true now.
+    var microphoneStopped: Bool { resume?.hadMicrophone == true && !sharingMicrophone }
+    /// The one Quiet on Mac choice of this session, for the switch and Resume.
+    @Published private(set) var quiet = false
     private var macStop: AudioStop?
 
     /// Several things can end one session at once. The first is the cause.
@@ -352,7 +360,7 @@ final class ViewerCompanion: ObservableObject {
         // A display change restarts the stream, which also ends the picture.
         let changing = displayChanged.map { $0.duration(to: .now) < .seconds(10) } ?? false
         let cause = changing && (reason == .stream || reason == .picture) ? .display : reason
-        resume = ListeningResume(reason: cause, quiet: quiet, hadMicrophone: sharingMicrophone, route: audio.lastRoute)
+        resume = ListeningResume(reason: cause, hadMicrophone: sharingMicrophone, route: audio.lastRoute)
         UIAccessibility.post(notification: .announcement, argument: cause.message)
     }
 
@@ -367,7 +375,7 @@ final class ViewerCompanion: ObservableObject {
         guard let saved = resume else { return true }
         guard ready else { resumeProblem = .waiting; return true }
         resumeProblem = nil
-        let quiet = saved.quiet && status.supportsQuiet
+        let wanted = self.quiet, quiet = wanted && status.supportsQuiet
         let speaker = AudioRoute([(AudioRoute.builtInSpeaker, "")])
         let avoidingSpeaker = !allowSpeaker && saved.route.needsPermission(toPlayOn: speaker)
         if avoidingSpeaker, audio.route.speaker { return false }
@@ -375,7 +383,7 @@ final class ViewerCompanion: ObservableObject {
         catch ListeningRefusal.speaker { return false }
         catch ListeningRefusal.inUse { resumeProblem = .inUse; return true }
         catch { resumeProblem = .failed; return true }
-        if quiet != saved.quiet { show(String(localized: "Quiet on Mac isn’t available. Sound also plays on the Mac.")) }
+        if quiet != wanted { show(String(localized: "Quiet on Mac isn’t available. Sound also plays on the Mac.")) }
         return true
     }
 

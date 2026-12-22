@@ -289,6 +289,7 @@ private final class CompanionSessionTests {
         try await directReplacement()
         try await rotation()
         try await resumeListening()
+        try await listeningCard()
         try await focusedDisplay()
         try await workspaceStart()
         try await olderViewer()
@@ -688,8 +689,8 @@ private final class CompanionSessionTests {
                     viewer.pause()
                     try replaceCertificate()
                 }
-                try check(viewer.resume?.reason == expected[cause] && viewer.resume?.quiet == quiet &&
-                          viewer.resume?.hadMicrophone == true, "\(cause): \(String(describing: viewer.resume))")
+                try check(viewer.resume?.reason == expected[cause] && viewer.quiet == quiet &&
+                          viewer.microphoneStopped, "\(cause): \(String(describing: viewer.resume))")
                 try check(viewer.resumeListening() && viewer.resumeProblem == .waiting && !viewer.listening,
                           "resume without a companion")
                 try await wait("lost session") { !host.connected }
@@ -765,6 +766,53 @@ private final class CompanionSessionTests {
         viewer.setListening(true, quiet: false)
         viewer.stop()
         try check(viewer.resume == nil, "leaving left a card")
+        try await wait("left") { host.idle }
+        try await attach()
+        try checkSilent()
+    }
+
+    /// F05: what the card says about the microphone and Quiet on Mac is true now.
+    func listeningCard() async throws {
+        // The Mac's output changes. Only listening stops, so the microphone is live.
+        viewer.setListening(true, quiet: false)
+        viewer.setMicrophone(true, useAsDefault: false)
+        try await wait("audio both ways") { viewer.status.listening && viewer.status.microphone && viewer.device.emit != nil }
+        host.source.onInterruption?(SourceFailure.route)
+        try await wait("card while talking") { viewer.resume?.reason == .macOutput && !viewer.listening }
+        let heard = host.sink.received.count
+        viewer.device.emit?(Data([9, 9]))
+        try await wait("voice after the card") { host.sink.received.count == heard + 1 }
+        try check(viewer.sharingMicrophone && viewer.resume?.hadMicrophone == true && !viewer.microphoneStopped,
+                  "card says the live microphone is off")
+        viewer.setMicrophone(false, useAsDefault: false)
+        try check(viewer.microphoneStopped, "card does not say the microphone is off")
+        viewer.setMicrophone(true, useAsDefault: false)
+        try check(!viewer.microphoneStopped, "card kept the old line")
+        viewer.setMicrophone(false, useAsDefault: false)
+
+        // The switch and Resume share one choice, whichever is used last.
+        for wanted in [true, false] {
+            try check(viewer.resume != nil && viewer.quiet != wanted, "choice before \(wanted)")
+            let sent = packets()
+            viewer.setQuiet(wanted)
+            try check(viewer.quiet == wanted && !viewer.listening, "switch without listening")
+            try check(viewer.resumeListening(), "resume with quiet \(wanted)")
+            try await wait("quiet \(wanted)") { viewer.status.listening && viewer.status.quiet == wanted }
+            // Turning the microphone off above may still be arriving.
+            let asked = sent().filter { $0 != .microphone(enabled: false, useAsDefault: false) }
+            try check(asked == [.listen(enabled: true, quiet: wanted)] && host.source.quiet == wanted &&
+                      viewer.quiet == wanted, "switch and Mac disagree: \(asked)")
+            viewer.stopMedia(because: .picture)
+            try await wait("stopped on the Mac") { !viewer.status.listening }
+            try check(!viewer.status.quiet && viewer.quiet == wanted, "the switch lost the choice")
+        }
+        // While listening the switch acts at once.
+        try check(viewer.resumeListening(), "resume before switching")
+        try await wait("aloud") { viewer.status.listening && !viewer.status.quiet }
+        viewer.setQuiet(true)
+        try await wait("switched while listening") { viewer.status.quiet && host.source.quiet }
+        viewer.stop()
+        try check(!viewer.quiet, "a new session starts with the choice off")
         try await wait("left") { host.idle }
         try await attach()
         try checkSilent()

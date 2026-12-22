@@ -991,6 +991,10 @@ public final class StreamSession: ObservableObject {
     /// the Pencil always draws something.
     public func sendStylusSample(_ sample: StylusSampleData) {
         guard videoReady || sample.phase == 3 || sample.phase == 4 else { return }
+        // A stroke is input as well, whichever way it travels.
+        if !sample.predicted, sample.phase < 3 {
+            onViewerInput?(.mouseMove(x: Int32(sample.x), y: Int32(sample.y), absolute: true))
+        }
         if penReady, let conn = penConnection {
             conn.send(content: sample.encodeWire(), completion: .idempotent)
             return

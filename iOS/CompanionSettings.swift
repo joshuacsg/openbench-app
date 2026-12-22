@@ -10,7 +10,6 @@ struct CompanionSettings: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingForget = false
-    @State private var quiet = false
     @State private var asDefault = false
 
     var body: some View {
@@ -51,7 +50,6 @@ struct CompanionSettings: View {
                 Button("Forget pairing", role: .destructive) { companion.forget() }
             }
             .onAppear {
-                quiet = companion.status.quiet
                 asDefault = companion.status.defaultInput
             }
         }
@@ -169,16 +167,11 @@ struct CompanionSettings: View {
         Section {
             ListeningCard(companion: companion)
             Toggle(isOn: Binding(get: { companion.listening },
-                                 set: { companion.setListening($0, quiet: quiet) })) {
+                                 set: { companion.setListening($0, quiet: companion.quiet && companion.status.supportsQuiet) })) {
                 Label("Listen to Mac audio", systemImage: "speaker.wave.2")
             }
             if companion.status.supportsQuiet {
-                Toggle("Quiet on Mac", isOn: $quiet)
-                    .onChange(of: quiet) { _, new in
-                        if companion.listening && new != companion.status.quiet {
-                            companion.setListening(true, quiet: new)
-                        }
-                    }
+                Toggle("Quiet on Mac", isOn: Binding(get: { companion.quiet }, set: { companion.setQuiet($0) }))
             }
             if companion.listening && !companion.status.listening {
                 HStack { ProgressView(); Text("Waiting for Mac audio…") }

@@ -23,12 +23,15 @@ struct WorkspaceStart: Equatable {
     private var deadline: ContinuousClock.Instant?
     private var request: AdaptiveRequest?
     private var since: ContinuousClock.Instant?
+    private var ready = false
 
     var pending: Bool { phase == .waiting || phase == .sent }
-    /// When to look again without anything having changed.
+    /// When to look again without anything having changed. Never a time that has
+    /// passed, or the clock would spin: until the companion is ready, a settled
+    /// shape changes nothing.
     var due: ContinuousClock.Instant? {
         guard pending, let deadline else { return nil }
-        guard phase == .waiting, request != nil, let since else { return deadline }
+        guard phase == .waiting, ready, request != nil, let since else { return deadline }
         return min(deadline, since + Self.settle)
     }
 
@@ -51,11 +54,12 @@ struct WorkspaceStart: Equatable {
             phase = .done
             return nil
         }
+        ready = now.ready
         if now.request != request {
             request = now.request
             since = time
         }
-        guard now.ready, let request, let since, time >= since + Self.settle else { return nil }
+        guard ready, let request, let since, time >= since + Self.settle else { return nil }
         phase = .sent
         deadline = time + .seconds(20) // Long enough for the stream to restart.
         return request

@@ -15,7 +15,7 @@ struct ListeningCard: View {
                     .font(.callout.weight(.semibold))
                 VStack(alignment: .leading, spacing: 2) {
                     if !output.name.isEmpty { Text("Output: \(output.name)") }
-                    if resume.hadMicrophone { Text("Microphone is off. Turn it on separately.") }
+                    if companion.microphoneStopped { Text("Microphone is off. Turn it on separately.") }
                     if let problem { Text(problem).foregroundStyle(.orange) }
                 }
                 .font(.footnote)

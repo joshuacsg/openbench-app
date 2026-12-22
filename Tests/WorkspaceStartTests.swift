@@ -29,6 +29,8 @@ private struct WorkspaceStartTests {
             while next < steps.count, steps[next].0 <= time { current = steps[next].1; next += 1; changed = true }
             guard changed || machine.due.map({ now >= $0 }) == true else { continue }
             if let request = machine.update(current, at: now) { sent.append((time, request)) }
+            // The app sleeps until then, so a time in the past would never let go.
+            precondition(machine.due.map { $0 > now } ?? true, "due has already passed at \(time)")
         }
         return (sent, machine)
     }
@@ -77,7 +79,21 @@ private struct WorkspaceStartTests {
             }
         }
         inputs()
-        print("Workspace start passed three orders, settling, one start per connection and refusals")
+        wakes(loading)
+        print("Workspace start passed three orders, settling, wake-ups, one start per connection and refusals")
+    }
+
+    /// Follows the clock exactly, as DisplayGuide does, without a companion.
+    static func wakes(_ loading: Conditions) {
+        var machine = WorkspaceStart()
+        machine.arm()
+        var updates = 1
+        _ = machine.update(loading, at: start)
+        while let due = machine.due, updates < 10 {
+            updates += 1
+            _ = machine.update(loading, at: due)
+        }
+        precondition(updates == 2 && machine.phase == .done, "\(updates) updates while the companion is not ready")
     }
 
     static func inputs() {
