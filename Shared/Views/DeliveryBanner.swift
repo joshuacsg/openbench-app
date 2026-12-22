@@ -15,6 +15,7 @@ struct DeliveryBanner: View {
                 if state == .unknown { Label("Delivery unknown", systemImage: "questionmark.circle").font(.headline) }
                 if let message = state.message { Text(message).font(.subheadline) }
             }
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
             let row = dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))

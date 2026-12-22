@@ -49,9 +49,12 @@ final class ViewerClipboardUndo: ObservableObject {
 struct ClipboardUndoBanner: View {
     let undo: () -> Void
     let dismiss: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(spacing: 12) {
+        let row = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        row {
             Label("Copied to Mac", systemImage: "doc.on.clipboard").font(.callout)
             Button("Undo", action: undo).buttonStyle(.bordered)
             Button(action: dismiss) { Image(systemName: "xmark").padding(8).contentShape(Rectangle()) }
@@ -60,6 +63,7 @@ struct ClipboardUndoBanner: View {
         }
         .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 6)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .padding(.horizontal, 12)
         .onAppear { UIAccessibility.post(notification: .announcement, argument: String(localized: "Copied to Mac")) }
     }
 }

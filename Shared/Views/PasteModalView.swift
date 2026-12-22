@@ -320,6 +320,7 @@ struct PasteModalView: View {
 
     @ViewBuilder private var uncheckedChoice: some View {
         Button("Type without checking") { confirmUnchecked = true }
+            .buttonStyle(.bordered)
             .disabled(!canType || voice.draft.contains(where: \.isNewline))
         if voice.draft.contains(where: \.isNewline) {
             Text("Remove line breaks to type without checking.").foregroundStyle(.secondary)
