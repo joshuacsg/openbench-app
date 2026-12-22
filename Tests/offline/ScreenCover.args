@@ -10,6 +10,7 @@ Host/ScreenCover.swift
 Host/ScreenCoverFeature.swift
 Host/ScreenCoverWindows.swift
 Shared/CompanionLink.swift
+Shared/HostIdentity.swift
 Shared/ScreenCoverMessage.swift
 iOS/ScreenCoverControl.swift
 Tests/ScreenCoverTests.swift

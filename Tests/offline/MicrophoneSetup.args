@@ -8,6 +8,7 @@ Host/MicrophoneOutput.swift
 Host/MicrophoneSetup.swift
 Host/MacCommands.swift
 Shared/CompanionLink.swift
+Shared/HostIdentity.swift
 Shared/MicrophoneSetupMessage.swift
 iOS/MicrophoneSetupNote.swift
 Tests/MicrophoneSetupTests.swift
