@@ -376,8 +376,58 @@ private final class CompanionSessionTests {
         reviewed.send(draft, returnKey: true) { states.append($0) }
         try await wait("no record") { reviewed.pending.item?.state == .notReceived }
         try check(states == [.unknown] && chunks.isEmpty && returns == 0, "lost request")
+
+        // Another viewer's drafts push out the record during the cut.
+        guard let feature = host.feature(ReviewedInputFeature<String>.self) else {
+            throw Failure(description: "no reviewed input")
+        }
+        try await target()
+        onReturn = { [self] in viewer.channel?.close() }
+        reviewed.send(draft, returnKey: true) { states.append($0) }
+        try await wait("cut before eviction") { states == [.unknown] && !host.connected && returns == 1 }
+        onReturn = nil
+        var others = 0
+        feature.attached { reply in
+            switch reply {
+            case .target(_, _, let token?, _, _, _, let binding):
+                feature.receive(.send(id: UUID(), token: token, binding: binding, text: "other", returnKey: false))
+            case .result: others += 1
+            default: break
+            }
+        }
+        for count in 1...8 {
+            feature.receive(.bind(id: UUID()))
+            try await wait("draft from another viewer") { others == count }
+        }
+        feature.detached()
+        var answers = 0
+        try await wait("reattached after eviction") { viewer.ready }
+        reviewed.findTarget(accept: false) { _ in answers += 1 } // Ordered after the question.
+        try await wait("answers after eviction") { answers == 1 }
+        try check(reviewed.pending.item?.state == .unknown && reviewed.pending.item?.text == draft && returns == 1,
+                  "an evicted draft was reported as \(String(describing: reviewed.pending.item?.state))")
+
+        // The phone notices the loss first. The Mac still holds the old link, so
+        // it calls its own returning viewer busy, and later lets go.
+        try await target()
+        let peer = host.peer, release = peer?.onClose
+        peer?.onClose = nil
+        onReturn = { [self] in viewer.channel?.close() }
+        reviewed.send(draft, returnKey: true) { states.append($0) }
+        try await wait("cut that only the viewer saw") { states == [.unknown] && returns == 1 }
+        onReturn = nil
+        try await wait("busy with its own old link") { viewer.state == .busy && viewer.channel == nil }
+        try check(host.peer === peer && reviewed.path == .lost && reviewed.pending.unresolved, "held link")
+        release?()
+        try await wait("recovery after busy", timeout: .seconds(6)) { reviewed.pending.item?.state == .known(complete) }
+        try check(viewer.ready && reviewed.path == .checked && runs == 1 && returns == 1, "recovered by typing again")
+        // It keeps going after the four quick tries, but only while it has to.
+        try check((0...5).map { ViewerCompanion.retryDelay(after: $0, persistent: true) } == [1, 2, 4, 8, 8, 8] &&
+                  (3...4).map { ViewerCompanion.retryDelay(after: $0, persistent: false) } == [8, nil] &&
+                  viewer.keepsRetrying(), "retry schedule")
         reviewed.sessionEnded()
-        try check(reviewed.pending.item == nil && reviewed.destination == .none, "draft outlived the session")
+        try check(reviewed.pending.item == nil && reviewed.destination == .none && !viewer.keepsRetrying(),
+                  "draft outlived the session")
         try await wait("settled") { host.connected && viewer.ready }
     }
 

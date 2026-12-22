@@ -11,6 +11,9 @@ struct ReviewedTyper<Target> {
     let post: (_ chunk: String, _ target: Target) -> Bool
     let pressReturn: (_ target: Target) -> Bool
     var pause: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+    /// Checked once, right before the first character, for what the draft may
+    /// itself change later: `cd` changes a terminal window's document.
+    var checkStart: (_ target: Target) -> ReviewedInput.Refusal? = { _ in nil }
 
     /// CGEvent carries at most 20 UTF-16 units per key event.
     static var chunkUnits: Int { 20 }
@@ -74,7 +77,7 @@ struct ReviewedTyper<Target> {
         for piece in Self.pieces(text) {
             // No suspension between a passing check and its event.
             if Task.isCancelled { return .init(outcome: .stopped, typed: typed, total: total) }
-            if let refusal = check(target) {
+            if let refusal = check(target) ?? (started ? nil : checkStart(target)) {
                 return .init(outcome: started ? .stopped : .refused(refusal), typed: typed, total: total)
             }
             let sent: Bool
@@ -110,7 +113,7 @@ final class ReviewedInputFeature<Target>: HostFeature {
     static var name: String { ReviewedInput.feature }
 
     typealias Bound = (target: Target, appName: String, windowTitle: String)
-    private typealias Record = (id: UUID, result: ReviewedInput.Result, date: ContinuousClock.Instant)
+    private typealias Record = (id: UUID, result: ReviewedInput.Result, date: ContinuousClock.Instant, binding: Int)
 
     private let bind: () -> Swift.Result<Bound, ReviewedInputError>
     private let typer: ReviewedTyper<Target>
@@ -119,7 +122,12 @@ final class ReviewedInputFeature<Target>: HostFeature {
     private var epoch = UUID()
     private var bound: (token: UUID, target: Target)?
     private var running: (id: UUID, task: Task<Void, Never>)?
+    /// Oldest first, at most eight, for two minutes.
     private var records: [Record] = []
+    /// Numbers every target handed out.
+    private var issued = 0
+    /// The record of a send to this target, or to an earlier one, may be gone.
+    private var discarded = 0
     private var access: AnyCancellable?
 
     init(typer: ReviewedTyper<Target>, now: @escaping () -> ContinuousClock.Instant = { .now },
@@ -154,6 +162,7 @@ final class ReviewedInputFeature<Target>: HostFeature {
         detached()
         running = nil
         records = []
+        discarded = issued
         epoch = UUID()
     }
 
@@ -163,26 +172,41 @@ final class ReviewedInputFeature<Target>: HostFeature {
     }
 
     func receive(_ request: ReviewedInput.Request) {
-        records.removeAll { $0.date.duration(to: now()) >= .seconds(120) }
+        discard(records.prefix { $0.date.duration(to: now()) >= .seconds(120) }.count)
         switch request {
         case .bind(let id):
             answer(bind: id)
-        case .query(let id):
+        case .query(let id, let binding):
             // Still typing. Its result follows when it ends.
             if running?.id == id { return }
-            guard let record = records.last(where: { $0.id == id }) else {
-                emit?(.noRecord(id: id, epoch: epoch))
-                return
-            }
-            emit?(.result(id: id, epoch: epoch, result: record.result))
-        case .send(let id, let token, let text, let returnKey):
+            if let record = records.last(where: { $0.id == id }) {
+                emit?(.result(id: id, epoch: epoch, result: record.result))
+            } else if let binding {
+                emit?(.noRecord(id: id, epoch: epoch, complete: covers(binding)))
+            } // A viewer that names no binding would take any answer for a no.
+        case .send(let id, let token, let binding, let text, let returnKey):
             if running?.id == id { return }
             if let record = records.last(where: { $0.id == id }) {
                 emit?(.result(id: id, epoch: epoch, result: record.result))
                 return
             }
+            // A used or replaced target, and the record that tells which may be
+            // gone. A refusal could deny a draft that was typed, so say nothing.
+            guard bound?.token == token || covers(binding) else { return }
             send(id, token: token, text: text, returnKey: returnKey)
         }
+    }
+
+    /// Whether every send to this target would still have its record.
+    private func covers(_ binding: Int?) -> Bool {
+        guard let binding else { return false }
+        return binding > discarded && binding <= issued
+    }
+
+    private func discard(_ count: Int) {
+        guard count > 0 else { return }
+        discarded = max(discarded, records[count - 1].binding)
+        records.removeFirst(count)
     }
 
     private func answer(bind id: UUID) {
@@ -196,6 +220,7 @@ final class ReviewedInputFeature<Target>: HostFeature {
             switch bind() {
             case .success(let found):
                 let created = UUID()
+                issued += 1
                 bound = (created, found.target)
                 token = created
                 names = (Self.label(found.appName), Self.label(found.windowTitle))
@@ -204,7 +229,7 @@ final class ReviewedInputFeature<Target>: HostFeature {
             }
         }
         emit?(.target(id: id, epoch: epoch, token: token, appName: names.app, windowTitle: names.window,
-                      reason: refusal))
+                      reason: refusal, binding: token == nil ? nil : issued))
     }
 
     private func send(_ id: UUID, token: UUID, text: String, returnKey: Bool) {
@@ -228,8 +253,10 @@ final class ReviewedInputFeature<Target>: HostFeature {
     }
 
     private func finish(_ id: UUID, _ result: ReviewedInput.Result) {
-        records.append((id, result, now()))
-        records.removeFirst(max(0, records.count - 8))
+        // `issued` is never below the send's own number, so a discarded record
+        // can only make the history look shorter than it is.
+        records.append((id, result, now(), issued))
+        discard(records.count - 8)
         emit?(.result(id: id, epoch: epoch, result: result))
     }
 

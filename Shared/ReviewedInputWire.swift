@@ -9,17 +9,23 @@ enum ReviewedInput {
 
     enum Request: Codable, Equatable, Sendable {
         case bind(id: UUID)
-        case send(id: UUID, token: UUID, text: String, returnKey: Bool)
+        /// `binding` is the number that came with the token.
+        case send(id: UUID, token: UUID, binding: Int?, text: String, returnKey: Bool)
         /// Asks what happened to an earlier id. Never carries or repeats text.
-        case query(id: UUID)
+        case query(id: UUID, binding: Int?)
     }
 
     /// `epoch` changes when the host app restarts or access is revoked. An
     /// answer from another epoch says nothing about an earlier send.
     enum Reply: Codable, Equatable, Sendable {
-        case target(id: UUID, epoch: UUID, token: UUID?, appName: String, windowTitle: String, reason: Refusal?)
+        /// `binding` counts targets within the epoch. It orders sends without
+        /// comparing the two devices' clocks.
+        case target(id: UUID, epoch: UUID, token: UUID?, appName: String, windowTitle: String, reason: Refusal?,
+                    binding: Int?)
         case result(id: UUID, epoch: UUID, result: Result)
-        case noRecord(id: UUID, epoch: UUID)
+        /// Only `complete == true` says that the send never arrived. Otherwise
+        /// its record may have been discarded.
+        case noRecord(id: UUID, epoch: UUID, complete: Bool?)
     }
 
     /// Why nothing was typed.
@@ -45,11 +51,16 @@ enum ReviewedInput {
         var total = 0
     }
 
+    /// AppKit reads these private-use characters as arrow, delete and other
+    /// function keys, and would run them instead of inserting them.
+    private static let functionKeys: ClosedRange<Unicode.Scalar> = "\u{F700}"..."\u{F7FF}"
+
     /// Tab and line breaks become real key presses. Other control characters
     /// have no dependable key event, so refuse the draft rather than alter it.
     static func canType(_ text: String) -> Bool {
         !text.isEmpty && text.utf8.count <= maximumBytes && text.unicodeScalars.allSatisfy {
-            $0.properties.generalCategory != .control || $0 == "\t" || $0 == "\n" || $0 == "\r"
+            $0 == "\t" || $0 == "\n" || $0 == "\r"
+                || $0.properties.generalCategory != .control && !functionKeys.contains($0)
         }
     }
 }

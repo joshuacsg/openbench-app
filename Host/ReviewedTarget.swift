@@ -36,9 +36,6 @@ struct ReviewedTarget {
                 guard current.app == place.app else { return .changed }
                 guard CFEqual(current.window, place.window) else { return windowIsGone ? .targetLost : .changed }
                 guard CFEqual(current.focus, place.focus), current.textFocused else { return .changed }
-                if let document, try ax.optionalString(current.window, kAXDocumentAttribute) != document {
-                    return .changed
-                }
                 return nil
             } catch MacCommands.Failure.permission {
                 return .permission
@@ -49,6 +46,19 @@ struct ReviewedTarget {
                 guard place.app.isActive else { return .changed }
                 if windowIsGone { return .targetLost }
             }
+        }
+        return .unverified
+    }
+
+    /// Only for the start of a draft. A terminal's document is its working
+    /// directory and a browser's is the page address, so the text can change it.
+    func documentRefusal() -> ReviewedInput.Refusal? {
+        guard let document else { return nil }
+        for _ in 0..<2 {
+            do {
+                let current = try MacAX(milliseconds: 100).optionalString(place.window, kAXDocumentAttribute)
+                return current == document ? nil : .changed
+            } catch { continue }
         }
         return .unverified
     }
@@ -90,7 +100,8 @@ extension ReviewedInputFeature where Target == ReviewedTarget {
     static func live(_ companion: HostCompanion) -> ReviewedInputFeature<ReviewedTarget> {
         let commands = MacCommands()
         let typer = ReviewedTyper<ReviewedTarget>(
-            check: { $0.refusal(commands) }, post: { $1.post($0) }, pressReturn: { $0.pressReturn() })
+            check: { $0.refusal(commands) }, post: { $1.post($0) }, pressReturn: { $0.pressReturn() },
+            checkStart: { $0.documentRefusal() })
         let feature = ReviewedInputFeature<ReviewedTarget>(typer: typer) { ReviewedTarget.bind(commands) }
         feature.clear(whenRevoked: companion.$enabled)
         return feature

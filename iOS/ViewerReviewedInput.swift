@@ -8,6 +8,7 @@ final class ViewerReviewedInput: ObservableObject {
     struct Target: Equatable {
         let token: UUID
         let epoch: UUID
+        let binding: Int?
         let label: String
     }
 
@@ -35,7 +36,8 @@ final class ViewerReviewedInput: ObservableObject {
         case checked
         /// The paired link is still being set up.
         case waiting
-        /// This Mac checked earlier in the session but can't be asked now.
+        /// This Mac checked earlier in the session but can't be asked now. The
+        /// companion keeps retrying for as long as this lasts.
         case lost
         /// Unpaired, or a host without this feature. Labelled as such.
         case unchecked
@@ -45,7 +47,7 @@ final class ViewerReviewedInput: ObservableObject {
         guard let companion else { return .unchecked }
         if supported { return .checked }
         switch companion.state {
-        case .connecting: return .waiting
+        case .connecting: return wasSupported ? .lost : .waiting // A retry doesn't change the choices.
         case .offline, .busy, .missingCertificate: return wasSupported ? .lost : .unchecked
         case .ready, .unpaired: return .unchecked
         }
@@ -64,6 +66,7 @@ final class ViewerReviewedInput: ObservableObject {
             guard let payload else { self?.detached(); return }
             if let reply = try? JSONDecoder().decode(ReviewedInput.Reply.self, from: payload) { self?.receive(reply) }
         }
+        companion.keepsRetrying = { [weak self] in self?.wasSupported == true }
         // $state fires just before the value changes, so ask on the next turn.
         watching = companion.$state.removeDuplicates().sink { [weak self] state in
             if state == .ready { Task { @MainActor in self?.attached() } }
@@ -111,12 +114,13 @@ final class ViewerReviewedInput: ObservableObject {
         guard waiting == nil, case .bound(let target) = destination, let host = companion?.peerAddress else { return }
         let id = UUID()
         destination = .none
-        let request = ReviewedInput.Request.send(id: id, token: target.token, text: text, returnKey: returnKey)
+        let request = ReviewedInput.Request.send(id: id, token: target.token, binding: target.binding, text: text,
+                                                 returnKey: returnKey)
         guard companion?.send(request, to: ReviewedInput.feature) == true else {
             done(.notReceived)
             return
         }
-        pending.sent(id: id, host: host, epoch: target.epoch, text: text, returnKey: returnKey)
+        pending.sent(id: id, host: host, epoch: target.epoch, binding: target.binding, text: text, returnKey: returnKey)
         waiting = (id, done)
         timer = Task { [weak self, patience] in
             do { try await Task.sleep(for: patience) } catch { return }
@@ -127,7 +131,7 @@ final class ViewerReviewedInput: ObservableObject {
 
     /// Text that went out on the older path, where no answer will come.
     func sentUnchecked(_ text: String, returnKey: Bool) {
-        pending.sent(id: UUID(), host: "", epoch: nil, text: text, returnKey: returnKey)
+        pending.sent(id: UUID(), host: "", epoch: nil, binding: nil, text: text, returnKey: returnKey)
     }
 
     func hostReplied() {
@@ -173,20 +177,20 @@ final class ViewerReviewedInput: ObservableObject {
 
     private func receive(_ reply: ReviewedInput.Reply) {
         switch reply {
-        case .target(let id, let epoch, let token, let app, let window, let refusal):
+        case .target(let id, let epoch, let token, let app, let window, let refusal, let binding):
             guard let asked, asked.id == id else { return }
             guard let token else {
                 settle(.refused(refusal ?? .unsupported))
                 return
             }
             let name = window.isEmpty ? app : "\(app): \(window)"
-            let target = Target(token: token, epoch: epoch, label: String(name.prefix(80)))
+            let target = Target(token: token, epoch: epoch, binding: binding, label: String(name.prefix(80)))
             settle(asked.accept ? .bound(target) : .proposed(target))
         case .result(let id, let epoch, let result):
             pending.result(id, epoch: epoch, result)
             finish()
-        case .noRecord(let id, let epoch):
-            pending.noRecord(id, epoch: epoch)
+        case .noRecord(let id, let epoch, let complete):
+            pending.noRecord(id, epoch: epoch, complete: complete)
         }
     }
 }

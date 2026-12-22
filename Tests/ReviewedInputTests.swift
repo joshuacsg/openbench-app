@@ -30,7 +30,9 @@ private final class FakeMac {
             if !trusted { return .permission }
             if secure { return .secure }
             if closed.contains(target) { return .targetLost }
-            return front == target ? nil : .changed
+            var place = front
+            place?.document = target.document
+            return place == target ? nil : .changed
         },
         post: { [unowned self] chunk, target in
             precondition(chunk.utf16.count <= 20 && !chunk.isEmpty)
@@ -50,7 +52,8 @@ private final class FakeMac {
             pauses += 1
             onPause?(pauses)
             await Task.yield()
-        }) }
+        },
+        checkStart: { [unowned self] in front?.document == $0.document ? nil : .changed }) }
 }
 
 @main
@@ -62,10 +65,18 @@ private enum ReviewedInputTests {
         pieces()
         keyEvents()
         await sends()
+        await documents()
         await cancelled()
         try await feature()
         await revoked()
-        print("Reviewed input passed (100 synthetic sends, focus theft, secure, graphemes, duplicates, detach, revoke)")
+        try await evicted()
+        try await restarted()
+        try await expired()
+        try await stillTyping()
+        try await neverArrived()
+        try await repeated()
+        try await olderPeers()
+        print("Reviewed input passed (100 synthetic sends, focus theft, secure, graphemes, duplicates, detach, revoke, receipts)")
     }
 
     @MainActor static func pieces() {
@@ -96,9 +107,13 @@ private enum ReviewedInputTests {
             .text("\t", characters: 1), .text("e", characters: 1)])
 
         precondition(ReviewedInput.canType("tab\tand\r\nlines") && ReviewedInput.canType(String(repeating: "a", count: 1_100)))
-        for bad in ["", "\u{1B}[31m", "a\0b", "a\u{7F}", "a\u{85}", String(repeating: "a", count: 1_101)] {
+        for bad in ["", "\u{1B}[31m", "a\0b", "a\u{7F}", "a\u{85}", String(repeating: "a", count: 1_101),
+                    // AppKit runs these as Up, Left, forward delete and its other function keys.
+                    "\u{F700}", "\u{F702}", "a\u{F728}b", "ls\t\u{F700}\n", "\u{F7FF}"] {
             precondition(!ReviewedInput.canType(bad))
         }
+        // Other private-use characters are text: Powerline, Nerd Font and the Apple logo.
+        for good in ["\u{E0A0}", "\u{F6FF}", "\u{F800}", "\u{F8FF}"] { precondition(ReviewedInput.canType(good)) }
     }
 
     @MainActor static func keyEvents() {
@@ -181,6 +196,22 @@ private enum ReviewedInputTests {
         precondition(invalid.outcome == .refused(.invalidText))
     }
 
+    /// `cd` in a terminal and live search in a browser change the window's
+    /// document. The draft did that itself, so it must not stop there.
+    @MainActor static func documents() async {
+        let mac = FakeMac()
+        mac.onPause = { if $0 == 2 { mac.front?.document = "build" } } // After the first Return.
+        let result = await mac.typer.type("cd build\nmake", returnKey: true, into: original)
+        precondition(result == .init(outcome: .typedWithReturn, typed: 13, total: 13), "\(result)")
+        precondition(mac.text.values.sorted() == ["cd build\n", "make\n"])
+
+        // The window and the field are still compared after that.
+        let moved = FakeMac()
+        moved.onPause = { if $0 == 2 { moved.front?.document = "build"; moved.front?.window = 2 } }
+        let stopped = await moved.typer.type("cd build\nmake", returnKey: true, into: original)
+        precondition(stopped == .init(outcome: .stopped, typed: 9, total: 13))
+    }
+
     @MainActor static func cancelled() async {
         for stop in [1, 3, 6, 7] { // During the text, after its last chunk, before Return.
             let mac = FakeMac()
@@ -216,12 +247,12 @@ private enum ReviewedInputTests {
             feature.receive(try JSONEncoder().encode(request))
         }
 
-        func bind() throws -> (token: UUID, epoch: UUID) {
+        func bind() throws -> (token: UUID, epoch: UUID, binding: Int) {
             let id = UUID()
             try ask(.bind(id: id))
-            guard case .target(id, let epoch, let token?, "TextEdit", let title, nil) = replies.last,
+            guard case .target(id, let epoch, let token?, "TextEdit", let title, nil, let binding?) = replies.last,
                   title.count == 80, title.hasPrefix("Notes.txt x") else { preconditionFailure("no target") }
-            return (token, epoch)
+            return (token, epoch, binding)
         }
 
         func result(_ id: UUID) async -> ReviewedInput.Result? {
@@ -238,25 +269,26 @@ private enum ReviewedInputTests {
         desk.attach()
         let first = try desk.bind()
         let id = UUID()
-        let send = ReviewedInput.Request.send(id: id, token: first.token, text: "hello world", returnKey: true)
+        let send = ReviewedInput.Request.send(id: id, token: first.token, binding: first.binding, text: "hello world",
+                                              returnKey: true)
         try desk.ask(send)
         try desk.ask(send) // Still running.
         let done = await desk.result(id)
         precondition(done == .init(outcome: .typedWithReturn, typed: 11, total: 11))
         let events = desk.mac.events
         try desk.ask(send)
-        try desk.ask(.query(id: id))
+        try desk.ask(.query(id: id, binding: first.binding))
         precondition(desk.replies.suffix(2) == [.result(id: id, epoch: first.epoch, result: done!),
                                                  .result(id: id, epoch: first.epoch, result: done!)])
         // A target is used up by its send, whatever id the next request has.
         let reuse = UUID()
-        try desk.ask(.send(id: reuse, token: first.token, text: "again", returnKey: true))
+        try desk.ask(.send(id: reuse, token: first.token, binding: first.binding, text: "again", returnKey: true))
         let refused = await desk.result(reuse)
         precondition(refused?.outcome == .refused(.targetLost) && desk.mac.events == events)
         // Past the two minutes the record is gone, and the token is still dead.
         desk.clock = desk.clock.advanced(by: .seconds(120))
-        try desk.ask(.query(id: id))
-        precondition(desk.replies.last == .noRecord(id: id, epoch: first.epoch))
+        try desk.ask(.query(id: id, binding: first.binding))
+        precondition(desk.replies.last == .noRecord(id: id, epoch: first.epoch, complete: false))
         try desk.ask(send)
         precondition(desk.mac.events == events && desk.mac.text[original] == "hello world\n")
 
@@ -264,7 +296,7 @@ private enum ReviewedInputTests {
         let stale = try desk.bind()
         _ = try desk.bind()
         let late = UUID()
-        try desk.ask(.send(id: late, token: stale.token, text: "x", returnKey: false))
+        try desk.ask(.send(id: late, token: stale.token, binding: stale.binding, text: "x", returnKey: false))
         let lost = await desk.result(late)
         precondition(lost?.outcome == .refused(.targetLost))
 
@@ -273,23 +305,24 @@ private enum ReviewedInputTests {
         let cut = UUID()
         desk.mac.pauses = 0
         desk.mac.onPause = { if $0 == 2 { desk.feature.detached() } }
-        try desk.ask(.send(id: cut, token: before.token, text: String(repeating: "c", count: 100), returnKey: true))
+        try desk.ask(.send(id: cut, token: before.token, binding: before.binding,
+                           text: String(repeating: "c", count: 100), returnKey: true))
         let busy = UUID()
         try desk.ask(.bind(id: busy))
         precondition(desk.replies.last == .target(id: busy, epoch: first.epoch, token: nil, appName: "",
-                                                  windowTitle: "", reason: .busy))
+                                                  windowTitle: "", reason: .busy, binding: nil))
         let count = desk.replies.count
         for _ in 0..<200 { await Task.yield() }
         precondition(desk.replies.count == count && desk.mac.returns == [original: 1])
         desk.attach()
-        try desk.ask(.query(id: cut))
+        try desk.ask(.query(id: cut, binding: before.binding))
         precondition(desk.replies.last == .result(id: cut, epoch: first.epoch,
                                                   result: .init(outcome: .stopped, typed: 40, total: 100)))
         desk.mac.secure = true
         let hidden = UUID()
         try desk.ask(.bind(id: hidden))
         precondition(desk.replies.last == .target(id: hidden, epoch: first.epoch, token: nil, appName: "",
-                                                  windowTitle: "", reason: .secure))
+                                                  windowTitle: "", reason: .secure, binding: nil))
         desk.feature.receive(Data("{\"later\":{}}".utf8)) // From a newer viewer.
     }
 
@@ -302,13 +335,325 @@ private enum ReviewedInputTests {
         guard let bound = try? desk.bind() else { preconditionFailure() }
         let id = UUID()
         desk.mac.onPause = { if $0 == 1 { access.send(false) } }
-        try? desk.ask(.send(id: id, token: bound.token, text: String(repeating: "d", count: 90), returnKey: true))
+        try? desk.ask(.send(id: id, token: bound.token, binding: bound.binding,
+                            text: String(repeating: "d", count: 90), returnKey: true))
         for _ in 0..<200 { await Task.yield() }
         precondition(desk.mac.text[original]?.count == 20 && desk.mac.returns.isEmpty)
         desk.attach()
-        try? desk.ask(.query(id: id))
-        guard case .noRecord(id, let epoch) = desk.replies.last, epoch != bound.epoch else {
+        try? desk.ask(.query(id: id, binding: bound.binding))
+        guard case .noRecord(id, let epoch, false) = desk.replies.last, epoch != bound.epoch else {
             preconditionFailure("a revoked record answered")
         }
+    }
+
+    // MARK: Receipts, through the host feature and the viewer's PendingSubmission
+
+    /// The viewer's side of one send. Its answers pass through JSON as well.
+    @MainActor
+    private final class Phone {
+        let desk: Desk
+        var pending = PendingSubmission()
+        let sentAt = ContinuousClock.now
+        private(set) var id = UUID()
+        private(set) var packet: ReviewedInput.Request!
+
+        init(_ desk: Desk) { self.desk = desk }
+
+        /// `arrives` false loses the request on its way to the Mac.
+        func send(arrives: Bool = true) throws {
+            let target = try desk.bind()
+            id = UUID()
+            packet = .send(id: id, token: target.token, binding: target.binding, text: "make deploy", returnKey: true)
+            pending.sent(id: id, host: "mac", epoch: target.epoch, binding: target.binding, text: "make deploy",
+                         returnKey: true, now: sentAt)
+            if arrives { try desk.ask(packet) }
+        }
+
+        func loseLink() {
+            desk.feature.detached()
+            pending.detached()
+            precondition(pending.unresolved)
+        }
+
+        /// Reattaches and asks once, like the viewer does.
+        @discardableResult
+        func recover(from mac: Desk? = nil, after elapsed: Duration = .seconds(20)) throws -> PendingSubmission.State? {
+            let mac = mac ?? desk
+            mac.attach()
+            guard let question = pending.question(host: "mac") else { preconditionFailure("nothing to ask") }
+            let heard = mac.replies.count
+            try mac.ask(question)
+            for reply in mac.replies.dropFirst(heard) { try hear(reply, after: elapsed) }
+            return pending.item?.state
+        }
+
+        func hear(_ reply: ReviewedInput.Reply, after elapsed: Duration = .seconds(20)) throws {
+            switch try JSONDecoder().decode(ReviewedInput.Reply.self, from: JSONEncoder().encode(reply)) {
+            case .target: break
+            case .result(let id, let epoch, let result): pending.result(id, epoch: epoch, result)
+            case .noRecord(let id, let epoch, let complete):
+                pending.noRecord(id, epoch: epoch, complete: complete, now: sentAt.advanced(by: elapsed))
+            }
+        }
+    }
+
+    static let delivered = ReviewedInput.Result(outcome: .typedWithReturn, typed: 11, total: 11)
+
+    /// One draft typed with Return, whose answer the viewer never got.
+    @MainActor private static func unanswered() async throws -> Phone {
+        let desk = Desk()
+        desk.attach()
+        let phone = Phone(desk)
+        try phone.send()
+        let result = await desk.result(phone.id)
+        precondition(result == delivered)
+        phone.loseLink()
+        desk.attach()
+        return phone
+    }
+
+    @MainActor private static func others(_ count: Int, on desk: Desk) async throws {
+        for _ in 0..<count {
+            let other = Phone(desk)
+            try other.send()
+            let result = await desk.result(other.id)
+            precondition(result == delivered)
+        }
+    }
+
+    @MainActor static func evicted() async throws {
+        let kept = try await unanswered()
+        try await others(7, on: kept.desk)
+        let exact = try kept.recover()
+        precondition(exact == .known(delivered))
+
+        // The ninth record pushes out the first. That isn't "not received".
+        let lost = try await unanswered()
+        try await others(8, on: lost.desk)
+        var state = try lost.recover()
+        precondition(state == .unknown, "a typed draft was reported as \(String(describing: state))")
+
+        // Refusals take up records too: a stale target, then an earlier draft still being typed.
+        let refused = try await unanswered()
+        let stale = try refused.desk.bind()
+        _ = try refused.desk.bind()
+        for _ in 0..<8 {
+            let id = UUID()
+            try refused.desk.ask(.send(id: id, token: stale.token, binding: stale.binding, text: "x", returnKey: true))
+            precondition(refused.desk.replies.last == .result(id: id, epoch: stale.epoch,
+                                                              result: .init(outcome: .refused(.targetLost), total: 1)))
+        }
+        state = try refused.recover()
+        precondition(state == .unknown)
+
+        let busy = try await unanswered()
+        let running = Phone(busy.desk)
+        try running.send()
+        for _ in 0..<8 {
+            guard case .send(_, let token, let binding, _, _) = running.packet else { preconditionFailure() }
+            let id = UUID()
+            try busy.desk.ask(.send(id: id, token: token, binding: binding, text: "x", returnKey: true))
+            guard case .result(id, _, .init(outcome: .refused(.busy), total: 1)) = busy.desk.replies.last else {
+                preconditionFailure("not busy")
+            }
+        }
+        state = try busy.recover()
+        precondition(state == .unknown)
+        let finished = await busy.desk.result(running.id)
+        precondition(finished == delivered)
+
+        // However many drafts, the Mac keeps eight outcomes and no text.
+        try await others(40, on: lost.desk)
+        guard let records = Mirror(reflecting: lost.desk.feature!).descendant("records") else { preconditionFailure() }
+        var kinds = ""
+        dump(records, to: &kinds)
+        precondition(Mirror(reflecting: records).children.count == 8 && !kinds.contains("make deploy"))
+    }
+
+    @MainActor static func restarted() async throws {
+        // A new host process has the same binding numbers and an empty, complete history.
+        let phone = try await unanswered()
+        let other = Desk()
+        other.attach()
+        _ = try other.bind()
+        var state = try phone.recover(from: other)
+        guard case .noRecord(phone.id, _, true) = other.replies.last else { preconditionFailure("no answer") }
+        precondition(state == .unknown)
+
+        let revoked = try await unanswered()
+        revoked.desk.feature.forget()
+        state = try revoked.recover()
+        precondition(state == .unknown)
+        _ = try revoked.desk.bind()
+        state = try revoked.recover()
+        precondition(state == .unknown)
+    }
+
+    @MainActor static func expired() async throws {
+        // The Mac's two minutes end while the viewer still counts 89 seconds.
+        let phone = try await unanswered()
+        phone.desk.clock = phone.desk.clock.advanced(by: .seconds(120))
+        var state = try phone.recover(after: .seconds(89))
+        precondition(state == .unknown, "an expired record was reported as \(String(describing: state))")
+
+        let kept = try await unanswered()
+        kept.desk.clock = kept.desk.clock.advanced(by: .milliseconds(119_999))
+        state = try kept.recover(after: .seconds(119))
+        precondition(state == .known(delivered)) // An exact record counts however late it is.
+
+        // Too late to conclude anything from a missing record.
+        let late = Phone(Desk())
+        late.desk.attach()
+        try late.send(arrives: false)
+        late.loseLink()
+        state = try late.recover(after: .seconds(90))
+        guard case .noRecord(late.id, _, true) = late.desk.replies.last else { preconditionFailure("no answer") }
+        precondition(state == .unknown)
+    }
+
+    @MainActor static func stillTyping() async throws {
+        let desk = Desk()
+        desk.attach()
+        let phone = Phone(desk)
+        try phone.send()
+        phone.pending.timedOut(phone.id)
+        // Even with a list that no longer reaches back this far, a running send
+        // gets its result and never a "no record".
+        let state = try phone.recover()
+        precondition(state == .unknown && desk.replies.count == 1)
+        let result = await desk.result(phone.id)
+        precondition(result == delivered && desk.replies.count == 2)
+        try phone.hear(desk.replies[1])
+        precondition(phone.pending.item?.state == .known(delivered))
+
+        let cut = Phone(desk)
+        try cut.send()
+        await Task.yield()
+        cut.loseLink()
+        let waiting = try cut.recover()
+        precondition(waiting == .unknown)
+        guard let partial = await desk.result(cut.id) else { preconditionFailure("no result") }
+        try cut.hear(desk.replies.last!)
+        precondition(partial.outcome != .typedWithReturn && cut.pending.item?.state == .known(partial))
+    }
+
+    @MainActor static func neverArrived() async throws {
+        let first = Phone(Desk())
+        first.desk.attach()
+        try first.send(arrives: false)
+        first.loseLink()
+        var state = try first.recover()
+        precondition(state == .notReceived && first.desk.mac.events == 0)
+
+        // Still provable after older records are gone, by number and by age.
+        for age in [Duration.zero, .seconds(120)] {
+            let desk = Desk()
+            desk.attach()
+            try await others(9, on: desk)
+            desk.clock = desk.clock.advanced(by: age)
+            let phone = Phone(desk)
+            try phone.send(arrives: false)
+            phone.loseLink()
+            state = try phone.recover()
+            precondition(state == .notReceived)
+        }
+
+        // Later drafts don't hide it until one of their records is discarded.
+        let desk = Desk()
+        desk.attach()
+        let phone = Phone(desk)
+        try phone.send(arrives: false)
+        phone.loseLink()
+        desk.attach()
+        try await others(8, on: desk)
+        state = try phone.recover()
+        precondition(state == .notReceived)
+        phone.pending = PendingSubmission()
+        try phone.send(arrives: false)
+        phone.loseLink()
+        desk.attach()
+        try await others(9, on: desk)
+        state = try phone.recover()
+        precondition(state == .unknown)
+    }
+
+    /// The target is used up by its first send, so losing the record of an id
+    /// doesn't let the same packet type again.
+    @MainActor static func repeated() async throws {
+        let desk = Desk()
+        desk.attach()
+        var phones: [Phone] = []
+        for index in 0..<30 {
+            let phone = Phone(desk)
+            // Every third one is refused, which must use up its target as well.
+            if index % 3 == 2 { desk.mac.trusted = false }
+            try phone.send()
+            let result = await desk.result(phone.id)
+            precondition(result?.outcome == (index % 3 == 2 ? .refused(.permission) : .typedWithReturn))
+            desk.mac.trusted = true
+            phones.append(phone)
+        }
+        let events = desk.mac.events
+        for round in 0..<2 {
+            // With no target bound, and then with someone else's.
+            let bound = round == 1 ? try desk.bind() : nil
+            for (index, phone) in phones.enumerated() {
+                let heard = desk.replies.count
+                try desk.ask(phone.packet)
+                for _ in 0..<50 { await Task.yield() }
+                // The recorded answer, or none. Never a refusal for a draft that was typed.
+                precondition(desk.replies.count == heard + (index < 22 ? 0 : 1))
+                if index >= 22, index % 3 != 2 {
+                    precondition(desk.replies.last == .result(id: phone.id, epoch: phone.pending.item!.epoch!, result: delivered))
+                }
+            }
+            precondition(desk.mac.events == events, "a repeated packet typed again")
+            if let bound {
+                let id = UUID()
+                try desk.ask(.send(id: id, token: bound.token, binding: bound.binding, text: "ok", returnKey: false))
+                let result = await desk.result(id)
+                precondition(result?.outcome == .typed) // Repeats didn't cost anyone their target.
+            }
+        }
+
+        // The query after such a repeat still doesn't claim a refusal.
+        let phone = try await unanswered()
+        try await others(8, on: phone.desk)
+        try phone.desk.ask(phone.packet)
+        let state = try phone.recover()
+        precondition(state == .unknown)
+    }
+
+    /// A peer from before `binding` and `complete`, or after them.
+    @MainActor static func olderPeers() async throws {
+        func reply(_ json: String) throws -> ReviewedInput.Reply {
+            try JSONDecoder().decode(ReviewedInput.Reply.self, from: Data(json.utf8))
+        }
+        let phone = try await unanswered()
+        let epoch = phone.pending.item!.epoch!
+        let bare = try reply("{\"noRecord\":{\"id\":\"\(phone.id)\",\"epoch\":\"\(epoch)\"}}")
+        precondition(bare == .noRecord(id: phone.id, epoch: epoch, complete: nil))
+        for answer in [bare, try reply("{\"noRecord\":{\"id\":\"\(phone.id)\",\"epoch\":\"\(epoch)\",\"complete\":false,\"later\":1}}")] {
+            try phone.hear(answer)
+            precondition(phone.pending.unresolved)
+        }
+        let token = UUID()
+        let target = try reply("{\"target\":{\"id\":\"\(token)\",\"epoch\":\"\(epoch)\",\"token\":\"\(token)\",\"appName\":\"A\",\"windowTitle\":\"\"}}")
+        precondition(target == .target(id: token, epoch: epoch, token: token, appName: "A", windowTitle: "",
+                                       reason: nil, binding: nil))
+
+        // An older viewer takes any `noRecord` for "not received", so it gets
+        // the exact result or nothing.
+        let heard = phone.desk.replies.count
+        phone.desk.feature.receive(Data("{\"query\":{\"id\":\"\(UUID())\"}}".utf8))
+        precondition(phone.desk.replies.count == heard)
+        phone.desk.feature.receive(Data("{\"query\":{\"id\":\"\(phone.id)\"}}".utf8))
+        precondition(phone.desk.replies.last == .result(id: phone.id, epoch: epoch, result: delivered))
+        // It can still type into the target it has.
+        let bound = try phone.desk.bind()
+        let id = UUID()
+        phone.desk.feature.receive(Data("{\"send\":{\"id\":\"\(id)\",\"token\":\"\(bound.token)\",\"text\":\"ok\",\"returnKey\":false}}".utf8))
+        let result = await phone.desk.result(id)
+        precondition(result == .init(outcome: .typed, typed: 2, total: 2))
     }
 }

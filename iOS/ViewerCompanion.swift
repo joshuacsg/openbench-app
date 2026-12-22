@@ -75,6 +75,9 @@ final class ViewerCompanion: ObservableObject {
     private var openingMicrophone: Task<Void, Never>?
     private var retry: Task<Void, Never>?
     private var retries = 0
+    /// Set while something can't settle without the link. "Busy" may then be
+    /// the Mac still holding this viewer's own dead link, so it isn't final.
+    var keepsRetrying: () -> Bool = { false }
     private var attachmentCheck: Task<Void, Never>?
     private var resizeWork: Task<Void, Never>?
     private var lastRequest: AdaptiveRequest?
@@ -130,8 +133,8 @@ final class ViewerCompanion: ObservableObject {
             self.clearMedia()
             self.clearContext()
             self.attachmentCheck?.cancel()
-            guard self.state != .busy else { return }
-            self.state = .offline
+            if self.state != .busy { self.state = .offline }
+            else if !self.keepsRetrying() { return }
             self.scheduleRetry()
         }
         channel.start()
@@ -153,14 +156,19 @@ final class ViewerCompanion: ObservableObject {
     }
 
     private func scheduleRetry() {
-        guard fingerprint != nil, retries < 4 else { return }
-        let delay = 1 << retries
+        guard fingerprint != nil,
+              let delay = Self.retryDelay(after: retries, persistent: keepsRetrying()) else { return }
         retries += 1
         retry?.cancel()
         retry = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             self?.retryNow()
         }
+    }
+
+    /// Seconds. Four tries, then every eight seconds if it has to keep going.
+    static func retryDelay(after retries: Int, persistent: Bool) -> Int? {
+        retries < 4 || persistent ? 1 << min(retries, 3) : nil
     }
 
     func retryNow() { attach(address: address, fingerprint: fingerprint) }

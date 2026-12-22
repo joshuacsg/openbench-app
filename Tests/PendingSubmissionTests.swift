@@ -31,7 +31,7 @@ private enum PendingSubmissionTests {
             var mac = Mac()
             var pending = PendingSubmission()
             let id = UUID()
-            pending.sent(id: id, host: "mac-a", epoch: mac.epoch, text: text, returnKey: true, now: start)
+            pending.sent(id: id, host: "mac-a", epoch: mac.epoch, binding: 1, text: text, returnKey: true, now: start)
             // One tap, one packet. `before` loses it, the others deliver it.
             if cut != .before { mac.deliveries[id, default: 0] += 1 }
             switch cut {
@@ -44,9 +44,9 @@ private enum PendingSubmissionTests {
             precondition(pending.unresolved && pending.item?.text == text)
             unknown += 1
 
-            guard case .query(id) = pending.question(host: "mac-a") else { preconditionFailure("no question") }
+            guard case .query(id, 1) = pending.question(host: "mac-a") else { preconditionFailure("no question") }
             if let record = mac.records[id] { pending.result(id, epoch: mac.epoch, record) }
-            else { pending.noRecord(id, epoch: mac.epoch, now: start.advanced(by: .seconds(20))) }
+            else { pending.noRecord(id, epoch: mac.epoch, complete: true, now: start.advanced(by: .seconds(20))) }
             precondition(pending.item?.state == mac.records[id].map(PendingSubmission.State.known) ?? .notReceived)
             precondition(pending.item?.text == text && pending.question(host: "mac-a") == nil)
             precondition(mac.deliveries.values.allSatisfy { $0 == 1 } && mac.deliveries.count == (cut == .before ? 0 : 1))
@@ -58,16 +58,20 @@ private enum PendingSubmissionTests {
         let epoch = UUID(), id = UUID()
         let done = ReviewedInput.Result(outcome: .typed, typed: 3, total: 3)
         var pending = PendingSubmission()
-        pending.sent(id: id, host: "mac-a", epoch: epoch, text: "abc", returnKey: false, now: start)
+        pending.sent(id: id, host: "mac-a", epoch: epoch, binding: 1, text: "abc", returnKey: false, now: start)
         precondition(pending.question(host: "mac-a") == nil) // Nothing to ask while it is under way.
-        pending.noRecord(id, epoch: epoch, now: start)
+        pending.noRecord(id, epoch: epoch, complete: true, now: start)
         precondition(pending.item?.state == .sending)
         pending.detached()
         precondition(pending.question(host: "mac-b") == nil)
+        // A Mac that discarded something, or can't say, settles nothing.
+        pending.noRecord(id, epoch: epoch, complete: false, now: start)
+        pending.noRecord(id, epoch: epoch, complete: nil, now: start)
+        precondition(pending.unresolved)
         // Neither a restarted host, an expired record nor another id settles it.
-        pending.noRecord(id, epoch: UUID(), now: start)
-        pending.noRecord(UUID(), epoch: epoch, now: start)
-        pending.noRecord(id, epoch: epoch, now: start.advanced(by: .seconds(90)))
+        pending.noRecord(id, epoch: UUID(), complete: true, now: start)
+        pending.noRecord(UUID(), epoch: epoch, complete: true, now: start)
+        pending.noRecord(id, epoch: epoch, complete: true, now: start.advanced(by: .seconds(90)))
         pending.result(UUID(), epoch: epoch, done)
         pending.result(id, epoch: UUID(), done)
         precondition(pending.unresolved)
@@ -75,13 +79,13 @@ private enum PendingSubmissionTests {
         precondition(pending.item?.state == .known(done))
         pending.timedOut(id)
         pending.detached()
-        pending.noRecord(id, epoch: epoch, now: start)
+        pending.noRecord(id, epoch: epoch, complete: true, now: start)
         precondition(pending.item?.state == .known(done))
     }
 
     static func older() {
         var pending = PendingSubmission()
-        pending.sent(id: UUID(), host: "", epoch: nil, text: text, returnKey: false, now: start)
+        pending.sent(id: UUID(), host: "", epoch: nil, binding: nil, text: text, returnKey: false, now: start)
         pending.hostReplied()
         precondition(pending.item?.state == .sending)
         var lost = pending
@@ -93,7 +97,7 @@ private enum PendingSubmissionTests {
         precondition(pending.item == nil)
 
         // A reply on the video link says nothing about a checked send.
-        pending.sent(id: UUID(), host: "mac-a", epoch: UUID(), text: text, returnKey: false, now: start)
+        pending.sent(id: UUID(), host: "mac-a", epoch: UUID(), binding: 1, text: text, returnKey: false, now: start)
         for _ in 0..<5 { pending.hostReplied() }
         precondition(pending.item?.state == .sending)
     }
@@ -113,10 +117,10 @@ private enum PendingSubmissionTests {
             return output
         }
         var pending = PendingSubmission()
-        pending.sent(id: UUID(), host: "mac-a", epoch: UUID(), text: text, returnKey: true, now: start)
+        pending.sent(id: UUID(), host: "mac-a", epoch: UUID(), binding: 1, text: text, returnKey: true, now: start)
         pending.detached()
         precondition(dumped(pending).contains("sentinel-77ab"))
-        pending.sent(id: UUID(), host: "mac-a", epoch: UUID(), text: "replacement", returnKey: true, now: start)
+        pending.sent(id: UUID(), host: "mac-a", epoch: UUID(), binding: 1, text: "replacement", returnKey: true, now: start)
         precondition(!dumped(pending).contains("sentinel-77ab") && dumped(pending).contains("replacement"))
         pending.clear()
         precondition(pending == PendingSubmission() && !dumped(pending).contains("replacement"))

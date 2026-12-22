@@ -38,11 +38,19 @@ private enum ClipboardUndoTests {
         var time = ContinuousClock.now
         var replies: [ClipboardUndoWire.Reply] = []
         var ignored: [Int] = []
+        /// The timers that remove saved text, in order. A test decides when each ends.
+        private(set) var timers: [(length: Duration, end: CheckedContinuation<Void, Never>?)] = []
+        private var closed = false
         private(set) var undo: ClipboardUndo!
 
         init(enabled: Bool = true) {
             defaults = UserDefaults(suiteName: suite)!
-            undo = ClipboardUndo(board: mac.board, defaults: defaults, now: { [unowned self] in time })
+            undo = ClipboardUndo(board: mac.board, defaults: defaults, now: { [unowned self] in time }, sleep: { [weak self] length in
+                await withCheckedContinuation { end in
+                    guard let self, !self.closed else { end.resume(); return }
+                    self.timers.append((length, end))
+                }
+            })
             if enabled { undo.setEnabled(true) }
             undo.onRestore = { [unowned self] in ignored.append($0) }
             undo.attached { [unowned self] in replies.append($0) }
@@ -70,14 +78,32 @@ private enum ClipboardUndoTests {
             undo.receive(try JSONEncoder().encode(ClipboardUndoWire.Request.restore(id: id)))
         }
 
-        func close() { defaults.removePersistentDomain(forName: suite) }
+        /// The saved text has to go without anyone asking for it.
+        func timer(_ index: Int) async {
+            for _ in 0..<1_000 where timers.count <= index { await Task.yield() }
+            precondition(timers.count == index + 1, "\(timers.count) timers")
+        }
+
+        func endTimer(_ index: Int) async {
+            timers[index].end?.resume()
+            timers[index].end = nil
+            for _ in 0..<100 { await Task.yield() }
+        }
+
+        func close() {
+            closed = true
+            for timer in timers { timer.end?.resume() }
+            timers = []
+            defaults.removePersistentDomain(forName: suite)
+        }
     }
 
-    @MainActor static func main() throws {
+    @MainActor static func main() async throws {
         try restores()
         try newer()
         ineligible()
         try cleared()
+        await forgotten()
         payloads()
         try real()
         print("Clipboard undo passed (exact restore, 100 newer copies, eligibility, expiry, revoke, payloads, private pasteboard)")
@@ -228,6 +254,33 @@ private enum ClipboardUndoTests {
         _ = offered(quit)
         NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
         precondition(!quit.holdsText)
+    }
+
+    /// Nobody asks for a restore here, so only the timer can remove the text.
+    @MainActor static func forgotten() async {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        fixture.mac.copy(sentinel)
+        fixture.receive("from the phone")
+        let id = fixture.offer!
+        await fixture.timer(0)
+        precondition(fixture.timers[0].length == .seconds(120) && fixture.holdsText)
+        await fixture.endTimer(0)
+        precondition(!fixture.holdsText && fixture.undo.offeredUntil == nil, "the old clipboard outlived its two minutes")
+        precondition(fixture.replies == [.offer(id: id, seconds: 120), .withdrawn(id: id)])
+        precondition(fixture.mac.items.first?.text == "from the phone" && fixture.ignored.isEmpty)
+
+        // The timer of an earlier copy must not cut the next one short.
+        fixture.mac.copy("something else")
+        fixture.receive("second")
+        await fixture.timer(1)
+        fixture.mac.copy(sentinel)
+        fixture.receive("third")
+        await fixture.timer(2)
+        await fixture.endTimer(1)
+        precondition(fixture.holdsText && fixture.undo.offeredUntil != nil)
+        await fixture.endTimer(2)
+        precondition(!fixture.holdsText && fixture.undo.offeredUntil == nil)
     }
 
     @MainActor static func payloads() {

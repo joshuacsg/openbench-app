@@ -6,7 +6,7 @@ struct PendingSubmission: Equatable {
     enum State: Equatable {
         case sending
         case known(ReviewedInput.Result)
-        /// The Mac kept its records and has none for this id.
+        /// The Mac still has every record since the send, and none for this id.
         case notReceived
         case unknown
 
@@ -27,6 +27,9 @@ struct PendingSubmission: Equatable {
         let host: String
         /// Nil on the older path, where the Mac never confirms typed text.
         let epoch: UUID?
+        /// The number of the target it was sent to. The Mac needs it to tell
+        /// whether its records reach back that far.
+        let binding: Int?
         let text: String
         let returnKey: Bool
         let date: ContinuousClock.Instant
@@ -39,9 +42,9 @@ struct PendingSubmission: Equatable {
     var unresolved: Bool { item?.state == .unknown }
 
     /// The caller asks before it replaces an unresolved draft.
-    mutating func sent(id: UUID, host: String, epoch: UUID?, text: String, returnKey: Bool,
+    mutating func sent(id: UUID, host: String, epoch: UUID?, binding: Int?, text: String, returnKey: Bool,
                        now: ContinuousClock.Instant = .now) {
-        item = Item(id: id, host: host, epoch: epoch, text: text, returnKey: returnKey, date: now)
+        item = Item(id: id, host: host, epoch: epoch, binding: binding, text: text, returnKey: returnKey, date: now)
     }
 
     /// Late answers count. A result for any other id does not.
@@ -61,13 +64,14 @@ struct PendingSubmission: Equatable {
     /// The question to ask after reattaching, or nil when no answer could help.
     func question(host: String) -> ReviewedInput.Request? {
         guard let item, item.state == .unknown, item.epoch != nil, item.host == host else { return nil }
-        return .query(id: item.id)
+        return .query(id: item.id, binding: item.binding)
     }
 
-    /// The Mac keeps outcomes for two minutes. Within 90 seconds and the same
-    /// epoch, no record means the request never arrived. Otherwise it means nothing.
-    mutating func noRecord(_ id: UUID, epoch: UUID, now: ContinuousClock.Instant = .now) {
-        guard let item, item.id == id, item.epoch == epoch, item.state == .unknown,
+    /// No record means the request never arrived only when the Mac says that its
+    /// records are complete back to this send. A Mac that doesn't say, another
+    /// epoch, or an answer after 90 seconds proves nothing.
+    mutating func noRecord(_ id: UUID, epoch: UUID, complete: Bool?, now: ContinuousClock.Instant = .now) {
+        guard complete == true, let item, item.id == id, item.epoch == epoch, item.state == .unknown,
               item.date.duration(to: now) < .seconds(90) else { return }
         self.item?.state = .notReceived
     }

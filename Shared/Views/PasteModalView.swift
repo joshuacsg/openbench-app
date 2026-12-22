@@ -295,6 +295,10 @@ struct PasteModalView: View {
                 HStack { ProgressView(); Text("Checking the destination…") }
             } else if reviewed.path == .lost {
                 Text("Waiting for the Mac to reconnect.")
+                // It also retries by itself, but at most every eight seconds.
+                if companion.state != .missingCertificate {
+                    Button("Try again") { companion.retryNow() }.buttonStyle(.bordered).disabled(!connected)
+                }
                 uncheckedChoice
             } else if reviewed.sending {
                 HStack { ProgressView(); Text("Typing on the Mac…") }

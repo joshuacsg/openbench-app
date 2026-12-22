@@ -72,6 +72,7 @@ final class ClipboardUndo: ObservableObject, HostFeature {
     private let board: ClipboardBoard
     private let defaults: UserDefaults
     private let now: () -> ContinuousClock.Instant
+    private let sleep: @MainActor (Duration) async throws -> Void
     private var saved: Saved?
     private var emit: ((ClipboardUndoWire.Reply) -> Void)?
     private var expiry: Task<Void, Never>?
@@ -80,10 +81,12 @@ final class ClipboardUndo: ObservableObject, HostFeature {
     var needsAccess: Bool { enabled && !board.canRead() }
 
     init(board: ClipboardBoard, defaults: UserDefaults = .standard,
-         now: @escaping () -> ContinuousClock.Instant = { .now }) {
+         now: @escaping () -> ContinuousClock.Instant = { .now },
+         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.board = board
         self.defaults = defaults
         self.now = now
+        self.sleep = sleep
         enabled = defaults.bool(forKey: Self.enabledKey)
         NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
             .sink { [weak self] _ in self?.clear() }.store(in: &watching)
@@ -129,8 +132,8 @@ final class ClipboardUndo: ObservableObject, HostFeature {
         saved = Saved(id: id, text: candidate.text, count: count,
                       deadline: now().advanced(by: .seconds(Self.lifetime)))
         offeredUntil = Date(timeIntervalSinceNow: TimeInterval(Self.lifetime))
-        expiry = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(Self.lifetime)) } catch { return }
+        expiry = Task { [weak self, sleep] in
+            do { try await sleep(.seconds(Self.lifetime)) } catch { return }
             if self?.saved?.id == id { self?.clear() }
         }
         emit?(.offer(id: id, seconds: Self.lifetime))
