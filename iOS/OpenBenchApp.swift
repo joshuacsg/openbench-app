@@ -27,6 +27,8 @@ final class FastPortAppDelegate: NSObject, UIApplicationDelegate {
         // Attaches our window to external-display scenes via UIScene
         // notifications (see ExternalDisplayScene.swift for why).
         ExternalDisplaySceneMonitor.shared.start()
+        // Opening the store deletes a remembered view that has expired.
+        _ = ViewReferenceStore.shared
         return true
     }
 

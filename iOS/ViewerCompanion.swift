@@ -165,6 +165,7 @@ final class ViewerCompanion: ObservableObject {
 
     func forget() {
         guard let address else { return }
+        ViewReferenceStore.shared.forget(address: address)
         if CompanionKey.remove(account: CompanionKey.viewerAccount(address: address)) { stop() }
         else { show(String(localized: "Unlock your device to remove this pairing.")) }
     }
@@ -255,9 +256,20 @@ final class ViewerCompanion: ObservableObject {
     func setListening(_ enabled: Bool, quiet: Bool) {
         guard ready else { return }
         if enabled {
+            guard AudioDesk.shared.claim(.listening, by: self, stop: { [weak self] in self?.stopMedia() }) else {
+                show(String(localized: "Mac audio is off while recording, so it isn’t picked up."))
+                return
+            }
             do { try audio.startListening() }
-            catch { show(String(localized: "Couldn’t start audio playback.")); return }
-        } else { audio.stopListening() }
+            catch {
+                AudioDesk.shared.release(.listening, by: self)
+                show(String(localized: "Couldn’t start audio playback."))
+                return
+            }
+        } else {
+            audio.stopListening()
+            AudioDesk.shared.release(.listening, by: self)
+        }
         listening = enabled
         updateClickMute()
         link?.send(.listen(enabled: enabled, quiet: enabled && quiet))
@@ -266,6 +278,12 @@ final class ViewerCompanion: ObservableObject {
     func setMicrophone(_ enabled: Bool, useAsDefault: Bool) {
         guard ready else { return }
         openingMicrophone?.cancel()
+        // Claim before the permission prompt, so a recording can't slip in.
+        if !enabled { AudioDesk.shared.release(.microphone, by: self) }
+        else if !AudioDesk.shared.claim(.microphone, by: self, stop: { [weak self] in self?.stopMedia() }) {
+            show(String(localized: "Stop recording or dictating before you share the microphone."))
+            return
+        }
         sharingMicrophone = enabled
         updateClickMute()
         guard enabled else {
@@ -300,6 +318,8 @@ final class ViewerCompanion: ObservableObject {
         openingMicrophone?.cancel()
         openingMicrophone = nil
         audio.stop()
+        AudioDesk.shared.release(.microphone, by: self)
+        AudioDesk.shared.release(.listening, by: self)
         sharingMicrophone = false
         listening = false
         updateClickMute()

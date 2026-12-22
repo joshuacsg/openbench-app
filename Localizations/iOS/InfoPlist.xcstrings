@@ -184,55 +184,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nutze das Mikrofon zum Diktieren, für Videoaufnahmen oder um Live-Audio mit deinem Mac zu teilen, wenn du das möchtest."
+            "value" : "Nutze das Mikrofon zum Diktieren, für Videoaufnahmen, für Kommentare auf diesem Gerät oder um Live-Audio mit deinem Mac zu teilen, wenn du das möchtest."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use the microphone for dictation, video capture, or live audio you choose to share with your Mac."
+            "value" : "Use the microphone for dictation, video capture, narration you record on this device, or live audio you choose to share with your Mac."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usa el micrófono para dictar, grabar vídeo o compartir audio en directo con tu Mac cuando quieras."
+            "value" : "Usa el micrófono para dictar, grabar vídeo, grabar narraciones en este dispositivo o compartir audio en directo con tu Mac cuando quieras."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Utilisez le micro pour dicter du texte, filmer ou partager du son en direct avec votre Mac si vous le souhaitez."
+            "value" : "Utilisez le micro pour dicter du texte, filmer, enregistrer une narration sur cet appareil ou partager du son en direct avec votre Mac si vous le souhaitez."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "बोलकर लिखने, वीडियो रिकॉर्ड करने या अपनी मर्ज़ी से Mac के साथ लाइव ऑडियो शेयर करने के लिए माइक्रोफ़ोन का इस्तेमाल करें।"
+            "value" : "बोलकर लिखने, वीडियो रिकॉर्ड करने, इस डिवाइस पर नैरेशन रिकॉर्ड करने या अपनी मर्ज़ी से Mac के साथ लाइव ऑडियो शेयर करने के लिए माइक्रोफ़ोन का इस्तेमाल करें।"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usa il microfono per dettare, registrare video o condividere l’audio in diretta con il Mac quando vuoi."
+            "value" : "Usa il microfono per dettare, registrare video, registrare una narrazione su questo dispositivo o condividere l’audio in diretta con il Mac quando vuoi."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "音声入力やビデオ撮影、またはMacとのライブ音声の共有を選択したときにマイクを使用します。"
+            "value" : "音声入力、ビデオ撮影、このデバイスでのナレーション録音、またはMacとのライブ音声の共有を選択したときにマイクを使用します。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use o microfone para ditar, gravar vídeos ou compartilhar áudio ao vivo com o Mac quando quiser."
+            "value" : "Use o microfone para ditar, gravar vídeos, gravar narrações neste dispositivo ou compartilhar áudio ao vivo com o Mac quando quiser."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用麦克风听写、录制视频，或按你的选择与 Mac 共享实时音频。"
+            "value" : "使用麦克风听写、录制视频、在此设备上录制旁白，或按你的选择与 Mac 共享实时音频。"
           }
         }
       }

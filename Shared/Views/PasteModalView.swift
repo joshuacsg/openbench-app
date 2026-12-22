@@ -41,6 +41,10 @@ private final class ReviewDictation: ObservableObject {
         }
         guard current == generation, !Task.isCancelled else { return }
         requesting = false
+        guard AudioDesk.shared.claim(.dictation, by: self, stop: { [weak self] in self?.stop() }) else {
+            warning = String(localized: "Stop recording before you dictate.")
+            return
+        }
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.record, mode: .measurement)
@@ -97,6 +101,7 @@ private final class ReviewDictation: ObservableObject {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             ownsAudioSession = false
         }
+        AudioDesk.shared.release(.dictation, by: self)
         listening = false
         requesting = false
     }

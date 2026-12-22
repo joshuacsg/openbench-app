@@ -28,6 +28,7 @@ struct ExternalDisplayMenu: View, Equatable {
         var iPadDisplayID: UInt32?
         var iPadMode: ExternalDisplayController.IPadMode
         var rotation: ExternalDisplayController.MonitorRotation
+        var canHold: Bool
 
         @MainActor init(_ controller: ExternalDisplayController) {
             status = controller.status
@@ -38,6 +39,7 @@ struct ExternalDisplayMenu: View, Equatable {
             iPadDisplayID = controller.iPadDisplayID
             iPadMode = controller.iPadMode
             rotation = controller.monitorRotation
+            canHold = controller.room.canHold
         }
     }
 
@@ -61,6 +63,16 @@ struct ExternalDisplayMenu: View, Equatable {
                         controller.retry()
                     } label: {
                         Label("Retry", systemImage: "arrow.clockwise")
+                    }
+                }
+            }
+
+            if state.canHold {
+                Section {
+                    Button {
+                        controller.room.hold()
+                    } label: {
+                        Label("Hold picture", systemImage: "pause.rectangle")
                     }
                 }
             }
@@ -205,8 +217,16 @@ struct ExternalTrackpadSurface: View {
 
     var body: some View {
         GeometryReader { geo in
-            surface
-                .frame(height: surfaceHeight(in: geo.frame(in: .global)))
+            let height = surfaceHeight(in: geo.frame(in: .global))
+            VStack(spacing: 8) {
+                // Nobody can steer a screen that only shows a held picture.
+                if controller.room.state.engaged {
+                    RoomPreview(controller: controller, abovePad: true)
+                        .frame(height: height * 0.55)
+                }
+                surface
+            }
+                .frame(height: height)
                 .frame(maxHeight: .infinity, alignment: .top)
         }
     }
