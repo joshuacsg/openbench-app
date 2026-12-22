@@ -17,6 +17,22 @@ enum KeyboardLayoutTests {
         return found[0]
     }
 
+    static func map(_ name: String, inputMethod: Bool = false) -> KeyboardLayoutMap {
+        KeyboardLayoutMap(KeyboardLayoutSource.layout(of: source(name), inputMethod: inputMethod))!
+    }
+
+    /// The Command letter or control character a sent key makes on the Mac, or
+    /// nil when it makes neither.
+    static func letter(_ sent: InputManager.SentKey, on layout: Data) -> String? {
+        let code = KeyboardLayoutMap.usNames.first { $0.value == sent.key }!.key
+        var bits = sent.modifiers & 8 != 0 ? cmdKey : controlKey
+        if sent.modifiers & 1 != 0 { bits |= shiftKey }
+        let typed = KeyboardLayoutSource.translate(code, modifiers: bits, layout: layout)
+        let text = KeyboardLayoutSource.control(typed).lowercased()
+        // With Control only ^X counts. Canadian CSA types a plain x for ⌃⇧,.
+        return alphabet.contains(text) && (sent.modifiers & 8 != 0 || text != typed) ? text : nil
+    }
+
     /// What the Mac types for a key name, using the engine's US positions.
     static func types(_ sent: InputManager.SentKey, on layout: Data) -> String {
         guard let code = KeyboardLayoutMap.usNames.first(where: { $0.value == sent.key })?.key else { return "" }
@@ -69,6 +85,39 @@ enum KeyboardLayoutTests {
               + "\(refused) of \(followed * 26) Command letters refused, 0 wrong")
     }
 
+    /// Every printable character with Command or Control, on every layout: it
+    /// may be refused, but it never becomes some other letter's shortcut. A
+    /// control character the layout can make is never refused.
+    static func everyShortcut() {
+        let all = TISCreateInputSourceList(nil, true).takeRetainedValue() as! [TISInputSource]
+        var sentCount = 0, refused = [UInt16(8): 0, 2: 0], control = 0, controlC = 0, wrong: [String] = []
+        for source in all where TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) != nil {
+            let layout = KeyboardLayoutSource.layout(of: source)
+            guard let map = KeyboardLayoutMap(layout) else { continue }
+            let data = data(source)
+            for modifier in [UInt16(8), 2] {
+                for value in UInt8(33)...126 {
+                    let character = String(UnicodeScalar(value))
+                    guard let sent = map.chord(character, modifiers: modifier) else { refused[modifier]! += 1; continue }
+                    sentCount += 1
+                    let means = letter(sent, on: data)
+                    if means != nil && means != character.lowercased() {
+                        wrong.append("\(layout.id) \(modifier) \(character) became \(means!)")
+                    }
+                }
+            }
+            for name in alphabet where KeyboardLayoutMap.usNames.values.contains(where: { letter(($0, 2), on: data) == name }) {
+                let sent = map.chord(name, modifiers: 2)
+                precondition(sent.map { letter($0, on: data) } == name, "\(layout.id) Control-\(name)")
+                control += 1
+                if name == "c" { controlC += 1 }
+            }
+        }
+        precondition(wrong.isEmpty, "\(wrong.count) wrong: \(wrong.prefix(8))")
+        print("\(sentCount) printable shortcuts sent, 0 on another letter; refused \(refused[8]!) with Command and "
+              + "\(refused[2]!) with Control. \(control) control letters the layouts make all found, ^C on \(controlC)")
+    }
+
     static func deckAndShortcuts() {
         let french = KeyboardLayoutMap(KeyboardLayoutSource.layout(of: source("French")))!
         precondition(rows(french) == ["azertyuiop", "qsdfghjklmù", "wxcvbn"])
@@ -84,6 +133,15 @@ enum KeyboardLayoutTests {
         let russian = KeyboardLayoutMap(KeyboardLayoutSource.layout(of: source("Russian")))!
         precondition(russian.chord("ф", modifiers: 8)! == ("a", 8), "The key with that label")
         precondition(russian.rows[0].count == 12)
+        precondition(russian.chord("c", modifiers: 2)! == ("c", 2) && russian.chord("с", modifiers: 2)! == ("c", 2))
+        precondition(russian.chord("c", modifiers: 4)! == ("c", 4) && russian.chord("c", modifiers: 6)! == ("c", 6))
+        // Shift with the Greek Q key types a colon, but with Command that key is Q.
+        precondition(map("Greek").chord(":", modifiers: 8)! == (";", 9))
+        precondition(map("Thai").chord("(", modifiers: 8)! == ("9", 9))
+        let dvorak = map("DVORAK-QWERTYCMD")
+        for (character, key) in [(":", ";"), ("\"", "'"), ("<", ",")] {
+            precondition(dvorak.chord(character, modifiers: 8)! == (key, 9), character)
+        }
     }
 
     /// On a US Mac nothing may change. The engine adds Shift for a shifted name.
@@ -94,7 +152,7 @@ enum KeyboardLayoutTests {
         var checked = 0
         for value in UInt8(32)...126 {
             let character = String(UnicodeScalar(value))
-            for modifiers in UInt16(1)...15 where modifiers & 14 != 0 {
+            for modifiers in UInt16(1)...15 {
                 let sent = us.chord(character, modifiers: modifiers)!
                 let direct = KeyboardLayoutMap.usNames.first { $0.value == character }
                 if direct != nil { precondition(sent == (character, modifiers)) }
@@ -102,20 +160,20 @@ enum KeyboardLayoutTests {
                 checked += 1
             }
         }
-        precondition(checked == 95 * 14)
+        precondition(checked == 95 * 15)
     }
 
     static func payloads() throws {
         let layout = KeyboardLayoutSource.layout(of: source("German"))
         let payload = try JSONEncoder().encode(layout)
         precondition(payload.count < 8 * 1024 && KeyboardLayoutMap(payload: payload) == KeyboardLayoutMap(layout))
-        let few = MacKeyboardLayout(id: "x", name: "Few", keys: Array(layout.keys.prefix(19)))
-        let unnamed = MacKeyboardLayout(id: "x", name: " \n", keys: layout.keys)
-        let flood = MacKeyboardLayout(id: "x", name: "Flood", keys: (0..<129).map {
-            .init(code: $0, plain: "a", shifted: "A", command: "a") })
-        let repeated = MacKeyboardLayout(id: "x", name: "Repeated", keys: (0..<40).map { _ in
-            .init(code: 0, plain: "a", shifted: "A", command: "a") })
-        for broken in [few, unnamed, flood, repeated, MacKeyboardLayout(id: "", name: "", keys: [])] {
+        let few = MacKeyboardLayout(id: "x", name: "Few", inputMethod: false, keys: Array(layout.keys.prefix(19)))
+        let unnamed = MacKeyboardLayout(id: "x", name: " \n", inputMethod: false, keys: layout.keys)
+        let flood = MacKeyboardLayout(id: "x", name: "Flood", inputMethod: false, keys: (0..<129).map {
+            .init(code: $0, plain: "a", shifted: "A", command: "a", commandShifted: "A", control: "a") })
+        let repeated = MacKeyboardLayout(id: "x", name: "Repeated", inputMethod: false, keys: (0..<40).map { _ in
+            .init(code: 0, plain: "a", shifted: "A", command: "a", commandShifted: "A", control: "a") })
+        for broken in [few, unnamed, flood, repeated, MacKeyboardLayout(id: "", name: "", inputMethod: false, keys: [])] {
             precondition(KeyboardLayoutMap(broken) == nil, broken.name)
         }
         for text in ["", "{}", "[]", "{\"id\":\"a\",\"name\":\"b\",\"keys\":[{\"code\":-1}]}"] {
@@ -201,13 +259,78 @@ enum KeyboardLayoutTests {
         // A lost link keeps the layout. Closing the stream forgets it.
         follower.receive(nil)
         precondition(follower.active != nil && follower.reported)
-        follower.receive(try JSONEncoder().encode(MacKeyboardLayout(id: "odd", name: "Odd", keys: [])))
+        follower.receive(try JSONEncoder().encode(MacKeyboardLayout(id: "odd", name: "Odd", inputMethod: false, keys: [])))
         precondition(follower.active == nil)
         untouchedAfter(input)
         follower.receive(try payload("French"))
         follower.ended()
         precondition(follower.active == nil && !follower.reported)
         untouchedAfter(input)
+    }
+
+    static func typing() throws {
+        let input = input()
+        let follower = ViewerKeyboardLayout()
+        var refused = 0
+        follower.drive(input) { refused += 1 }
+        func press(_ key: String, _ modifiers: UInt16, typed: String? = nil) -> [String] {
+            wire = []
+            input.keyDown(key, modifiers: modifiers, typed: typed)
+            input.keyUp(key, modifiers: modifiers)
+            input.cancelPendingControls()
+            return wire
+        }
+        // Space is a key press with and without Shift, whatever it types there.
+        for name in ["US", "French", "German", "Russian", "Persian", "Tibetan-QWERTY"] {
+            follower.receive(try payload(name))
+            precondition(press(" ", 1, typed: " ") == ["+ /1", "- /1"] && press(" ", 0, typed: " ") == ["+ /0", "- /0"], name)
+        }
+        // Shift alone, from the key bar or a saved shortcut.
+        follower.receive(try payload("French"))
+        precondition(press("a", 1) == ["+q/1", "-q/1"] && press("1", 1) == ["+1/1", "-1/1"])
+        precondition(input.canSend("a", modifiers: 1) && !input.canSend("[", modifiers: 1))
+        precondition(press("[", 1).isEmpty && refused == 1)
+        follower.receive(try payload("German"))
+        precondition(press("z", 1) == ["+y/1", "-y/1"] && press("Tab", 1) == ["+Tab/1", "-Tab/1"])
+        follower.receive(try payload("Russian"))
+        precondition(press("a", 1) == ["text A"] && input.canSend("a", modifiers: 1) && refused == 1)
+        precondition(press("c", 2) == ["+c/2", "-c/2"] && refused == 1)
+
+        // An input method composes from key presses, so every key of a US
+        // keyboard goes out as it does to a Mac that reports nothing.
+        let us = data(source("US"))
+        for (name, deck) in [("2SetHangul", true), ("3SetHangul", false), ("ZhuyinBopomofo", false), ("KANA", false)] {
+            let layout = KeyboardLayoutSource.layout(of: source(name), inputMethod: true)
+            follower.receive(try JSONEncoder().encode(layout))
+            precondition(follower.active?.composes == true && follower.active?.fitsDeck == deck, name)
+            for (code, key) in KeyboardLayoutMap.usNames {
+                for shift in UInt16(0)...1 {
+                    let text = KeyboardLayoutSource.character(code, modifiers: shift == 1 ? shiftKey : 0, layout: us)
+                    precondition(press(key, shift, typed: text) == ["+\(key)/\(shift)", "-\(key)/\(shift)"], "\(name) \(text)")
+                }
+            }
+            precondition(press("g", 1) == ["+g/1", "-g/1"], "\(name) key bar")
+        }
+        follower.receive(try JSONEncoder().encode(KeyboardLayoutSource.layout(of: source("2SetHangul"), inputMethod: true)))
+        // The deck, and a Korean iPad keyboard.
+        precondition(press("ㅎ", 0, typed: "ㅎ") == ["+g/0", "-g/0"] && press("ㅂ", 1, typed: "ㅃ") == ["+q/1", "-q/1"])
+        // Pinyin and Japanese Romaji type on a Latin layout, which already sends keys.
+        let pinyin = map("ABC", inputMethod: true)
+        precondition(!pinyin.composes && pinyin.fitsDeck && pinyin.typing("n", text: "n", shift: false)! == ("n", 0))
+        precondition(!map("Russian").composes && map("Russian").typing("a", text: "a", shift: false) == nil)
+
+        let all = TISCreateInputSourceList(nil, true).takeRetainedValue() as! [TISInputSource]
+        func methods(_ prefix: String) -> [Bool] {
+            all.filter { source in
+                TISGetInputSourceProperty(source, kTISPropertyInputSourceID).map {
+                    (Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String).hasPrefix(prefix)
+                } ?? false
+            }.map(KeyboardLayoutSource.isInputMethod)
+        }
+        for prefix in ["com.apple.inputmethod.Korean", "com.apple.inputmethod.TCIM", "com.apple.inputmethod.SCIM"] {
+            precondition(!methods(prefix).isEmpty && !methods(prefix).contains(false), prefix)
+        }
+        precondition(methods("com.apple.keylayout.").count > 200 && !methods("com.apple.keylayout.").contains(true))
     }
 
     static func untouchedAfter(_ input: InputManager) {
@@ -249,10 +372,12 @@ enum KeyboardLayoutTests {
     static func main() throws {
         shippedLayouts()
         everyLayout()
+        everyShortcut()
         deckAndShortcuts()
         sameOnUS()
         try payloads()
         try viewer()
+        try typing()
         reporting()
         print("Layouts, shortcuts, hardware typing, malformed reports and releases passed")
     }

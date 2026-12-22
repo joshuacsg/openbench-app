@@ -95,7 +95,8 @@ struct ViewerWorkspace<Picture: View>: View {
                     VStack(spacing: 0) {
                         if showKeys {
                             SizeHandle(title: "Resize keyboard", height: $profile.keysHeight, limits: 165...420)
-                            MacKeyDeck(input: input, clicks: profile.keyClicks, layout: macLayout)
+                            MacKeyDeck(input: input, clicks: profile.keyClicks,
+                                       layout: macLayout.flatMap { $0.fitsDeck ? $0 : nil })
                                 .frame(height: deck.keys)
                         }
                         if profile.dedicatedPad {
@@ -216,7 +217,10 @@ private struct MacKeyDeck: View {
             : modifiers & 1 != 0 ? key.capital : key.plain
         return cap(label, letter: true, click: .character(Character(key.plain))) {
             if modifiers & ~1 == 0 {
-                input.textInput(label)
+                if shown?.composes == true {
+                    input.keyDown(key.plain, modifiers: modifiers, typed: label)
+                    input.keyUp(key.plain, modifiers: modifiers)
+                } else { input.textInput(label) }
                 modifiers = 0
             } else { tap(modifiers & 8 != 0 ? label : key.plain) }
         }

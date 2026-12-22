@@ -388,8 +388,12 @@ private final class CompanionSessionTests {
     func keyboardLayout() async throws {
         func layout(_ name: String, _ top: String) -> MacKeyboardLayout {
             let codes: [UInt16] = [12, 13, 14, 15, 17, 16, 32, 34, 31, 35, 0, 1, 2, 3, 5, 4, 38, 40, 37, 6, 7, 8, 9]
-            return MacKeyboardLayout(id: name, name: name, keys: zip(codes, top + "sdfghjklmwxcv").map {
-                .init(code: $0, plain: String($1), shifted: $1.uppercased(), command: String($1)) })
+            let keys = zip(codes, top + "sdfghjklmwxcv").map { code, letter in
+                let plain = String(letter), shifted = letter.uppercased()
+                return MacKeyboardLayout.Key(code: code, plain: plain, shifted: shifted, command: plain,
+                                             commandShifted: shifted, control: plain)
+            }
+            return MacKeyboardLayout(id: name, name: name, inputMethod: false, keys: keys)
         }
         var current = layout("French", "azertyuiop"), changed: (@MainActor () -> Void)?
         host.register(KeyboardLayoutSource(read: { current }, observe: { changed = $0; return { changed = nil } }))

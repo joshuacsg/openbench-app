@@ -374,16 +374,24 @@ public final class InputManager: ObservableObject {
     /// The key that produces a character on the paired Mac's layout, or nil
     /// when it has none. Unset, names go out as they are.
     var layoutKey: ((_ character: String, _ modifiers: UInt16) -> SentKey?)?
+    /// The same for a hardware key and the text it stands for. nil means the
+    /// text has to be sent.
+    var layoutTypingKey: ((_ key: String, _ text: String, _ shift: Bool) -> SentKey?)?
     var onUnavailableShortcut: (() -> Void)?
     /// What went out for each character key, so its release matches even if the
     /// layout has changed since. nil for one that was not sent as a key.
     private var layoutKeysDown: [String: SentKey?] = [:]
 
-    private static func isChord(_ key: String, _ modifiers: UInt16) -> Bool { key.count == 1 && modifiers & 14 != 0 }
+    private static func isChord(_ key: String, _ modifiers: UInt16) -> Bool { key.count == 1 && modifiers & 15 != 0 }
+
+    /// Shift and a letter can still be typed where the Mac has no such key.
+    private static func isCapital(_ key: String, _ modifiers: UInt16) -> Bool {
+        modifiers == 1 && key.count == 1 && key.first?.isLetter == true
+    }
 
     func canSend(_ key: String, modifiers: UInt16) -> Bool {
         guard let layoutKey, Self.isChord(key, modifiers) else { return true }
-        return layoutKey(key, modifiers) != nil
+        return layoutKey(key, modifiers) != nil || Self.isCapital(key, modifiers)
     }
 
     /// Consumes what `keyDown` recorded. nil when there is nothing to release.
@@ -399,20 +407,23 @@ public final class InputManager: ObservableObject {
         guard let sendControl else { return false }
         var sent: SentKey = (key, modifiers)
         layoutKeysDown[key] = nil
-        if let layoutKey, Self.isChord(key, modifiers) {
-            guard let found = layoutKey(key, modifiers) else {
+        if let layoutTypingKey, key.count == 1, modifiers & 14 == 0, let typed {
+            let text = typed.isEmpty ? key : typed
+            guard let found = layoutTypingKey(key, text, modifiers & 1 != 0) else {
                 layoutKeysDown[key] = .some(nil)
-                onUnavailableShortcut?()
-                return false
+                textInput(text)
+                return true
             }
             sent = found
             layoutKeysDown[key] = .some(found)
-        } else if let layoutKey, key.count == 1, let typed {
-            let text = typed.isEmpty ? key : typed
-            // Shift is already held on the Mac, so the key has to agree with it.
-            guard let found = layoutKey(text, 0), found.modifiers == modifiers else {
+        } else if let layoutKey, Self.isChord(key, modifiers) {
+            guard let found = layoutKey(key, modifiers) else {
                 layoutKeysDown[key] = .some(nil)
-                textInput(text)
+                guard Self.isCapital(key, modifiers) else {
+                    onUnavailableShortcut?()
+                    return false
+                }
+                textInput(key.uppercased())
                 return true
             }
             sent = found

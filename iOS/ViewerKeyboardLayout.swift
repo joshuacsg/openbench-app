@@ -34,13 +34,18 @@ final class ViewerKeyboardLayout: ObservableObject {
         let map = enabled ? latest : nil
         guard map != active else { return }
         active = map
-        input?.layoutKey = map.map { map in { map.chord($0, modifiers: $1) } }
+        if let input { follow(on: input) }
     }
 
     func drive(_ input: InputManager, unavailable: @escaping @MainActor () -> Void) {
         self.input = input
-        input.layoutKey = active.map { map in { map.chord($0, modifiers: $1) } }
+        follow(on: input)
         input.onUnavailableShortcut = unavailable
+    }
+
+    private func follow(on input: InputManager) {
+        input.layoutKey = active.map { map in { map.chord($0, modifiers: $1) } }
+        input.layoutTypingKey = active.map { map in { map.typing($0, text: $1, shift: $2) } }
     }
 }
 

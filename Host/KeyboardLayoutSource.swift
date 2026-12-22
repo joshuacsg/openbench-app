@@ -53,16 +53,23 @@ final class KeyboardLayoutSource: HostFeature {
     /// Under an input method such as Japanese this is the layout it types with.
     static func current() -> MacKeyboardLayout {
         guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue() else {
-            return MacKeyboardLayout(id: "", name: "", keys: [])
+            return MacKeyboardLayout(id: "", name: "", inputMethod: false, keys: [])
         }
-        return layout(of: source)
+        let selected = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
+        return layout(of: source, inputMethod: selected.map(isInputMethod) ?? false)
     }
 
-    static func layout(of source: TISInputSource) -> MacKeyboardLayout {
+    static func isInputMethod(_ source: TISInputSource) -> Bool {
+        let types = [kTISTypeKeyboardInputMode, kTISTypeKeyboardInputMethodModeEnabled,
+                     kTISTypeKeyboardInputMethodWithoutModes].compactMap { $0 as String? }
+        return (property(source, kTISPropertyInputSourceType) as? String).map(types.contains) ?? false
+    }
+
+    static func layout(of source: TISInputSource, inputMethod: Bool = false) -> MacKeyboardLayout {
         let id = property(source, kTISPropertyInputSourceID) as? String ?? ""
         let name = property(source, kTISPropertyLocalizedName) as? String ?? id
         let data = property(source, kTISPropertyUnicodeKeyLayoutData) as? Data
-        return MacKeyboardLayout(id: id, name: name, keys: data.map(keys) ?? [])
+        return MacKeyboardLayout(id: id, name: name, inputMethod: inputMethod, keys: data.map(keys) ?? [])
     }
 
     private static func property(_ source: TISInputSource, _ key: CFString) -> AnyObject? {
@@ -75,12 +82,27 @@ final class KeyboardLayoutSource: HostFeature {
             let shifted = character(code, modifiers: shiftKey, layout: layout)
             let command = character(code, modifiers: cmdKey, layout: layout)
             guard !(plain + shifted + command).isEmpty else { return nil }
-            return MacKeyboardLayout.Key(code: code, plain: plain, shifted: shifted, command: command)
+            return MacKeyboardLayout.Key(
+                code: code, plain: plain, shifted: shifted, command: command,
+                commandShifted: character(code, modifiers: cmdKey | shiftKey, layout: layout),
+                control: control(translate(code, modifiers: controlKey, layout: layout)))
         }
     }
 
     /// Empty for a dead key and for Return, Tab and other control characters.
     static func character(_ code: UInt16, modifiers: Int, layout: Data) -> String {
+        let text = translate(code, modifiers: modifiers, layout: layout)
+        return text.unicodeScalars.contains { $0.properties.generalCategory == .control } ? "" : text
+    }
+
+    /// ^A to ^Z become a to z, and ^[ to ^_ those five symbols.
+    static func control(_ text: String) -> String {
+        guard text.unicodeScalars.count == 1, let value = text.unicodeScalars.first?.value,
+              (1...31).contains(value), let letter = UnicodeScalar(value + 64) else { return text }
+        return String(letter).lowercased()
+    }
+
+    static func translate(_ code: UInt16, modifiers: Int, layout: Data) -> String {
         layout.withUnsafeBytes { raw in
             guard let table = raw.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else { return "" }
             var dead: UInt32 = 0
@@ -89,8 +111,7 @@ final class KeyboardLayoutSource: HostFeature {
             let status = UCKeyTranslate(table, code, UInt16(kUCKeyActionDown), UInt32(modifiers >> 8) & 0xFF,
                                         UInt32(LMGetKbdType()), 0, &dead, characters.count, &length, &characters)
             guard status == noErr, dead == 0, length > 0 else { return "" }
-            let text = String(utf16CodeUnits: characters, count: length)
-            return text.unicodeScalars.contains { $0.properties.generalCategory == .control } ? "" : text
+            return String(utf16CodeUnits: characters, count: length)
         }
     }
 
