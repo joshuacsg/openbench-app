@@ -459,13 +459,14 @@ final class ViewerCompanion: ObservableObject {
             if value.displayID == nil, !ready || !resizing || status.displayID != nil { appliedRequest = nil }
             resizing = false
             status = value
-            let joined = !ready
+            let attached = state != .ready
             state = .ready
-            if resumeProblem == .waiting { resumeProblem = nil }
-            if joined {
-                send(["enabled": true], to: Self.audioStopFeature)
-                if wantsFocusedDisplay { send(["enabled": true], to: Self.focusFeature) }
+            // Only a Mac that lists features can decode this.
+            if attached, value.features != nil {
+                link?.send(.feature(name: CompanionMessage.featureHello, payload: Data()))
             }
+            if attached, wantsFocusedDisplay { send(["enabled": true], to: Self.focusFeature) }
+            if resumeProblem == .waiting { resumeProblem = nil }
         case .clipboard, .clipboardReceipt:
             if ready { clipboard.process(message, over: link) }
         case .commands(let bundleID, let paths):

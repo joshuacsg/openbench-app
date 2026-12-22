@@ -59,8 +59,8 @@ echo "==> project membership"
 Scripts/project-files.py check
 
 # These scripts manage their own specialized fixtures and compiler flags.
-for script in Scripts/test-localizations.py Scripts/test-audio.sh Microphone/test.sh \
-              Scripts/test-recovery.sh Scripts/test-frame-delivery.sh Scripts/test-companion-session.sh; do
+for script in Scripts/test-exclusions.sh Scripts/test-localizations.py Scripts/test-audio.sh Microphone/test.sh \
+              Scripts/test-recovery.sh Scripts/test-frame-delivery.sh Scripts/test-companion-session.sh Scripts/test-companion-compat.sh; do
     echo "==> $script"
     "$script"
 done

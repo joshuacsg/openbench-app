@@ -594,6 +594,7 @@ private final class CompanionSessionTests {
         var log: [CompanionMessage] = []
         host.watch { message in
             switch message {
+            case .feature(CompanionMessage.featureHello, _): break
             case .resize, .restore, .listen, .microphone, .feature: log.append(message)
             default: break
             }
@@ -632,7 +633,7 @@ private final class CompanionSessionTests {
                   displays.restores == restores && !viewer.resizing, "rotation reached the Mac")
 
         try await wait("resize cooldown") { host.canResize }
-        let taps = (0..<5).map { _ in viewer.resizeNow(portrait) }
+        let taps = [portrait, portrait, landscape, portrait, landscape].map { viewer.resizeNow($0) }
         try check(taps == [true, false, false, false, false], "repeated taps")
         try check(!viewer.offersResize(to: landscape, monitorAttached: false), "offer while resizing")
         try await wait("explicit resize") { !viewer.resizing && displays.sizes.count == resized + 1 }
