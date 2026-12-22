@@ -81,6 +81,16 @@ private enum ViewReferenceTests {
         store.delete()
         precondition(store.current == nil && files().isEmpty)
 
+        // Deleting or forgetting while the picture is still being encoded wins.
+        for forget in [false, true] {
+            let task = Task { try await save(store, picture(1, width: 3_840, height: 2_160)) }
+            for _ in 0..<3 { await Task.yield() } // until the encoder has it
+            precondition(store.current == nil)
+            if forget { store.forget(address: "100.64.0.9", name: "Studio Mac") } else { store.delete() }
+            if case .success = await task.result { preconditionFailure("A save finished after its picture was deleted") }
+            precondition(store.current == nil && files().isEmpty, "A deletion was undone by a save")
+        }
+
         // Damaged or half-written pairs are removed, never offered.
         try await save(store, picture(1))
         try FileManager.default.removeItem(at: folder.appending(path: "picture.png"))
@@ -101,6 +111,6 @@ private enum ViewReferenceTests {
             preconditionFailure("The write should have failed")
         } catch {}
         precondition(failing.current == nil)
-        print("Remembered view: one picture, expiry, clock changes, forgetting, deletion and failed writes passed")
+        print("Remembered view: one picture, expiry, clock changes, forgetting, deletion during a save and failed writes passed")
     }
 }

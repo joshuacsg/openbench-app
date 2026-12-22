@@ -38,6 +38,8 @@ final class ViewReferenceStore: ObservableObject {
     private let directory: URL
     private let now: () -> Date
     private var expiry: Task<Void, Never>?
+    /// The picture being encoded. A deletion meanwhile must win.
+    private var saving: ViewReference?
     private var picture: URL { directory.appending(path: "picture.png") }
     private var details: URL { directory.appending(path: "picture.json") }
 
@@ -78,10 +80,11 @@ final class ViewReferenceStore: ObservableObject {
         delete()
         let value = ViewReference(host: host, name: name, address: address, display: display,
                                   width: image.width, height: image.height, saved: now())
+        saving = value
+        defer { if saving == value { saving = nil } }
         do {
             let png = try await Task.detached(priority: .userInitiated) { try Self.encode(image) }.value
-            // Another save or a deletion may have finished while encoding.
-            delete()
+            guard saving == value else { throw CancellationError() }
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             var folder = directory
             var values = URLResourceValues()
@@ -90,7 +93,7 @@ final class ViewReferenceStore: ObservableObject {
             try png.write(to: picture, options: [.atomic, .completeFileProtection])
             try JSONEncoder().encode(value).write(to: details, options: [.atomic, .completeFileProtection])
         } catch {
-            delete()
+            if saving == value { delete() }
             throw error
         }
         refresh()
@@ -111,13 +114,14 @@ final class ViewReferenceStore: ObservableObject {
 
     func delete() {
         expiry?.cancel()
+        saving = nil
         try? FileManager.default.removeItem(at: directory)
         if current != nil { current = nil }
     }
 
     /// Forgetting a Mac by any of its names forgets its picture as well.
     func forget(address: String, name: String = "") {
-        guard let current, current.address == address || (!name.isEmpty && current.name == name) else { return }
+        guard let kept = current ?? saving, kept.address == address || (!name.isEmpty && kept.name == name) else { return }
         delete()
     }
 

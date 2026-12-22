@@ -41,6 +41,8 @@ final class ViewerCompanion: ObservableObject {
     @Published private(set) var resizing = false
     @Published var notice: String?
     private var address: String?
+    /// The Mac's saved name, which outlasts a change of network address.
+    var macName = ""
     private var fingerprint: String?
     private var link: CompanionLink?
     let clipboard = CompanionClipboard()
@@ -165,7 +167,7 @@ final class ViewerCompanion: ObservableObject {
 
     func forget() {
         guard let address else { return }
-        ViewReferenceStore.shared.forget(address: address)
+        ViewReferenceStore.shared.forget(address: address, name: macName)
         if CompanionKey.remove(account: CompanionKey.viewerAccount(address: address)) { stop() }
         else { show(String(localized: "Unlock your device to remove this pairing.")) }
     }

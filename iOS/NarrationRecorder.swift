@@ -167,7 +167,12 @@ final class NarrationRecorder: ObservableObject {
         meter?.cancel()
         UIApplication.shared.isIdleTimerDisabled = false
         // Everything the microphone delivered is written before this returns.
-        _ = try? pipeline.finish()
+        // A failure here or just before must not pass for a normal stop.
+        var ending = ending
+        do { _ = try pipeline.finish() } catch { ending = .failed }
+        if ending == .person, let failure = pipeline.read().failure {
+            ending = failure == .limit ? .limit : failure == .space ? .space : .failed
+        }
         self.pipeline = nil
         self.file = nil
         desk.release(.narration, by: self)

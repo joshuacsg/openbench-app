@@ -53,6 +53,8 @@ final class ViewRecall: ObservableObject {
                 try await store.save(picture, host: screen.host, name: screen.name,
                                      address: screen.address, display: screen.display)
                 UIAccessibility.post(notification: .announcement, argument: String(localized: "View remembered."))
+            } catch is CancellationError {
+                // Deleted or forgotten before it was written, as asked.
             } catch {
                 problem = String(localized: "Couldn’t save the picture. Nothing was kept.")
             }

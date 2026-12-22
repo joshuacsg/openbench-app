@@ -34,6 +34,8 @@ final class RoomHoldModel: ObservableObject {
     }
 
     func handle(_ event: RoomHold.Event) {
+        // A picture still on its way must not start a hold after the session.
+        if event == .sessionEnded { busy = false }
         let old = state
         var next = state
         next.handle(event)
@@ -84,6 +86,7 @@ final class RoomHoldModel: ObservableObject {
     }
 
     private func froze(_ image: CGImage?) {
+        guard busy else { return }
         busy = false
         picture = image
         handle(.hold(captured: image != nil))

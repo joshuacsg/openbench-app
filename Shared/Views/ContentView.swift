@@ -608,6 +608,7 @@ struct StreamView: View {
     }
 
     private func connectCompanion() {
+        companion.macName = host.name
         companion.attach(address: session.remoteHostIP, fingerprint: session.connectedPeerFingerprint)
     }
 
