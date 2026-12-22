@@ -103,7 +103,7 @@ struct CompanionSettings: View {
                     } label: {
                         Label("Start adaptive display", systemImage: "display.and.arrow.down")
                     }
-                    .disabled(request == nil || monitorAttached)
+                    .disabled(request == nil || monitorAttached || companion.viewOnly)
                 }
             } else {
                 Text("This Mac doesn’t support virtual displays.")
@@ -139,7 +139,7 @@ struct CompanionSettings: View {
                 } label: {
                     Label("Move focused window", systemImage: "macwindow.on.rectangle")
                 }
-                .disabled(!companion.status.accessibility || companion.status.bundleID.isEmpty)
+                .disabled(!companion.status.accessibility || companion.status.bundleID.isEmpty || companion.viewOnly)
             }
         } header: {
             Text("Mac apps")
@@ -183,6 +183,7 @@ struct CompanionSettings: View {
                                      set: { companion.setMicrophone($0, useAsDefault: asDefault) })) {
                     Label("Use this microphone on Mac", systemImage: "mic")
                 }
+                .disabled(companion.viewOnly)
                 Toggle("Use as Mac’s default input", isOn: $asDefault)
                     .disabled(companion.sharingMicrophone)
                 if companion.sharingMicrophone && !companion.status.microphone {

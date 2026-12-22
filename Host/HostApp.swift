@@ -173,10 +173,12 @@ struct HostApp: App {
                 Toggle("Stream", isOn: $hostManager.isRunning)
                     .disabled(!hostManager.hasScreenRecordingPermission)
                     .toggleStyle(.switch)
+                ViewOnlyControl(engine: hostManager.engine)
 
                 VirtualDisplayStatusView(virtualDisplay: hostManager.virtualDisplay)
                 HostCompanionControls(companion: hostManager.companion, clipboard: hostManager.sharedText,
                                       streaming: hostManager.isRunning || !hostManager.exitingProcesses.isEmpty)
+                PairedOnlyControl(engine: hostManager.engine, companion: hostManager.companion)
 
                 Divider()
 

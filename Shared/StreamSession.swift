@@ -60,6 +60,13 @@ public final class StreamSession: ObservableObject {
     @Published public private(set) var remoteHostIP: String?
     @Published public private(set) var connectedPeerFingerprint: String?
 
+    /// The Mac's owner turned off remote input.
+    @Published var hostBlocksInput = false
+    /// The Mac proved it holds the pairing key on this very connection.
+    @Published private(set) var hostProvedPairing = false
+    private var pixelProof: ViewerProof?
+    private var penProof: ViewerProof?
+
     @Published public var stats = StreamStats()
     @Published public var rttMs: Int? = nil
 
@@ -333,7 +340,7 @@ public final class StreamSession: ObservableObject {
     /// connection (the host sees one viewer; the second receives no
     /// datagrams and its control messages act on the first session's
     /// stream). A distinct server name forces a separate connection.
-    /// Set before connect(); nil keeps the default (no SNI change).
+    /// Set before connect(). Every dial adds a suffix of its own.
     public var tlsServerName: String?
 
     /// When true, completed frames are dropped before decode (the
@@ -550,6 +557,10 @@ public final class StreamSession: ObservableObject {
     /// .waiting and .cancelled can all describe the same outage.
     private func fail(_ conn: NWConnection, _ message: String, retry: Bool = true) {
         guard conn === pixelConnection else { return }
+        // Retrying can't help until this device is paired.
+        let refused = ViewerAuth.wasRefused(conn)
+        let retry = retry && !refused
+        let message = refused ? String(localized: "This Mac only accepts paired viewers. Pair this device in FastPort Host, then connect again.") : message
         let hadPendingTrust = awaitingTrust
         stopTransport()
         if retry, !hadPendingTrust, lastEndpoint != nil {
@@ -688,9 +699,7 @@ public final class StreamSession: ObservableObject {
             quicOptions.securityProtocolOptions,
             false
         )
-        if let tlsServerName {
-            sec_protocol_options_set_tls_server_name(quicOptions.securityProtocolOptions, tlsServerName)
-        }
+        ViewerAuth.separate(quicOptions, name: tlsServerName)
 
         let params = NWParameters(quic: quicOptions)
 
@@ -739,6 +748,9 @@ public final class StreamSession: ObservableObject {
                 }
             }
             connectedPeerFingerprint = Self.peerFingerprint(on: conn)
+            // Ahead of every other message: a Mac that wants a proof drops
+            // whatever arrives before it.
+            provePairing(on: conn)
             state = .connected
             startFpsCounter(on: conn)
             startPingLoop(on: conn)
@@ -819,10 +831,48 @@ public final class StreamSession: ObservableObject {
         penReady = false
         remoteHostIP = nil
         connectedPeerFingerprint = nil
+        pixelProof?.cancel()
+        pixelProof = nil
+        penProof?.cancel()
+        penProof = nil
+        hostProvedPairing = false
         let completion = pendingTrustCompletion
         pendingTrustCompletion = nil
         clearPrompt()
         completion?(false)
+    }
+
+    private func provePairing(on conn: NWConnection) {
+        guard let address = remoteHostIP, let key = ViewerAuth.pairedKey(address) else { return }
+        pixelProof = ViewerProof(key: key, connection: conn, channel: .pixel) { [weak self, weak conn] outcome in
+            guard let self, let conn, conn === self.pixelConnection else { return }
+            switch outcome {
+            case .verified:
+                self.hostProvedPairing = true
+                self.openPen()
+            case .unanswered:
+                self.openPen()
+            case .impostor:
+                self.fail(conn, String(localized: "This Mac couldn’t prove it’s the one you paired."), retry: false)
+            }
+        }
+    }
+
+    /// The pen follows the video connection: it proves itself only to a Mac
+    /// that asked for a proof there.
+    private func openPen() {
+        guard let conn = penConnection, conn.state == .ready, penProof == nil else { return }
+        guard let pixelProof else { penReady = true; return }
+        switch pixelProof.outcome {
+        case nil, .impostor: return
+        case .unanswered: penReady = true
+        case .verified:
+            penProof = ViewerProof(key: pixelProof.key, connection: conn, channel: .pen) { [weak self, weak conn] outcome in
+                guard let self, let conn, conn === self.penConnection else { return }
+                self.penReady = outcome == .verified
+            }
+            penProof?.listen()
+        }
     }
 
     // MARK: - Pen flow (stylus)
@@ -833,6 +883,8 @@ public final class StreamSession: ObservableObject {
     private func startPenConnection() {
         penConnection?.cancel()
         penReady = false
+        penProof?.cancel()
+        penProof = nil
 
         guard let path = pixelConnection?.currentPath,
               case .hostPort(let host, _)? = path.remoteEndpoint else {
@@ -847,9 +899,7 @@ public final class StreamSession: ObservableObject {
             quicOptions.securityProtocolOptions,
             false
         )
-        if let tlsServerName {
-            sec_protocol_options_set_tls_server_name(quicOptions.securityProtocolOptions, tlsServerName)
-        }
+        ViewerAuth.separate(quicOptions, name: tlsServerName)
         let conn = NWConnection(
             to: .hostPort(host: host, port: .init(integerLiteral: penPort)),
             using: NWParameters(quic: quicOptions)
@@ -860,7 +910,7 @@ public final class StreamSession: ObservableObject {
                 guard let self, let conn, conn === self.penConnection else { return }
                 switch newState {
                 case .ready:
-                    self.penReady = true
+                    self.openPen()
                     print("[StreamSession] pen flow connected (:\(self.penPort))")
                 case .failed, .cancelled:
                     self.penReady = false
@@ -889,7 +939,7 @@ public final class StreamSession: ObservableObject {
     private var attachment: AttachmentTransfer?
 
     public func sendClipboardBlob(_ blob: ClipboardBlobData, onComplete: ((Bool) -> Void)? = nil) {
-        guard attachment == nil, !isBackgrounded, state == .connected,
+        guard attachment == nil, !isBackgrounded, state == .connected, !hostBlocksInput,
               !blob.data.isEmpty, blob.data.count <= ClipboardBlobData.maxBytes,
               blob.filename.utf8.count + blob.uti.utf8.count <= 64 * 1024 - 30,
               let fingerprint = connectedPeerFingerprint,
@@ -901,6 +951,7 @@ public final class StreamSession: ObservableObject {
         let options = NWProtocolQUIC.Options(alpn: ["flux"])
         options.isDatagram = false
         sec_protocol_options_set_peer_authentication_required(options.securityProtocolOptions, false)
+        ViewerAuth.separate(options)
         let connection = NWConnection(to: .hostPort(host: host, port: .init(integerLiteral: penPort)),
                                       using: NWParameters(quic: options))
         attachment = AttachmentTransfer(connection: connection, completion: onComplete)
@@ -918,9 +969,18 @@ public final class StreamSession: ObservableObject {
                         self.finishAttachment(connection, success: false)
                         return
                     }
+                    var prefix = Data()
+                    if self.hostProvedPairing, let key = self.pixelProof?.key {
+                        guard let exporter = ViewerAuth.exporter(of: connection) else {
+                            self.finishAttachment(connection, success: false)
+                            return
+                        }
+                        prefix = ViewerAuth.filePrefix(proof: ViewerAuth.proof(
+                            key: key, role: .viewer, channel: .file, exporter: exporter))
+                    }
                     self.attachment?.started = true
                     self.armAttachmentDeadline(connection, after: .seconds(120))
-                    self.writeAttachment(blob, on: connection)
+                    self.writeAttachment(blob, prefix: prefix, on: connection)
                 case .waiting, .failed, .cancelled:
                     self.finishAttachment(connection, success: false)
                 default: break
@@ -930,10 +990,10 @@ public final class StreamSession: ObservableObject {
         connection.start(queue: .global(qos: .userInitiated))
     }
 
-    private func writeAttachment(_ blob: ClipboardBlobData, on connection: NWConnection) {
+    private func writeAttachment(_ blob: ClipboardBlobData, prefix: Data, on connection: NWConnection) {
         // Bincode framing can copy 50 MiB. Keep it off the UI thread.
         Task { [weak self, weak connection] in
-            let payload = await Task.detached(priority: .userInitiated) { blob.encodeWire() }.value
+            let payload = await Task.detached(priority: .userInitiated) { prefix + blob.encodeWire() }.value
             guard let self, let connection, self.attachment?.connection === connection else { return }
             connection.send(content: payload, contentContext: .finalMessage, isComplete: true,
                             completion: .contentProcessed { [weak self, weak connection] error in
@@ -990,7 +1050,7 @@ public final class StreamSession: ObservableObject {
     /// mouse events (no pressure) when the pen connection is down so
     /// the Pencil always draws something.
     public func sendStylusSample(_ sample: StylusSampleData) {
-        guard videoReady || sample.phase == 3 || sample.phase == 4 else { return }
+        guard !hostBlocksInput, videoReady || sample.phase == 3 || sample.phase == 4 else { return }
         if penReady, let conn = penConnection {
             conn.send(content: sample.encodeWire(), completion: .idempotent)
             return
@@ -1012,6 +1072,8 @@ public final class StreamSession: ObservableObject {
     /// A first responder can still deliver hardware events behind a SwiftUI
     /// overlay. Allow pending releases through, including after display changes.
     func acceptsViewerInput(_ message: ControlMessage) -> Bool {
+        // The Mac released everything it held, so releases aren't needed either.
+        if hostBlocksInput { return false }
         if videoReady { return true }
         guard state == .connected else { return false }
         switch message {
@@ -1583,6 +1645,12 @@ public final class StreamSession: ObservableObject {
                       let nonce  = fields["nonce"] as? UInt64 else { return }
                 publish { session in
                     session.handlePong(nonce)
+                }
+
+            case "ViewerAuthResult":
+                guard let answer = ViewerAuth.answer(in: Data([0x02]) + data) else { return }
+                publish { session in
+                    session.pixelProof?.receive(answer)
                 }
 
             case "FrameTiming":

@@ -27,6 +27,11 @@ final class FastPortAppDelegate: NSObject, UIApplicationDelegate {
         // Attaches our window to external-display scenes via UIScene
         // notifications (see ExternalDisplayScene.swift for why).
         ExternalDisplaySceneMonitor.shared.start()
+        // Every session, including the external monitor's, finds its key here.
+        ViewerAuth.pairedKey = { address in
+            CompanionKey.load(account: CompanionKey.viewerAccount(address: address))
+                .map { ViewerAuth.key(pairing: $0.data) }
+        }
         return true
     }
 

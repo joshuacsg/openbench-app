@@ -20,6 +20,7 @@ enum Loopback {
 struct MemoryKey {
     private static var accounts: [String: Self] = [:]
     let value: CompanionKey
+    var data: Data { value.data }
 
     static func generate() -> Self? { CompanionKey(Data(repeating: 42, count: 32)).map(Self.init) }
     static func viewerAccount(address: String) -> String { "viewer-\(address)" }
@@ -249,6 +250,7 @@ private final class CompanionSessionTests {
         try await copyText()
         try await actions()
         try await adaptive()
+        try await viewOnly()
         try await media()
         try await restart()
         try await disconnect()
@@ -402,6 +404,59 @@ private final class CompanionSessionTests {
         try check(viewer.resizing, "restore control not pending")
         try await wait("explicit restore") { viewer.status.displayID == nil && !viewer.resizing }
         try check(!displays.isAdaptive && displays.restores == 1, "explicit workspace restoration")
+    }
+
+    /// Every paired action that could change the Mac, sent by a viewer that
+    /// ignores the notice.
+    func viewOnly() async throws {
+        var copies: [String] = []
+        var receipts: [Bool] = []
+        host.clipboard.receive = { copies.append($0); return true }
+        defer { host.clipboard.receive = nil }
+        let before = (runs: MacCommands.runs.count, moves: MacCommands.moves.count, sizes: displays.sizes.count,
+                      restores: displays.restores, mic: host.sink.starts.count, features: sample.received.count,
+                      pcm: host.sink.received.count)
+        func untouched() -> Bool {
+            MacCommands.runs.count == before.runs && MacCommands.moves.count == before.moves &&
+                displays.sizes.count == before.sizes && !displays.isAdaptive &&
+                host.sink.starts.count == before.mic && !host.sink.active && copies.isEmpty &&
+                sample.received.count == before.features && host.sink.received.count == before.pcm
+        }
+
+        host.blocksControl = true
+        try await wait("resize cooldown") { host.canResize }
+        viewer.channel?.send(.runMenu(bundleID: host.status.bundleID, path: MacCommands.paths[0]))
+        viewer.channel?.send(.moveWindow(displayID: 7))
+        viewer.channel?.send(.moveWindow(displayID: nil))
+        viewer.channel?.send(.resize(longEdge: 1280, aspect: 1.6))
+        viewer.channel?.send(.microphone(enabled: true, useAsDefault: true))
+        viewer.channel?.send(.pcm(Data([1, 2])))
+        viewer.channel?.send(.feature(name: SampleFeature.name, payload: Data("{\"value\":6}".utf8)))
+        viewer.sendText("blocked") { receipts.append($0) } // Also the fence for everything above.
+        try await wait("refused copy") { receipts == [false] }
+        try check(untouched(), "a blocked action reached the Mac")
+        try check(host.connected && viewer.ready && viewer.notice != nil, "refusals must keep the link and say so")
+        // Listening doesn't change the Mac.
+        viewer.setListening(true, quiet: false)
+        try await wait("listening while blocked") { viewer.status.listening }
+        viewer.setListening(false, quiet: false)
+        try await wait("listening stopped") { !viewer.status.listening }
+
+        // Lifted: nothing is replayed, and the same actions work again.
+        host.blocksControl = false
+        try await Task.sleep(for: .milliseconds(100))
+        try check(untouched(), "a refused action was replayed")
+        viewer.sendText("allowed") { receipts.append($0) }
+        viewer.moveWindow(to: 42)
+        try await wait("allowed again") { receipts == [false, true] && MacCommands.moves.count == before.moves + 1 }
+        MacCommands.moves.removeLast() // Later checks count these.
+        viewer.setMicrophone(true, useAsDefault: false)
+        try await wait("microphone") { host.sink.active && viewer.status.microphone }
+        host.blocksControl = true
+        try await wait("microphone stopped by the switch") { !host.sink.active && !viewer.status.microphone }
+        host.blocksControl = false
+        viewer.stopMedia()
+        try check(displays.restores == before.restores, "display changed")
     }
 
     func startWorkspace() async throws {

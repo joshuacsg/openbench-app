@@ -81,7 +81,18 @@ final class ViewerCompanion: ObservableObject {
     private var issueTimer: Task<Void, Never>?
     var ready: Bool { state == .ready }
 
+    /// The Mac's owner turned off remote input. The Mac enforces it; this only
+    /// keeps the controls from pretending otherwise.
+    @Published private(set) var viewOnly = false
+
     init() {
+        onFeature("view-only") { [weak self] payload in
+            let notice = payload.flatMap { try? JSONDecoder().decode([String: Bool].self, from: $0) }
+            let blocked = notice?["blocked"] == true
+            guard let self, blocked != self.viewOnly else { return }
+            self.viewOnly = blocked
+            if blocked, self.sharingMicrophone { self.setMicrophone(false, useAsDefault: false) }
+        }
         audio.onInterruption = { [weak self] _ in
             self?.stopMedia()
             self?.show(String(localized: "Audio was interrupted. Tap to start it again."))

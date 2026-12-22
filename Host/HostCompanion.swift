@@ -46,6 +46,13 @@ protocol HostFeature: AnyObject {
     func attached(_ reply: HostFeatureReply)
     func receive(_ payload: Data)
     func detached()
+    /// Whether `receive` still runs in View only. Say so only for a feature
+    /// that can't change anything on this Mac.
+    static var worksInViewOnly: Bool { get }
+}
+
+extension HostFeature {
+    static var worksInViewOnly: Bool { false }
 }
 
 /// Sends to the viewer that was attached when this value was created. It goes
@@ -107,6 +114,36 @@ final class HostCompanion: ObservableObject {
         for entry in features { entry.feature.detached() }
     }
 
+    /// For deriving the engine's key. Never send or log this one.
+    var pairingKey: Data? { enabled ? key?.data : nil }
+    var onPairingCreated: (() -> Void)?
+    var onRevoke: (() -> Void)?
+
+    /// View only: refuse everything a paired viewer could change here.
+    var blocksControl = false {
+        didSet {
+            guard blocksControl, !oldValue, status.microphone else { return }
+            stopMicrophone()
+            publish(force: true)
+        }
+    }
+
+    private func refuses(_ message: CompanionMessage) -> Bool {
+        guard blocksControl else { return false }
+        switch message {
+        case .runMenu: report(.commandUnavailable)
+        case .moveWindow: report(.windowUnavailable)
+        case .resize: report(.displayUnavailable)
+        case .microphone(true, _): report(.microphoneUnavailable)
+        case .clipboard(let id, _): link?.send(.clipboardReceipt(id: id, copied: false))
+        case .feature(let name, _):
+            guard let entry = features.first(where: { $0.name == name }) else { return true }
+            return !type(of: entry.feature).worksInViewOnly
+        default: return false
+        }
+        return true
+    }
+
     private var attachment = StreamAttachment()
     private var commands = MacCommands()
     private let output = MicrophoneOutput()
@@ -156,6 +193,7 @@ final class HostCompanion: ObservableObject {
             key = created
             enabled = true
             UserDefaults.standard.set(true, forKey: Self.enabledKey)
+            onPairingCreated?()
         }
         notice = nil
         return key?.code(address: address)
@@ -165,6 +203,7 @@ final class HostCompanion: ObservableObject {
         enabled = false
         UserDefaults.standard.removeObject(forKey: Self.enabledKey)
         key = nil
+        onRevoke?()
         shutDownListener()
         notice = CompanionKey.remove(account: Self.keyAccount) ? nil : String(localized: "Access is off. Unlock Keychain to remove the old key.")
     }
@@ -337,7 +376,7 @@ final class HostCompanion: ObservableObject {
             suspend()
             return
         }
-        guard attachment.attached else { return }
+        guard attachment.attached, !refuses(message) else { return }
         switch message {
         case .clipboard, .clipboardReceipt:
             clipboard.process(message, over: link)

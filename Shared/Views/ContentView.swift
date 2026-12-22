@@ -605,6 +605,22 @@ struct StreamView: View {
         companion.attach(address: session.remoteHostIP, fingerprint: session.connectedPeerFingerprint)
     }
 
+    /// The Mac refuses input either way. This keeps the viewer honest about it.
+    private func applyViewOnly(_ blocked: Bool) {
+        if blocked {
+            cancelAttachmentSend()
+            cancelInput()
+            showKeys = false
+            showKeyboard = false
+            showCommands = false
+            showPasteModal = false
+        }
+        session.hostBlocksInput = blocked
+        external.monitorSession.hostBlocksInput = blocked
+        // Losing the companion link says nothing about the Mac's setting.
+        if blocked || companion.ready { ViewOnlyBanner.announce(blocked) }
+    }
+
     @discardableResult
     private func selectAdaptiveDisplay(_ displays: [DisplayInfo]) -> Bool {
         guard !monitorAttached, let id = companion.status.displayID,
@@ -715,15 +731,23 @@ struct StreamView: View {
                     restoreDisplay(session.availableDisplays.filter { $0.id != old })
                 }
             }
-            .onChange(of: adaptiveRequest) { _, next in companion.resize(next) }
+            .onChange(of: companion.viewOnly) { _, blocked in applyViewOnly(blocked) }
+            .onChange(of: adaptiveRequest) { _, next in
+                if !companion.viewOnly { companion.resize(next) }
+            }
             .onChange(of: companion.status.textFocused) { _, focused in
-                guard focused, profile.autoKeyboard, !showKeys, !presentingControls,
+                guard focused, profile.autoKeyboard, !showKeys, !presentingControls, !companion.viewOnly,
                       viewerPhase == .active, pillSession.videoReady else { return }
                 showKeyboard = true
             }
             .onChange(of: showPasteModal) { _, open in
                 if open { companion.stopMedia() }
                 KeyClicks.shared.isMuted = open || companion.listening || companion.sharingMicrophone
+            }
+            .overlay(alignment: .bottom) {
+                if companion.viewOnly, companion.notice == nil, pillSession.videoReady {
+                    ViewOnlyBanner().padding(.bottom, 12)
+                }
             }
             .overlay(alignment: .bottom) {
                 if let notice = companion.notice, !showCompanion {
@@ -1032,7 +1056,7 @@ struct StreamView: View {
     }
 
     private var canTransfer: Bool {
-        session.state == .connected && pillSession.videoReady
+        session.state == .connected && pillSession.videoReady && !session.hostBlocksInput
     }
 
     private var streamingView: some View {
@@ -1274,7 +1298,7 @@ struct StreamView: View {
     }
 
     private var watchRegistration: WatchRegistration {
-        let available = viewerPhase == .active && !presentingControls && pendingPasteItems.isEmpty && session.trustPrompt == nil
+        let available = viewerPhase == .active && !presentingControls && pendingPasteItems.isEmpty && session.trustPrompt == nil && !session.hostBlocksInput
         return WatchRegistration(connected: pillSession.videoReady && available,
                                  enabled: watchEnabled, monitor: monitorDrivesInput,
                                  preview: watchEnabled && watchPreviewEnabled)
@@ -1623,6 +1647,7 @@ struct StreamView: View {
             }
             .buttonStyle(GlassButtonStyle(isActive: profile.dedicatedPad))
             .accessibilityLabel(profile.dedicatedPad ? "Hide trackpad" : "Show trackpad")
+            .disabled(companion.viewOnly)
 
             Button {
                 showKeyboard = false
@@ -1633,6 +1658,7 @@ struct StreamView: View {
             }
             .buttonStyle(GlassButtonStyle(isActive: showKeys))
             .accessibilityLabel(showKeys ? "Hide Mac keys" : "Show Mac keys")
+            .disabled(companion.viewOnly)
         }
 
         Button {
@@ -1645,11 +1671,13 @@ struct StreamView: View {
         }
         .buttonStyle(GlassButtonStyle(isActive: showKeyboard))
         .accessibilityLabel("System keyboard")
+        .disabled(companion.viewOnly)
 
         SendToMacMenu(compose: {
             draftText = ""
             showPasteModal = true
         }, paste: handlePasteToHost, stage: stageAttachment, prepareCamera: companion.stopMedia)
+            .disabled(companion.viewOnly)
 
         ViewerCommandBar(hostKey: ViewerProfile.key(for: host),
                          bundleID: companion.status.bundleID, appName: companion.status.appName,
@@ -1657,6 +1685,7 @@ struct StreamView: View {
                          connected: viewerPhase == .active && pillSession.videoReady,
                          input: inputManager, isPresented: $showCommands,
                          refresh: companion.requestCommands, runMenu: companion.runMenu)
+            .disabled(companion.viewOnly)
 
         if !monitorDrivesInput {
             Button {
@@ -1679,6 +1708,7 @@ struct StreamView: View {
         }
         .buttonStyle(GlassButtonStyle())
         .accessibilityLabel("Previous Space")
+        .disabled(companion.viewOnly)
 
         Button {
             inputManager.tapHostAction("SpaceRight")
@@ -1689,6 +1719,7 @@ struct StreamView: View {
         }
         .buttonStyle(GlassButtonStyle())
         .accessibilityLabel("Next Space")
+        .disabled(companion.viewOnly)
 
         Button {
             inputManager.tapHostAction("MissionControl")
@@ -1699,6 +1730,7 @@ struct StreamView: View {
         }
         .buttonStyle(GlassButtonStyle())
         .accessibilityLabel("Mission Control")
+        .disabled(companion.viewOnly)
 
         Button {
             inputManager.tapHostAction("Launchpad")
@@ -1709,6 +1741,7 @@ struct StreamView: View {
         }
         .buttonStyle(GlassButtonStyle())
         .accessibilityLabel("Launchpad")
+        .disabled(companion.viewOnly)
 
 #endif
     }
