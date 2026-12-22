@@ -6,7 +6,8 @@ import Foundation
 private final class Peer {
     var told: [StreamPriorityMessage] = []
     var streamed: [StreamSettings] = []
-    var lasting: [Bool] = []
+    /// What a monitor sends each time it reconnects. nil is the stored settings.
+    var monitor: StreamSettings?
     var reachable = true
 
     func wire(_ control: StreamPriorityControl) {
@@ -14,9 +15,12 @@ private final class Peer {
             guard self.reachable else { return false }
             self.told.append(message)
             return true
-        }, apply: { settings, lasting in
-            self.streamed.append(settings)
-            self.lasting.append(lasting)
+        }, apply: { preset in
+            self.streamed.append(preset)
+            self.monitor = preset
+        }, restore: { user, stream in
+            if stream { self.streamed.append(user) }
+            self.monitor = nil
         })
     }
 }
@@ -33,7 +37,9 @@ private enum StreamPriorityTests {
         details()
         hiddenByDefault()
         try await choosing()
+        try await switching()
         try await reconnecting()
+        try await changedOnMac()
         try await lateEcho()
         try await unanswered()
         try await macSide()
@@ -142,7 +148,7 @@ private enum StreamPriorityTests {
         // Every restart of the capture brings another Welcome.
         for _ in 0..<3 { precondition(!control.welcome(fps: 30, maxDimension: 1280)) }
         control.choose(.motion)
-        precondition(peer.streamed.count == 1 && peer.lasting == [true], "More than one message per tap")
+        precondition(peer.streamed.count == 1 && peer.monitor == peer.streamed[0], "More than one message per tap")
 
         // The hand-picked settings are sent by the menu itself.
         control.settingsEdited()
@@ -152,8 +158,38 @@ private enum StreamPriorityTests {
         answer(control, peer.told.last!)
         precondition(peer.streamed.last == StreamSettings(fps: 20, bitrateKbps: 5_000, maxDimension: 1920))
         control.choose(.automatic)
-        precondition(peer.streamed.count == 3 && peer.streamed.last == user && peer.lasting.last == false)
+        precondition(peer.streamed.count == 3 && peer.streamed.last == user && peer.monitor == nil)
         precondition(untouched(defaults))
+    }
+
+    /// A second preset without an answer leaves the first one running in the
+    /// engine. Automatic has to end that one too.
+    static func switching() async throws {
+        enum End: CaseIterable { case tap, timeout, unreachable, edited }
+        for end in End.allCases {
+            let peer = Peer(), control = ready(peer, stored(), patience: end == .timeout ? .milliseconds(80) : .seconds(5))
+            control.choose(.text)
+            answer(control, peer.told[0])
+            let text = StreamSettings(fps: 20, bitrateKbps: 5_000, maxDimension: 1920)
+            precondition(peer.streamed == [text])
+            peer.reachable = end != .unreachable
+            control.choose(.motion)
+            switch end {
+            case .tap: control.choose(.automatic)
+            case .timeout: try await Task.sleep(for: .milliseconds(400))
+            case .unreachable: break
+            case .edited:
+                // The menu sends the new settings to the stream and the monitor.
+                control.settingsEdited()
+                control.choose(.motion)
+                control.choose(.automatic)
+                precondition(peer.streamed == [text], "Nothing was left to undo")
+                continue
+            }
+            precondition(control.choice == .automatic)
+            precondition(peer.streamed == [text, user], "\(end): the first preset still runs, \(peer.streamed)")
+            precondition(peer.monitor == nil, "\(end): the monitor would get the preset again")
+        }
     }
 
     static func reconnecting() async throws {
@@ -168,26 +204,78 @@ private enum StreamPriorityTests {
         control.supportChanged(true)
         answer(control, peer.told[1])
         precondition(peer.told.count == 2 && peer.streamed.count == 1)
-        // The stream drops. Its next Welcome carries the Mac's own settings.
-        for welcomeFirst in [true, false] {
-            let before = peer.streamed.count
+        // The stream drops and the engine starts over with the Mac's settings.
+        // The link can be back before the first Welcome or after it.
+        for linkFirst in [true, false] {
+            let asked = peer.told.count, before = peer.streamed.count
             control.supportChanged(false)
             control.connected()
-            if welcomeFirst { precondition(!control.welcome(fps: 60, maxDimension: 2560)) }
-            control.supportChanged(true)
-            answer(control, peer.told.last!)
-            if !welcomeFirst {
-                precondition(peer.streamed.count == before, "Applied before the Welcome")
-                precondition(!control.welcome(fps: 60, maxDimension: 2560))
+            if linkFirst {
+                control.supportChanged(true)
+                answer(control, peer.told.last!)
+                precondition(peer.told.count == asked && peer.streamed.count == before, "Didn't wait for the Welcome")
             }
+            arrive(control, defaults, 30, 1920)
+            if !linkFirst { control.supportChanged(true) }
+            precondition(peer.told.count == asked + 1 && peer.streamed.count == before)
+            answer(control, peer.told.last!)
             precondition(!control.welcome(fps: 20, maxDimension: 1920))
             precondition(peer.streamed.count == before + 1 && peer.streamed.last?.fps == 20, "\(peer.streamed)")
         }
+        // Automatic before the preset is back on the stream. Only the monitor
+        // still has one, and the stream must not hear of settings it never lost.
+        let count = peer.streamed.count
+        control.supportChanged(false)
+        control.connected()
+        control.choose(.automatic)
+        precondition(peer.streamed.count == count && peer.monitor == nil && untouched(defaults))
+        control.supportChanged(true)
+        precondition(control.welcome(fps: 30, maxDimension: 1920) && peer.told.last?.active == false)
+        control.choose(.text)
+        answer(control, peer.told.last!)
         control.ended()
         precondition(control.choice == .automatic && untouched(defaults))
         control.connected()
         precondition(control.welcome(fps: 60, maxDimension: 2560), "A new session ignored the Mac")
-        precondition(peer.streamed.count == 3)
+        precondition(peer.streamed.count == count + 1)
+    }
+
+    /// Someone picks other settings in the Mac's app while a preset is active.
+    /// That restarts the engine, and the next Welcome has them.
+    static func changedOnMac() async throws {
+        let changed = StreamSettings(fps: 60, bitrateKbps: 5_000, maxDimension: 2560)
+        for linkFirst in [true, false] {
+            let peer = Peer(), defaults = stored(), control = ready(peer, defaults)
+            control.choose(.text)
+            answer(control, peer.told[0])
+            control.supportChanged(false)
+            control.connected()
+            if linkFirst { control.supportChanged(true) }
+            precondition(arrive(control, defaults, 60, 2560), "The Mac's change was dropped")
+            if !linkFirst { control.supportChanged(true) }
+            // The preset now starts from the new settings, and so does the ask.
+            precondition(peer.told.last == StreamPriorityMessage(active: true, fps: 20, maxDimension: 2560))
+            answer(control, peer.told.last!)
+            precondition(peer.streamed.last == StreamPriority.text.settings(for: changed) && peer.streamed.count == 2)
+            precondition(!arrive(control, defaults, 20, 2560), "An echo was stored")
+            control.choose(.automatic)
+            precondition(peer.streamed.last == changed, "The Mac's change was reverted: \(peer.streamed)")
+        }
+        // Even one that equals the last connection's preset.
+        let peer = Peer(), defaults = stored(), control = ready(peer, defaults)
+        control.choose(.motion)
+        answer(control, peer.told[0])
+        control.connected()
+        precondition(arrive(control, defaults, 30, 1280))
+    }
+
+    /// The Welcome as StreamSession handles it.
+    @discardableResult
+    static func arrive(_ control: StreamPriorityControl, _ defaults: UserDefaults, _ fps: Int, _ edge: Int) -> Bool {
+        guard control.welcome(fps: fps, maxDimension: edge) else { return false }
+        defaults.set(fps, forKey: "stream.fps")
+        defaults.set(edge, forKey: "stream.maxDimension")
+        return true
     }
 
     /// The answer to a preset can arrive after the return to Automatic.

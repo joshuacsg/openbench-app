@@ -87,11 +87,11 @@ private enum StreamPriorityTrial {
                 Task { @MainActor in control?.answered(try? JSONEncoder().encode(message)) }
             }
             return true
-        }, apply: { [weak session] settings, _ in
+        }, apply: { [weak session] settings in
             messages += 1
             session?.sendControl(.setStreamSettings(fps: settings.fps, bitrateKbps: settings.bitrateKbps,
                                                     maxDimension: settings.maxDimension))
-        })
+        }, restore: { _, _ in })
         session.storesWelcome = { [weak control] in control?.welcome(fps: $0, maxDimension: $1) ?? true }
         let watching = session.$state.removeDuplicates().sink { [weak control] in
             if $0 == .connected { control?.connected() }

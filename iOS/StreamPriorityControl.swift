@@ -18,9 +18,12 @@ final class StreamPriorityControl: ObservableObject {
     private var session = StreamPrioritySession()
     /// False if the message couldn't leave.
     private var tellMac: (StreamPriorityMessage) -> Bool = { _ in false }
-    /// Sends to the stream, and to a monitor's stream if there is one. `lasting`
-    /// also covers a monitor that reconnects.
-    private var apply: (_ settings: StreamSettings, _ lasting: Bool) -> Void = { _, _ in }
+    /// Sends a preset to the stream and to a monitor's, which keeps it when it
+    /// reconnects.
+    private var apply: (_ preset: StreamSettings) -> Void = { _ in }
+    /// Gives a monitor with a preset the person's settings back. The stream gets
+    /// them only if a preset still runs there.
+    private var restore: (_ user: StreamSettings, _ stream: Bool) -> Void = { _, _ in }
     private var asked: StreamPriorityMessage?
     private var answering: Task<Void, Never>?
     private var settling: Task<Void, Never>?
@@ -41,25 +44,29 @@ final class StreamPriorityControl: ObservableObject {
     func canChoose(_ next: StreamPriority) -> Bool { next == .automatic || supported }
 
     func use(tellMac: @escaping (StreamPriorityMessage) -> Bool,
-             apply: @escaping (_ settings: StreamSettings, _ lasting: Bool) -> Void) {
+             apply: @escaping (_ preset: StreamSettings) -> Void,
+             restore: @escaping (_ user: StreamSettings, _ stream: Bool) -> Void) {
         self.tellMac = tellMac
         self.apply = apply
+        self.restore = restore
     }
 
     func choose(_ next: StreamPriority) {
         guard isTrial, next != choice, canChoose(next) else { return }
-        let applied = session.applied
         change(to: next)
         if next == .automatic {
-            if applied { apply(user, false) }
+            // The last preset can still run while this choice had no answer.
+            restore(user, session.inForce)
+            session.restored()
             _ = tellMac(StreamPriorityMessage(active: false))
-        } else { askMac() }
+        } else { askMac(for: user) }
     }
 
     /// The person set a size or rate by hand. That is sent on its own.
     func settingsEdited() {
         guard choice != .automatic else { return }
         change(to: .automatic)
+        session.restored()
         _ = tellMac(StreamPriorityMessage(active: false))
     }
 
@@ -68,20 +75,26 @@ final class StreamPriorityControl: ObservableObject {
         self.supported = supported
         // The Mac forgets a preset that isn't repeated. After a reconnect the
         // stream also needs it again, because it started with the Mac's settings.
-        if supported, choice != .automatic { askMac() }
+        if supported, choice != .automatic { askMac(for: user) }
     }
 
     /// For `StreamSession.storesWelcome`.
     func welcome(fps: Int, maxDimension: Int) -> Bool {
         guard isTrial else { return true }
-        let stores = session.stores(fps: UInt32(clamping: fps), maxDimension: UInt32(clamping: maxDimension))
-        applyIfDue()
+        let isFirst = !session.welcomed
+        var reported = user
+        reported.fps = UInt32(clamping: fps)
+        reported.maxDimension = UInt32(clamping: maxDimension)
+        let stores = session.stores(fps: reported.fps, maxDimension: reported.maxDimension)
+        // StreamSession stores these once this returns.
+        if isFirst, supported, choice != .automatic { askMac(for: reported) }
         return stores
     }
 
     func connected() {
         guard isTrial else { return }
         session.connected()
+        asked = nil
         requestedEdge = nil
         unsettle()
     }
@@ -95,11 +108,19 @@ final class StreamPriorityControl: ObservableObject {
 
     func answered(_ payload: Data?) {
         guard let payload, let message = try? JSONDecoder().decode(StreamPriorityMessage.self, from: payload),
-              let asked, message == asked else { return }
+              let asked, message == asked, let fps = message.fps, let edge = message.maxDimension else { return }
         self.asked = nil
         answering?.cancel()
-        session.macAgreed()
-        applyIfDue()
+        // Exactly what the Mac agreed not to save.
+        let preset = StreamSettings(fps: fps, bitrateKbps: user.bitrateKbps, maxDimension: edge)
+        guard session.sends(preset) else { return }
+        apply(preset)
+        requestedEdge = edge
+        unsettle()
+        settling = Task { [weak self, patience] in
+            do { try await Task.sleep(for: patience) } catch { return }
+            self?.settled = true
+        }
     }
 
     /// "Text · 1920 × 1200 · 20 fps" while a preset runs.
@@ -130,27 +151,19 @@ final class StreamPriorityControl: ObservableObject {
         unsettle()
     }
 
-    private func askMac() {
-        let settings = choice.settings(for: user)
-        let message = StreamPriorityMessage(active: true, fps: settings.fps, maxDimension: settings.maxDimension)
-        asked = message
+    private func askMac(for user: StreamSettings) {
         answering?.cancel()
-        guard tellMac(message) else { choose(.automatic); return }
         answering = Task { [weak self, patience] in
             do { try await Task.sleep(for: patience) } catch { return }
             self?.choose(.automatic)
         }
-    }
-
-    private func applyIfDue() {
-        guard let settings = session.due(user: user) else { return }
-        apply(settings, true)
-        requestedEdge = settings.maxDimension
-        unsettle()
-        settling = Task { [weak self, patience] in
-            do { try await Task.sleep(for: patience) } catch { return }
-            self?.settled = true
-        }
+        // The Mac's settings may have changed while the stream was down. The
+        // first Welcome tells, and `welcome` asks then.
+        guard session.welcomed else { return }
+        let settings = choice.settings(for: user)
+        let message = StreamPriorityMessage(active: true, fps: settings.fps, maxDimension: settings.maxDimension)
+        asked = message
+        if !tellMac(message) { choose(.automatic) }
     }
 
     private func unsettle() {

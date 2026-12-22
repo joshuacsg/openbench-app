@@ -6,14 +6,22 @@ extension StreamPriorityControl {
     func follow(_ session: StreamSession, monitor: ExternalDisplayController,
                 tellMac: @escaping (StreamPriorityMessage) -> Bool) {
         guard isTrial, watching == nil else { return }
-        use(tellMac: tellMac) { [weak session, weak monitor] settings, lasting in
-            session?.sendControl(.setStreamSettings(fps: settings.fps, bitrateKbps: settings.bitrateKbps,
-                                                    maxDimension: settings.maxDimension))
-            monitor?.temporarySettings = lasting
-                ? (settings.fps, settings.bitrateKbps, settings.maxDimension) : nil
-            monitor?.applyStreamSettings(fps: settings.fps, bitrateKbps: settings.bitrateKbps,
-                                         maxDimension: settings.maxDimension)
-        }
+        use(tellMac: tellMac, apply: { [weak session, weak monitor] preset in
+            session?.sendControl(.setStreamSettings(fps: preset.fps, bitrateKbps: preset.bitrateKbps,
+                                                    maxDimension: preset.maxDimension))
+            monitor?.temporarySettings = (preset.fps, preset.bitrateKbps, preset.maxDimension)
+            monitor?.applyStreamSettings(fps: preset.fps, bitrateKbps: preset.bitrateKbps,
+                                         maxDimension: preset.maxDimension)
+        }, restore: { [weak session, weak monitor] user, stream in
+            if stream {
+                session?.sendControl(.setStreamSettings(fps: user.fps, bitrateKbps: user.bitrateKbps,
+                                                        maxDimension: user.maxDimension))
+            }
+            guard let monitor, monitor.temporarySettings != nil else { return }
+            monitor.temporarySettings = nil
+            monitor.applyStreamSettings(fps: user.fps, bitrateKbps: user.bitrateKbps,
+                                        maxDimension: user.maxDimension)
+        })
         session.storesWelcome = { [weak self] in self?.welcome(fps: $0, maxDimension: $1) ?? true }
         watching = session.$state.removeDuplicates().sink { [weak self, weak monitor] state in
             switch state {

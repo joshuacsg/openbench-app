@@ -66,44 +66,46 @@ enum StreamPriority: String, CaseIterable, Identifiable, Sendable {
 /// One viewer session's choice. Never stored: a new session is Automatic.
 struct StreamPrioritySession {
     private(set) var choice = StreamPriority.automatic
+    /// This connection's first Welcome arrived. It has the Mac's own settings.
+    private(set) var welcomed = false
+    /// The engine still runs a preset on this connection. While a new choice
+    /// waits for the Mac's answer, that is the previous one.
+    private(set) var inForce = false
     /// The choice reached the engine on this connection.
-    private(set) var applied = false
-    /// The Mac promised not to save it as its own setting.
-    private var agreed = false
-    private var welcomed = false
+    private var applied = false
     private var sent: [StreamSettings] = []
 
     mutating func choose(_ next: StreamPriority) {
         choice = next
-        agreed = false
         applied = false
     }
 
     /// A new connection starts with the Mac's own settings again.
     mutating func connected() {
-        agreed = false
-        applied = false
         welcomed = false
+        inForce = false
+        applied = false
         sent = []
     }
 
-    mutating func macAgreed() { agreed = choice != .automatic }
+    /// The engine got the person's settings back.
+    mutating func restored() { inForce = false }
 
-    /// Whether this Welcome may replace the stored settings. An answer to a
-    /// preset can still arrive after the return to Automatic.
+    /// Whether this Welcome may replace the stored settings. Only the echo of a
+    /// preset may not, and it can still arrive after the return to Automatic.
+    /// Anything else is a real change, also while a preset is chosen.
     mutating func stores(fps: UInt32, maxDimension: UInt32) -> Bool {
         welcomed = true
-        guard choice == .automatic else { return false }
         return !sent.contains { $0.fps == fps && $0.maxDimension == maxDimension }
     }
 
-    /// The settings to send, once per choice and connection.
-    mutating func due(user: StreamSettings) -> StreamSettings? {
-        guard choice != .automatic, agreed, welcomed, !applied else { return nil }
+    /// Whether to send this preset: once per choice and connection.
+    mutating func sends(_ preset: StreamSettings) -> Bool {
+        guard choice != .automatic, !applied else { return false }
         applied = true
-        let settings = choice.settings(for: user)
-        sent.append(settings)
-        return settings
+        inForce = true
+        sent.append(preset)
+        return true
     }
 }
 
