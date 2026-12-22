@@ -262,6 +262,9 @@ final class FileFetchFeature: ObservableObject, HostFeature {
         events.yield(.leave)
     }
 
+    /// The viewer's acknowledgements are refused from here on.
+    func controlBlocked() { events.yield(.leave) }
+
     private func process(_ event: Event) async {
         switch event {
         case .request(let request, let reply):
@@ -274,7 +277,7 @@ final class FileFetchFeature: ObservableObject, HostFeature {
             guard self.owner == owner else { return }
             send(await outbox.abort(reason), to: reply)
         case .leave:
-            _ = await outbox.abort(.disconnected)
+            send(await outbox.abort(.disconnected), to: reply)
         }
     }
 

@@ -912,3 +912,14 @@ private extension StreamSession {
         print("Passed pending trust, cancellation, dismissal, stale buttons and TLS retry policy")
     }
 }
+
+// RoomHoldModel is iPad code. Nothing here holds a room picture.
+enum UIApplication {
+    static let didReceiveMemoryWarningNotification = Notification.Name("SyntheticMemoryWarning")
+}
+
+enum UIAccessibility {
+    enum Notification { case announcement }
+    static var announcements: [String] = []
+    static func post(notification: Notification, argument: String) { announcements.append(argument) }
+}

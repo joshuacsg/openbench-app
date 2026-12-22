@@ -9,6 +9,8 @@ final class MacFiles: ObservableObject {
     let fetcher: FileFetcher
     let job = SharedJobModel()
     @Published private(set) var canFetch = false
+    /// The Mac refuses file requests while it blocks remote input.
+    @Published private(set) var blocked = false
     @Published var fetching = false
     private var greeting: AnyCancellable?
     private var greeted: Set<String> = []
@@ -48,6 +50,9 @@ final class MacFiles: ObservableObject {
     }
 
     private func greet(_ companion: ViewerCompanion) {
+        if blocked != companion.viewOnly { blocked = companion.viewOnly }
+        // The Mac refused these as well, so they are due again afterwards.
+        guard !blocked else { greeted = []; return }
         func hello<Value: Encodable>(_ message: Value, _ name: String) {
             guard !greeted.contains(name), companion.send(message, to: name) else { return }
             greeted.insert(name)
@@ -67,7 +72,7 @@ final class MacFiles: ObservableObject {
 
     /// The menu action, or nil while the Mac doesn't answer requests.
     var request: (() -> Void)? {
-        guard canFetch else { return nil }
+        guard canFetch, !blocked else { return nil }
         return { [weak self] in self?.fetch() }
     }
 

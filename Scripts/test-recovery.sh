@@ -28,8 +28,8 @@ fi
 cat Tests/RecoverySession.swift >> "$work/Session.swift"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     -module-cache-path "$work/cache" -parse-as-library \
-    "$work/Session.swift" iOS/ExternalDisplayController.swift \
-    Shared/{HostIdentity,ViewerAuth,PictureFreshness,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
+    "$work/Session.swift" iOS/{ExternalDisplayController,RoomHold,RoomHoldModel}.swift \
+    Shared/{HostIdentity,ViewerAuth,PictureFreshness,MetalRenderer,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
     Shared/{ConnectionRoute,FailureStage,SupportReport,FailureRecorder,RemoteCheck}.swift \
     iOS/RemoteCheck{Model,Video}.swift Host/RemoteCheckDesk.swift Tests/RemoteCheckFakes.swift \
     -o "$work/recovery"

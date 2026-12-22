@@ -151,7 +151,9 @@ struct CompanionSettings: View {
                     }
                     .disabled(request == nil || monitorAttached || companion.viewOnly)
                 }
-                if companion.status.displayID != nil { ScreenCoverRow(model: companion.screenCover) }
+                if companion.status.displayID != nil {
+                    ScreenCoverRow(model: companion.screenCover).disabled(companion.viewOnly)
+                }
             } else {
                 Text("This Mac doesn’t support virtual displays.")
             }

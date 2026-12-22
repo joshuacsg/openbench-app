@@ -83,6 +83,7 @@ private extension CompanionSessionTests {
         try await saveWithAudio()
         try await heldUp()
         try await saveInterrupted()
+        try await saveBlocked()
         try await fetchInterrupted()
         try await sharedJobEnds()
         try await sharedJob()
@@ -165,6 +166,40 @@ private extension CompanionSessionTests {
         try await wait("flood refused") { refused && FileFixtures.saved() == ["Large.bin", "a.txt"] }
         FileFixtures.phone.connect(viewer, key: "test-mac")
         try check(viewer.ready && host.peer === peer, "flood closed the link")
+    }
+
+    /// The Mac's owner switches on View only in the middle of a save.
+    func saveBlocked() async throws {
+        let forward = saver.send
+        defer { saver.send = forward }
+        var chunks = 0
+        saver.send = { [engine] request in
+            if case .chunk = request {
+                chunks += 1
+                if chunks == 3 { engine.viewOnly = true }
+            }
+            return forward?(request) ?? false
+        }
+        saver.save([(UUID(), "Blocked.bin", FileFixtures.data(FileTransfer.chunk * 100, 9))])
+        try await wait("blocked save") { !saver.busy && viewer.viewOnly }
+        try check(saver.entries.last?.state == .failed(.disconnected), "\(String(describing: saver.entries.last?.state))")
+        try await wait("partial file removed after the block") { !FileFixtures.saved().contains { $0.hasSuffix(".part") } }
+        try check(!FileFixtures.saved().contains("Blocked.bin"), "a blocked save was published")
+        try await wait("file requests hidden") { FileFixtures.phone.blocked }
+        try check(FileFixtures.phone.request == nil, "offered a file request the Mac refuses")
+        saver.send = forward
+
+        // A viewer that attaches while blocked has to be recognized afterwards.
+        viewer.pause()
+        try await wait("pause while blocked") { !host.connected }
+        try await attach()
+        try await wait("blocked after attaching") { viewer.viewOnly }
+        engine.viewOnly = false
+        try await wait("files after the block") { !FileFixtures.phone.blocked && saver.usable }
+        saver.save([(UUID(), "After.txt", Data("after".utf8))])
+        try await wait("save after the block") { saver.entries.last?.state == .saved(name: "After.txt") }
+        try FileManager.default.removeItem(at: FileFixtures.inbox.appendingPathComponent("After.txt"))
+        for entry in saver.entries { saver.dismiss(entry.id) }
     }
 
     func saveInterrupted() async throws {

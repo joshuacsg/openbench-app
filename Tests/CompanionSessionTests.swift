@@ -1387,6 +1387,14 @@ private final class CompanionSessionTests {
         viewer.acceptsInput = { true }
         try await darken()
 
+        // View only takes them off, because the viewer could no longer ask.
+        engine.viewOnly = true
+        try check(screens.covers.isEmpty, "covers stayed on while input is blocked")
+        try await wait("blocked notice") { viewer.viewOnly && viewer.screenCover.state?.dark == false }
+        engine.viewOnly = false
+        try await wait("notice lifted after covers") { !viewer.viewOnly }
+        try await darken()
+
         viewer.pause()
         try await wait("covers after pause", timeout: .milliseconds(500)) { screens.covers.isEmpty }
         try check(viewer.screenCover.state == nil, "viewer still claims dark screens")
@@ -1433,12 +1441,14 @@ private final class CompanionSessionTests {
     }
 
     func microphoneSetup() async throws {
+        let before = (sink: host.sink.starts.count, received: host.sink.received.count, viewer: viewer.device.starts)
         try await wait("driver state") { viewer.microphoneSetup.state == .untested && viewer.status.supportsMicrophone }
         try FileManager.default.removeItem(at: driver)
         try await wait("missing driver") { viewer.microphoneSetup.state == .missing && !viewer.status.supportsMicrophone }
         try installDriver()
         try await wait("driver is back") { viewer.microphoneSetup.state == .untested && viewer.status.supportsMicrophone }
-        try check(host.sink.starts.isEmpty && host.sink.received.isEmpty && viewer.device.starts == 0 &&
+        try check(host.sink.starts.count == before.sink && host.sink.received.count == before.received &&
+                  viewer.device.starts == before.viewer && !host.sink.active &&
                   !viewer.sharingMicrophone && !viewer.status.microphone, "a driver change started the microphone")
     }
 
