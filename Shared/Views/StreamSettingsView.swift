@@ -22,6 +22,8 @@ public struct StreamSettingsView: View {
     #if os(iOS)
     @State private var practicing = false
     @AppStorage("watch.controls") private var watchControls = false
+    /// Set by the session. The trial section hides itself for everyone else.
+    var priority: StreamPriorityControl?
     #endif
 
     // Lightweight defaults: 1080p / 30 fps / 5 Mbps favors latency and
@@ -67,6 +69,9 @@ public struct StreamSettingsView: View {
             } label: {
                 Label("Practice gestures", systemImage: "hand.tap")
             }
+            #endif
+            #if os(iOS)
+            if let priority { StreamPrioritySection(control: priority) }
             #endif
             Section("Resolution") {
                 ForEach(Self.resolutionOptions, id: \.value) { option in

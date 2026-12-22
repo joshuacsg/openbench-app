@@ -91,10 +91,11 @@ struct HostLifecycle {
             try engine.write(toFile: binary, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary)
             try await status()
+            try await viewerPreset()
             try await deadline()
             try await lostDevice()
             try await leftover()
-            print("Host lifecycle passed (viewer status, end time, lost device, leftover engine)")
+            print("Host lifecycle passed (viewer status, viewer preset, end time, lost device, leftover engine)")
         } catch {
             try? FileManager.default.removeItem(atPath: binary)
             print("Host lifecycle failed: \(error)")
@@ -206,6 +207,36 @@ struct HostLifecycle {
         try await wait("own stop done") { sut.engineStopped && sut.sharing.stops.phase(.screen) == .none }
         try await wait("own summary") { sut.sharing.log.last?.items == [.screen: .normal] }
         try FileManager.default.removeItem(at: work.appendingPathComponent("stubborn"))
+    }
+
+    /// The engine reports a viewer's preset like a settings change. The Mac
+    /// must not take it for its own, see docs/specs/F17.md.
+    static func viewerPreset() async throws {
+        func saved() -> [Int] { ["host.fps", "host.maxDimension"].map { UserDefaults.standard.integer(forKey: $0) } }
+        func report(_ fps: Int, _ edge: Int) -> String {
+            inside(1, "effective stream settings fps=\(fps) bitrate_kbps=5000 max_dimension_px=\(edge)")
+        }
+        let before = starts.count, sut = manager()
+        var lines: [String] = []
+        sut.onEngineLine = { lines.append($0) }
+        sut.isRunning = true
+        try await wait("preset engine") { starts.count == before + 1 && sut.livePixelPort == 9000 }
+        try say(connected(1), report(60, 2560))
+        try await wait("a change by hand") { saved() == [60, 2560] && sut.fps == 60 && sut.maxDimension == 2560 }
+
+        guard let feature = sut.companion.feature(StreamPriorityFeature.self) else { throw Failure(description: "not registered") }
+        feature.receive(try JSONEncoder().encode(StreamPriorityMessage(active: true, fps: 60, maxDimension: 1280)))
+        try say(report(60, 1280), stats)
+        try await wait("the preset's report") { lines.last == stats }
+        try check(saved() == [60, 2560] && sut.fps == 60 && sut.maxDimension == 2560, "the preset was saved: \(saved())")
+        // Another viewer's own change still counts.
+        try say(report(30, 1920))
+        try await wait("another viewer's change") { saved() == [30, 1920] && sut.maxDimension == 1920 }
+        try check(starts.count == before + 1, "a report restarted the engine")
+        sut.isRunning = false
+        try await wait("preset engine end") { sut.engineStopped && sut.sharing.log.last?.endedAt != nil }
+        // The menu's model may still read the manager for a moment.
+        try await Task.sleep(for: SharingStops.patience)
     }
 
     static func deadline() async throws {

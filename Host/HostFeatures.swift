@@ -21,6 +21,7 @@ enum HostFeatures {
         companion.register(HostSharingDeadline(period: manager.period))
         companion.register(InputLeaseHost())
         companion.register(ReviewedInputFeature.live(companion))
+        companion.register(StreamPriorityFeature())
         let undo = ClipboardUndo(board: ClipboardBoard(.general))
         undo.clear(whenRevoked: companion.$enabled)
         companion.register(undo)

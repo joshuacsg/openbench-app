@@ -545,6 +545,8 @@ final class HostManager: ObservableObject {
             case .advertising:
                 if viewers.count == .none { statusMessage = "Advertising" }
             case .settings(let fps, let bitrate, let dimension):
+                // A preset lasts for one viewer's session. Keep the Mac's own.
+                if companion.feature(StreamPriorityFeature.self)?.covers(fps: fps, maxDimension: dimension) == true { break }
                 // Two-way settings: mirror the host's active settings into
                 // the menu-bar UI without triggering another restart (a
                 // viewer-initiated change already applied on the host).

@@ -9,10 +9,26 @@ struct InputDeckGeometry {
     let keys: CGFloat
     let sideBySide: Bool
     static let handle: CGFloat = 22
+    /// Where the picture and the controls go when a fold divides the view. nil
+    /// without a usable division, and with no controls: then the picture stays
+    /// whole. No device reports a division to the app yet, see docs/specs/B01.md.
+    let split: (picture: CGRect, controls: CGRect)?
 
-    init(size: CGSize, padHeight: CGFloat?, keysHeight: CGFloat?) {
+    init(size: CGSize, padHeight: CGFloat?, keysHeight: CGFloat?, division: CGRect? = nil) {
         let width = max(0, size.width), height = max(0, size.height)
         let count = (padHeight == nil ? 0 : 1) + (keysHeight == nil ? 0 : 1)
+        if count > 0, let split = Self.split(CGSize(width: width, height: height), by: division) {
+            self.split = split
+            sideBySide = split.controls.minX > 0
+            controlsWidth = split.controls.width
+            video = split.picture.size
+            let room = max(0, split.controls.height - CGFloat(count) * Self.handle)
+            let share = min(1, room / max(1, max(0, padHeight ?? 0) + max(0, keysHeight ?? 0)))
+            pad = (max(0, padHeight ?? 0) * share).rounded(.down)
+            keys = (max(0, keysHeight ?? 0) * share).rounded(.down)
+            return
+        }
+        split = nil
         sideBySide = count > 0 && width > 610 && height < 410
         controlsWidth = sideBySide ? min(510, width * 0.49) : width
         let usable = max(0, (sideBySide ? height : height - min(170, height * 0.4)) - CGFloat(count) * Self.handle)
@@ -22,6 +38,22 @@ struct InputDeckGeometry {
         keys = (desiredKeys * share).rounded(.down)
         video = CGSize(width: sideBySide ? width - controlsWidth - 8 : width,
                        height: sideBySide ? height : max(0, height - pad - keys - CGFloat(count) * Self.handle))
+    }
+
+    /// The two sides of a division that crosses the whole view and leaves each
+    /// side usable. Picture first, as in the layouts above.
+    private static func split(_ size: CGSize, by division: CGRect?) -> (picture: CGRect, controls: CGRect)? {
+        let bounds = CGRect(origin: .zero, size: size), smallest: CGFloat = 160
+        guard let division, bounds.insetBy(dx: -0.5, dy: -0.5).contains(division) else { return nil }
+        if division.height >= size.height - 0.5 {
+            guard division.minX >= smallest, size.width - division.maxX >= smallest else { return nil }
+            return (CGRect(x: 0, y: 0, width: division.minX, height: size.height),
+                    CGRect(x: division.maxX, y: 0, width: size.width - division.maxX, height: size.height))
+        }
+        guard division.width >= size.width - 0.5,
+              division.minY >= smallest, size.height - division.maxY >= smallest else { return nil }
+        return (CGRect(x: 0, y: 0, width: size.width, height: division.minY),
+                CGRect(x: 0, y: division.maxY, width: size.width, height: size.height - division.maxY))
     }
 
     /// Room for the picture and its controls. `keyboardTop` is measured from the

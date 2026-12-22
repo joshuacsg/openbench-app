@@ -224,6 +224,11 @@
 		6A155AA3092B80441E71B300 /* ViewComparison.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C79B61802FB86FAFFB19E83 /* ViewComparison.swift */; };
 		A812A76CDF059F0C1A368E1E /* ViewReference.swift in Sources */ = {isa = PBXBuildFile; fileRef = D215033702FC3818F48800A1 /* ViewReference.swift */; };
 		F004D3242D5615EBF38F486F /* ViewerMenuSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67BBCD834F4A606E59C49683 /* ViewerMenuSearch.swift */; };
+		B8956FB3DCD97FD159B189B5 /* StreamPriorityFeature.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34B2D69BAA7A3921ED2283B1 /* StreamPriorityFeature.swift */; };
+		2930DDB5589491EACE17D349 /* StreamPriority.swift in Sources */ = {isa = PBXBuildFile; fileRef = E779C125875D599C5F6A005B /* StreamPriority.swift */; };
+		C28E5E7C0BFBC54D773D9C88 /* StreamPriority.swift in Sources */ = {isa = PBXBuildFile; fileRef = E779C125875D599C5F6A005B /* StreamPriority.swift */; };
+		CC08E68CAD7CBA3EB9E846A8 /* StreamPriorityControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B2E15DF47342F5CBDBB3551 /* StreamPriorityControl.swift */; };
+		92D0A0A18DDB68E3065216CB /* StreamPriorityTrial.swift in Sources */ = {isa = PBXBuildFile; fileRef = 787D3A57CCA4858DBD4BFAF5 /* StreamPriorityTrial.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -454,6 +459,10 @@
 		7C79B61802FB86FAFFB19E83 /* ViewComparison.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewComparison.swift"; sourceTree = SOURCE_ROOT; };
 		D215033702FC3818F48800A1 /* ViewReference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewReference.swift"; sourceTree = SOURCE_ROOT; };
 		67BBCD834F4A606E59C49683 /* ViewerMenuSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerMenuSearch.swift"; sourceTree = SOURCE_ROOT; };
+		34B2D69BAA7A3921ED2283B1 /* StreamPriorityFeature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/StreamPriorityFeature.swift"; sourceTree = SOURCE_ROOT; };
+		E779C125875D599C5F6A005B /* StreamPriority.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/StreamPriority.swift"; sourceTree = SOURCE_ROOT; };
+		6B2E15DF47342F5CBDBB3551 /* StreamPriorityControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/StreamPriorityControl.swift"; sourceTree = SOURCE_ROOT; };
+		787D3A57CCA4858DBD4BFAF5 /* StreamPriorityTrial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/StreamPriorityTrial.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -530,6 +539,8 @@
 				7C79B61802FB86FAFFB19E83 /* ViewComparison.swift */,
 				D215033702FC3818F48800A1 /* ViewReference.swift */,
 				67BBCD834F4A606E59C49683 /* ViewerMenuSearch.swift */,
+				6B2E15DF47342F5CBDBB3551 /* StreamPriorityControl.swift */,
+				787D3A57CCA4858DBD4BFAF5 /* StreamPriorityTrial.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -593,6 +604,7 @@
 				49BF62E35DBAD7FF888DCB89 /* ScreenCoverWindows.swift */,
 				429A2EFCBE5FD4029655D412 /* SharedJob.swift */,
 				BFF11E078FBF7B217CC36397 /* TextSelection.swift */,
+				34B2D69BAA7A3921ED2283B1 /* StreamPriorityFeature.swift */,
 			);
 			path = Host;
 			sourceTree = "<group>";
@@ -679,6 +691,7 @@
 				3ACC53A5781C9C5E9241918D /* MicrophoneSetupMessage.swift */,
 				1203ACDE968476728FEDD8A6 /* PictureDiff.swift */,
 				45C558A65975C39073DC6E4E /* ScreenCoverMessage.swift */,
+				E779C125875D599C5F6A005B /* StreamPriority.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -1010,6 +1023,9 @@
 				6A155AA3092B80441E71B300 /* ViewComparison.swift in Sources */,
 				A812A76CDF059F0C1A368E1E /* ViewReference.swift in Sources */,
 				F004D3242D5615EBF38F486F /* ViewerMenuSearch.swift in Sources */,
+				2930DDB5589491EACE17D349 /* StreamPriority.swift in Sources */,
+				CC08E68CAD7CBA3EB9E846A8 /* StreamPriorityControl.swift in Sources */,
+				92D0A0A18DDB68E3065216CB /* StreamPriorityTrial.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1087,6 +1103,8 @@
 				36B770D61BC6C6380AEDB5F8 /* MacAccessMessages.swift in Sources */,
 				276BA5CC59E22FC657BF1F6A /* MicrophoneSetupMessage.swift in Sources */,
 				DCF5AA0D855C7C4DE849F38C /* ScreenCoverMessage.swift in Sources */,
+				B8956FB3DCD97FD159B189B5 /* StreamPriorityFeature.swift in Sources */,
+				C28E5E7C0BFBC54D773D9C88 /* StreamPriority.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

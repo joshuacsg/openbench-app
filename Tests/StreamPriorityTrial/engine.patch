@@ -1,0 +1,483 @@
+Subject: [PATCH] trial: a drawn page behind a slow link, without capture or
+ input
+
+---
+ crates/flux-capture/src/display_enum.rs     |  13 +
+ crates/flux-capture/src/lib.rs              |   2 +
+ crates/flux-capture/src/trial_page.rs       | 248 ++++++++++++++++++++
+ crates/flux-host/examples/priority_trial.rs | 133 +++++++++++
+ crates/flux-stream/src/lib.rs               |  15 +-
+ 5 files changed, 402 insertions(+), 9 deletions(-)
+ create mode 100644 crates/flux-capture/src/trial_page.rs
+ create mode 100644 crates/flux-host/examples/priority_trial.rs
+
+diff --git a/crates/flux-capture/src/display_enum.rs b/crates/flux-capture/src/display_enum.rs
+index 5d3163b..98ba42f 100644
+--- a/crates/flux-capture/src/display_enum.rs
++++ b/crates/flux-capture/src/display_enum.rs
+@@ -35,6 +35,19 @@ pub struct EnumeratedDisplay {
+ ///
+ /// Returns an empty Vec on unsupported platforms.
+ pub fn enumerate_displays() -> Vec<EnumeratedDisplay> {
++    // The trial never looks at the real displays.
++    #[cfg(target_os = "macos")]
++    return vec![EnumeratedDisplay {
++        id: 1,
++        title: "Trial page".into(),
++        x: 0,
++        y: 0,
++        width: crate::trial_page::WIDTH,
++        height: crate::trial_page::HEIGHT,
++        scale_factor: 1.0,
++        is_primary: true,
++    }];
++    #[allow(unreachable_code)]
+     #[cfg(target_os = "macos")]
+     {
+         mac::enumerate()
+diff --git a/crates/flux-capture/src/lib.rs b/crates/flux-capture/src/lib.rs
+index 98f12ec..d5427a9 100644
+--- a/crates/flux-capture/src/lib.rs
++++ b/crates/flux-capture/src/lib.rs
+@@ -51,6 +51,8 @@ pub mod multi_display;
+ 
+ #[cfg(target_os = "macos")]
+ pub mod pixel_buffer;
++#[cfg(target_os = "macos")]
++pub mod trial_page;
+ 
+ #[cfg(target_os = "macos")]
+ pub mod thumbnail;
+diff --git a/crates/flux-capture/src/trial_page.rs b/crates/flux-capture/src/trial_page.rs
+new file mode 100644
+index 0000000..76ad0ce
+--- /dev/null
++++ b/crates/flux-capture/src/trial_page.rs
+@@ -0,0 +1,248 @@
++//! A drawn page instead of the screen, for FastPort's stream-priority trial.
++//! Text scrolls for 2 s and rests for 2 s while a chart keeps moving. The page
++//! is laid out for 2560x1600 and scaled like ScreenCaptureKit scales a display.
++
++use std::collections::HashMap;
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::sync::{Arc, Condvar, Mutex, OnceLock};
++use std::time::{Duration, Instant};
++
++use anyhow::{anyhow, Result};
++use cidre::{cf, cm, cv};
++
++use crate::pixel_buffer::{scaled_dims, PixelBufferFrame};
++
++pub const WIDTH: u32 = 2560;
++pub const HEIGHT: u32 = 1600;
++const TEXT_WIDTH: f64 = 1600.0;
++const CHART_HEIGHT: f64 = 900.0;
++const SCROLL: f64 = 400.0;
++const RING: usize = 10;
++
++struct Page {
++    rows: usize,
++    luma: Vec<u8>,
++}
++
++static PAGES: OnceLock<Mutex<HashMap<u32, Arc<Page>>>> = OnceLock::new();
++static START: OnceLock<Instant> = OnceLock::new();
++
++/// Average each output pixel over the area it covers.
++fn resize(src: &[u8], src_w: usize, src_h: usize, w: usize, h: usize) -> Vec<u8> {
++    let spans = |from: usize, to: usize| -> Vec<Vec<(usize, f32)>> {
++        let ratio = from as f64 / to as f64;
++        (0..to)
++            .map(|i| {
++                let (a, b) = (i as f64 * ratio, (i + 1) as f64 * ratio);
++                (a.floor() as usize..(b.ceil() as usize).min(from))
++                    .map(|j| {
++                        let cover = (b.min((j + 1) as f64) - a.max(j as f64)).max(0.0);
++                        (j, (cover / ratio) as f32)
++                    })
++                    .collect()
++            })
++            .collect()
++    };
++    let columns = spans(src_w, w);
++    let mut narrow = vec![0f32; w * src_h];
++    for y in 0..src_h {
++        let row = &src[y * src_w..(y + 1) * src_w];
++        for (x, span) in columns.iter().enumerate() {
++            narrow[y * w + x] = span.iter().map(|&(j, k)| row[j] as f32 * k).sum();
++        }
++    }
++    let mut out = vec![0u8; w * h];
++    let mut line = vec![0f32; w];
++    for (y, span) in spans(src_h, h).iter().enumerate() {
++        line.fill(0.0);
++        for &(j, k) in span {
++            for (sum, v) in line.iter_mut().zip(&narrow[j * w..(j + 1) * w]) {
++                *sum += v * k;
++            }
++        }
++        for (o, v) in out[y * w..(y + 1) * w].iter_mut().zip(&line) {
++            *o = v.round().clamp(0.0, 255.0) as u8;
++        }
++    }
++    out
++}
++
++/// Scale the page for every size the engine can choose, before any stream
++/// starts. A restart must not wait for it.
++pub fn prepare(path: &str) -> Result<()> {
++    let src = std::fs::read(path)?;
++    let src_h = src.len() / WIDTH as usize;
++    anyhow::ensure!(src_h > 2 * HEIGHT as usize, "the page is too short");
++    let mut pages = HashMap::new();
++    for edge in [2560u32, 2160, 1920, 1440, 1280, 1080, 720] {
++        let (w, _) = scaled_dims(WIDTH, HEIGHT, Some(edge));
++        let rows = src_h * w as usize / WIDTH as usize;
++        let luma = resize(&src, WIDTH as usize, src_h, w as usize, rows);
++        pages.insert(w, Arc::new(Page { rows, luma }));
++    }
++    let _ = PAGES.set(Mutex::new(pages));
++    START.get_or_init(Instant::now);
++    Ok(())
++}
++
++pub struct PageSource {
++    slot: Arc<(Mutex<Option<PixelBufferFrame>>, Condvar)>,
++    stop: Arc<AtomicBool>,
++    pub max_fps: u32,
++}
++
++impl PageSource {
++    pub fn start(max_dimension: Option<u32>) -> Result<Self> {
++        let (w, h) = scaled_dims(WIDTH, HEIGHT, max_dimension);
++        let page = PAGES
++            .get()
++            .and_then(|p| p.lock().unwrap().get(&w).cloned())
++            .ok_or_else(|| anyhow!("no page for width {w}"))?;
++        let slot = Arc::new((Mutex::new(None), Condvar::new()));
++        let stop = Arc::new(AtomicBool::new(false));
++        let (out, ended) = (slot.clone(), stop.clone());
++        std::thread::Builder::new()
++            .name("trial-page".into())
++            .spawn(move || {
++                user_interactive();
++                if let Err(e) = draw(&page, w, h, &out, &ended) {
++                    tracing::error!(error = %e, "trial page stopped");
++                }
++            })?;
++        Ok(Self { slot, stop, max_fps: 60 })
++    }
++
++    pub fn recv_latest(&self, timeout: Duration) -> Option<PixelBufferFrame> {
++        let frame = self.slot.0.lock().unwrap();
++        let (mut frame, _) = self
++            .slot
++            .1
++            .wait_timeout_while(frame, timeout, |f| f.is_none())
++            .unwrap();
++        frame.take()
++    }
++
++    pub fn recv_timeout(&self, timeout: Duration) -> Option<PixelBufferFrame> {
++        self.recv_latest(timeout)
++    }
++}
++
++impl Drop for PageSource {
++    fn drop(&mut self) {
++        self.stop.store(true, Ordering::Relaxed);
++    }
++}
++
++/// Capture and relay threads must not wait behind other work on a busy Mac.
++pub fn user_interactive() {
++    extern "C" {
++        fn pthread_set_qos_class_self_np(class: u32, relative: i32) -> i32;
++    }
++    unsafe { pthread_set_qos_class_self_np(0x21, 0) };
++}
++
++/// The clock ScreenCaptureKit frames carry.
++fn capture_clock_us() -> u64 {
++    let t = cm::Clock::host_time_clock().time();
++    (t.value as i128 * 1_000_000 / t.scale.max(1) as i128) as u64
++}
++
++fn draw(
++    page: &Page,
++    w: u32,
++    h: u32,
++    slot: &(Mutex<Option<PixelBufferFrame>>, Condvar),
++    stop: &AtomicBool,
++) -> Result<()> {
++    let empty = cf::Dictionary::new();
++    let attrs = cf::Dictionary::with_keys_values(
++        &[cv::pixel_buffer::keys::io_surf_props()],
++        &[empty.as_type_ref()],
++    )
++    .ok_or_else(|| anyhow!("no attributes"))?;
++    let mut ring = Vec::new();
++    for _ in 0..RING {
++        ring.push(
++            cv::PixelBuf::new(w as usize, h as usize, cv::PixelFormat::_420F, Some(&attrs))
++                .map_err(|e| anyhow!("CVPixelBufferCreate: {e:?}"))?,
++        );
++    }
++    let (w, h) = (w as usize, h as usize);
++    let scale = w as f64 / WIDTH as f64;
++    let text = ((TEXT_WIDTH * scale) as usize) & !1;
++    let chart = ((CHART_HEIGHT * scale) as usize) & !1;
++    let start = *START.get_or_init(Instant::now);
++    let period = Duration::from_nanos(16_666_667);
++    let mut tick = (start.elapsed().as_nanos() / period.as_nanos()) as u32;
++    let mut curve = vec![0usize; w];
++    while !stop.load(Ordering::Relaxed) {
++        tick += 1;
++        let due = start + period * tick;
++        let now = Instant::now();
++        if due > now {
++            std::thread::sleep(due - now);
++        } else {
++            tick = (start.elapsed().as_nanos() / period.as_nanos()) as u32;
++        }
++        let t = start.elapsed().as_secs_f64();
++        let (cycle, phase) = ((t / 4.0).floor(), t % 4.0);
++        let offset = (cycle * 2.0 + phase.min(2.0)) * SCROLL * scale;
++        let offset = offset as usize % (page.rows - h);
++        for (x, y) in curve.iter_mut().enumerate().skip(text) {
++            let at = (x - text) as f64 / scale + t * 240.0;
++            let wave = (at / 90.0).sin() * 0.5 + (at / 37.0).sin() * 0.25 + (at / 211.0).sin() * 0.25;
++            *y = ((0.5 + 0.4 * wave) * chart as f64) as usize;
++        }
++
++        let pb = &mut ring[tick as usize % RING];
++        unsafe {
++            pb.lock_base_addr(cv::pixel_buffer::LockFlags::DEFAULT)
++                .result()
++                .map_err(|e| anyhow!("lock: {e:?}"))?;
++            let (ls, cs) = (pb.plane_bytes_per_row(0), pb.plane_bytes_per_row(1));
++            let luma = pb.plane_base_address(0) as *mut u8;
++            let chroma = pb.plane_base_address(1) as *mut u8;
++            for y in 0..h {
++                let row = std::slice::from_raw_parts_mut(luma.add(y * ls), w);
++                let from = (offset + y) * w;
++                row[..text].copy_from_slice(&page.luma[from..from + text]);
++                if y < chart {
++                    let grid = y % (chart / 8).max(1) == 0;
++                    for (v, &c) in row[text..].iter_mut().zip(&curve[text..]) {
++                        *v = if y >= c { 110 } else if grid { 200 } else { 245 };
++                    }
++                } else {
++                    row[text..].copy_from_slice(&page.luma[y * w + text..(y + 1) * w]);
++                }
++            }
++            for y in 0..h / 2 {
++                let row = std::slice::from_raw_parts_mut(chroma.add(y * cs), w);
++                row[..text].fill(128);
++                if y * 2 < chart {
++                    for (pair, x) in row[text..].chunks_exact_mut(2).zip((text..w).step_by(2)) {
++                        pair.copy_from_slice(if y * 2 >= curve[x] { &[190, 90] } else { &[128, 128] });
++                    }
++                } else {
++                    row[text..].fill(128);
++                }
++            }
++            pb.unlock_lock_base_addr(cv::pixel_buffer::LockFlags::DEFAULT)
++                .result()
++                .map_err(|e| anyhow!("unlock: {e:?}"))?;
++        }
++        let total = WIDTH as f64 * HEIGHT as f64;
++        let moving = (WIDTH as f64 - TEXT_WIDTH) * CHART_HEIGHT
++            + if phase < 2.0 { TEXT_WIDTH * HEIGHT as f64 } else { 0.0 };
++        let frame = PixelBufferFrame {
++            // A pixel buffer is an image buffer.
++            image_buf: unsafe { std::mem::transmute(ring[tick as usize % RING].retained()) },
++            width: w as u32,
++            height: h as u32,
++            timestamp_us: capture_clock_us(),
++            dirty_frac: Some((moving / total) as f32),
++        };
++        *slot.0.lock().unwrap() = Some(frame);
++        slot.1.notify_one();
++    }
++    Ok(())
++}
+diff --git a/crates/flux-host/examples/priority_trial.rs b/crates/flux-host/examples/priority_trial.rs
+new file mode 100644
+index 0000000..47ea772
+--- /dev/null
++++ b/crates/flux-host/examples/priority_trial.rs
+@@ -0,0 +1,133 @@
++//! The shipping stream pipeline behind a slow link, for FastPort's
++//! stream-priority trial. The picture is drawn (see flux_capture::trial_page),
++//! input is discarded, and every socket is on 127.0.0.1.
++//!
++//! priority_trial <page.y> <kbps>...
++
++use std::collections::HashMap;
++use std::net::{SocketAddr, UdpSocket};
++use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
++use std::sync::mpsc::{channel, Sender};
++use std::sync::{Arc, Mutex};
++use std::time::{Duration, Instant};
++
++use flux_capture::trial_page;
++use flux_stream::{StreamConfig, StreamStats};
++use flux_transport::{dual::DualOpts, loopback::LoopbackServer};
++
++const DELAY: Duration = Duration::from_millis(15);
++/// What the bottleneck holds before it drops.
++const QUEUE: Duration = Duration::from_millis(200);
++
++type Packet = (Instant, Vec<u8>, Arc<UdpSocket>, SocketAddr);
++
++/// Send each packet when it is due. Packets arrive in that order.
++fn delay_line() -> Sender<Packet> {
++    let (tx, rx) = channel::<Packet>();
++    std::thread::spawn(move || {
++        trial_page::user_interactive();
++        for (due, data, socket, to) in rx {
++            let now = Instant::now();
++            if due > now {
++                std::thread::sleep(due - now);
++            }
++            let _ = socket.send_to(&data, to);
++        }
++    });
++    tx
++}
++
++#[derive(Default)]
++struct Meter {
++    bytes: AtomicU64,
++    dropped: AtomicU64,
++}
++
++/// Limit what the host sends. The way back only has the delay.
++fn relay(server: SocketAddr, kbps: u64) -> anyhow::Result<u16> {
++    let front = Arc::new(UdpSocket::bind("127.0.0.1:0")?);
++    let port = front.local_addr()?.port();
++    let meter = Arc::new(Meter::default());
++    let counted = meter.clone();
++    std::thread::spawn(move || loop {
++        std::thread::sleep(Duration::from_secs(1));
++        let bytes = counted.bytes.swap(0, Ordering::Relaxed);
++        if bytes > 0 {
++            let dropped = counted.dropped.swap(0, Ordering::Relaxed);
++            tracing::info!(limit = kbps, delivered = bytes * 8 / 1000, dropped, "relay kbps");
++        }
++    });
++    std::thread::spawn(move || {
++        trial_page::user_interactive();
++        let (up, down) = (delay_line(), delay_line());
++        let busy = Arc::new(Mutex::new(Instant::now()));
++        let mut clients: HashMap<SocketAddr, Arc<UdpSocket>> = HashMap::new();
++        let mut buf = vec![0u8; 65536];
++        while let Ok((n, from)) = front.recv_from(&mut buf) {
++            let back = clients.entry(from).or_insert_with(|| {
++                let back = Arc::new(UdpSocket::bind("127.0.0.1:0").expect("bind"));
++                let (reader, front, down) = (back.clone(), front.clone(), down.clone());
++                let (busy, meter) = (busy.clone(), meter.clone());
++                std::thread::spawn(move || {
++                    trial_page::user_interactive();
++                    let mut buf = vec![0u8; 65536];
++                    while let Ok(n) = reader.recv(&mut buf) {
++                        let now = Instant::now();
++                        let due = {
++                            let mut busy = busy.lock().unwrap();
++                            let begin = (*busy).max(now);
++                            if begin - now > QUEUE {
++                                meter.dropped.fetch_add(1, Ordering::Relaxed);
++                                continue;
++                            }
++                            // 28 bytes of IP and UDP header count as well.
++                            *busy = begin + Duration::from_micros((n as u64 + 28) * 8000 / kbps);
++                            *busy
++                        };
++                        meter.bytes.fetch_add(n as u64 + 28, Ordering::Relaxed);
++                        let _ = down.send((due + DELAY, buf[..n].to_vec(), front.clone(), from));
++                    }
++                });
++                back
++            });
++            let _ = up.send((Instant::now() + DELAY, buf[..n].to_vec(), back.clone(), server));
++        }
++    });
++    Ok(port)
++}
++
++#[tokio::main]
++async fn main() -> anyhow::Result<()> {
++    tracing_subscriber::fmt()
++        .with_ansi(false)
++        .with_writer(std::io::stderr)
++        .init();
++    let mut args = std::env::args().skip(1);
++    trial_page::prepare(&args.next().expect("a page"))?;
++    let (server, _cert) =
++        LoopbackServer::bind_with("127.0.0.1:0".parse()?, DualOpts::production().pixel)?;
++    let address = server.local_addr;
++    for rate in args {
++        println!("relay {rate} {}", relay(address, rate.parse()?)?);
++    }
++    println!("ready");
++    server
++        .accept_each(|conn| {
++            tokio::spawn(async move {
++                // What FastPort Host passes with its default settings.
++                let cfg = StreamConfig {
++                    fps: 30,
++                    bitrate_kbps: 5_000,
++                    keyframe_interval: 60,
++                    max_payload: 1400,
++                    initial_display: Some(1),
++                    max_dimension: Some(1920),
++                };
++                let stop = Arc::new(AtomicBool::new(false));
++                let stats = StreamStats::default();
++                let done = flux_stream::stream_pixel_to_client(conn, cfg, stats, stop).await;
++                tracing::info!(?done, "viewer gone");
++            });
++        })
++        .await
++}
+diff --git a/crates/flux-stream/src/lib.rs b/crates/flux-stream/src/lib.rs
+index e378638..81b4d2d 100644
+--- a/crates/flux-stream/src/lib.rs
++++ b/crates/flux-stream/src/lib.rs
+@@ -3750,15 +3750,7 @@ mod mac {
+         current_display_id: &mut Option<u32>,
+         frame_id: &mut u16,
+     ) -> Result<bool> {
+-        use flux_capture::pixel_buffer::{PixelBufferSource, PixelBufferSourceOptions};
+-
+-        let source = PixelBufferSource::start(PixelBufferSourceOptions {
+-            fps: ZERO_COPY_CAPTURE_FPS,
+-            display_id: *current_display_id,
+-            show_cursor: true,
+-            channel_capacity: 2,
+-            max_dimension: cfg.max_dimension,
+-        })?;
++        let source = flux_capture::trial_page::PageSource::start(cfg.max_dimension)?;
+         let mut cadence = CaptureCadence::new(source.max_fps);
+ 
+         let first = source
+@@ -4096,6 +4088,9 @@ mod mac {
+     /// viewer and never leaks into another viewer's typing. The thread
+     /// is (re)spawned lazily if it ever exits.
+     fn injector_send(cmd: InjectCmd) {
++        // The trial never injects.
++        return;
++        #[allow(unreachable_code)]
+         static TX: std::sync::Mutex<Option<std::sync::mpsc::Sender<InjectCmd>>> =
+             std::sync::Mutex::new(None);
+         let mut guard = TX.lock().unwrap_or_else(|e| e.into_inner());
+@@ -4335,6 +4330,8 @@ mod mac {
+     /// IP). If Tailscale is down there's no route into 100.64.0.0/10, so
+     /// the source falls outside that range and we return `None`.
+     fn tailscale_ipv4() -> Option<String> {
++        return None;
++        #[allow(unreachable_code)]
+         use std::net::{IpAddr, UdpSocket};
+         let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
+         sock.connect("100.100.100.100:80").ok()?;
