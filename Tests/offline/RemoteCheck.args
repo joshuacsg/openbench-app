@@ -11,7 +11,8 @@ Host/MacCommands.swift
 Shared/ConnectionRoute.swift
 Shared/FailureStage.swift
 Shared/RemoteCheck.swift
-Host/EngineInputFilter.swift
 Host/RemoteCheckDesk.swift
 Host/PowerStatus.swift
+iOS/RemoteCheckModel.swift
+Tests/RemoteCheckFakes.swift
 Tests/RemoteCheckTests.swift

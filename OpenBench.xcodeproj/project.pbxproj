@@ -103,7 +103,6 @@
 		669CF7619AA2633D6810DA85 /* FailureStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9887F104702AC248A6A5662D /* FailureStage.swift */; };
 		A5F7D8F9A0B0732B189469D4 /* RemoteCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF91B23D5F9C9E1425C82B6E /* RemoteCheck.swift */; };
 		5BF3BCFE7DD1F1FD74A33A11 /* RemoteCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF91B23D5F9C9E1425C82B6E /* RemoteCheck.swift */; };
-		A511CC37BAADD56F0DE85BD8 /* EngineInputFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C1062214DAEB0C10B5AEC2A /* EngineInputFilter.swift */; };
 		87DB993D95196F0DF6FC4436 /* RemoteCheckDesk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68799D31538AEFB5157947D7 /* RemoteCheckDesk.swift */; };
 		D5A261B11AA9E21E9F15FE72 /* RemoteCheckWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA476C0E2B0DD5E0F8AE66B6 /* RemoteCheckWindow.swift */; };
 		9EAE85FB9517F7CA929BB2F6 /* PowerStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BB7310FA472D36A65CEAA1A /* PowerStatus.swift */; };
@@ -112,6 +111,7 @@
 		966AA6C6C6DB2475897D46A7 /* SupportReportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21F1D8277149058129F436A5 /* SupportReportView.swift */; };
 		18F2FBCDEADADA21D5AFB9B9 /* RemoteCheckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29B8D62B6789C78B2515C521 /* RemoteCheckView.swift */; };
 		ABEC2DDB9B727BB1B6C03446 /* RemoteCheckModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39E57B852BFF92587BA14191 /* RemoteCheckModel.swift */; };
+		3A635EBF20320E2D23F24A74 /* RemoteCheckVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1589CDE6FD0E2C0D84AB0166 /* RemoteCheckVideo.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -238,7 +238,6 @@
 		8F5FA57157A89F7E9F9CB7F3 /* ConnectionRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/ConnectionRoute.swift"; sourceTree = SOURCE_ROOT; };
 		9887F104702AC248A6A5662D /* FailureStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/FailureStage.swift"; sourceTree = SOURCE_ROOT; };
 		AF91B23D5F9C9E1425C82B6E /* RemoteCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/RemoteCheck.swift"; sourceTree = SOURCE_ROOT; };
-		5C1062214DAEB0C10B5AEC2A /* EngineInputFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/EngineInputFilter.swift"; sourceTree = SOURCE_ROOT; };
 		68799D31538AEFB5157947D7 /* RemoteCheckDesk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/RemoteCheckDesk.swift"; sourceTree = SOURCE_ROOT; };
 		BA476C0E2B0DD5E0F8AE66B6 /* RemoteCheckWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/RemoteCheckWindow.swift"; sourceTree = SOURCE_ROOT; };
 		1BB7310FA472D36A65CEAA1A /* PowerStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/PowerStatus.swift"; sourceTree = SOURCE_ROOT; };
@@ -247,6 +246,7 @@
 		21F1D8277149058129F436A5 /* SupportReportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/SupportReportView.swift"; sourceTree = SOURCE_ROOT; };
 		29B8D62B6789C78B2515C521 /* RemoteCheckView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/RemoteCheckView.swift"; sourceTree = SOURCE_ROOT; };
 		39E57B852BFF92587BA14191 /* RemoteCheckModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/RemoteCheckModel.swift"; sourceTree = SOURCE_ROOT; };
+		1589CDE6FD0E2C0D84AB0166 /* RemoteCheckVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/RemoteCheckVideo.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -286,6 +286,7 @@
 				21F1D8277149058129F436A5 /* SupportReportView.swift */,
 				29B8D62B6789C78B2515C521 /* RemoteCheckView.swift */,
 				39E57B852BFF92587BA14191 /* RemoteCheckModel.swift */,
+				1589CDE6FD0E2C0D84AB0166 /* RemoteCheckVideo.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -308,7 +309,6 @@
 				3B13B9A1194BDA9357982944 /* VirtualDisplayManager.swift */,
 				9393574903D9F46F93991D82 /* CGVirtualDisplayPrivate.h */,
 				272CE6A158C36727F7E76480 /* HostFeatures.swift */,
-				5C1062214DAEB0C10B5AEC2A /* EngineInputFilter.swift */,
 				68799D31538AEFB5157947D7 /* RemoteCheckDesk.swift */,
 				BA476C0E2B0DD5E0F8AE66B6 /* RemoteCheckWindow.swift */,
 				1BB7310FA472D36A65CEAA1A /* PowerStatus.swift */,
@@ -650,6 +650,7 @@
 				966AA6C6C6DB2475897D46A7 /* SupportReportView.swift in Sources */,
 				18F2FBCDEADADA21D5AFB9B9 /* RemoteCheckView.swift in Sources */,
 				ABEC2DDB9B727BB1B6C03446 /* RemoteCheckModel.swift in Sources */,
+				3A635EBF20320E2D23F24A74 /* RemoteCheckVideo.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -674,7 +675,6 @@
 				562F1624AFC6423575C323D4 /* ConnectionRoute.swift in Sources */,
 				8619320234A88C350285DC6B /* FailureStage.swift in Sources */,
 				5BF3BCFE7DD1F1FD74A33A11 /* RemoteCheck.swift in Sources */,
-				A511CC37BAADD56F0DE85BD8 /* EngineInputFilter.swift in Sources */,
 				87DB993D95196F0DF6FC4436 /* RemoteCheckDesk.swift in Sources */,
 				D5A261B11AA9E21E9F15FE72 /* RemoteCheckWindow.swift in Sources */,
 				9EAE85FB9517F7CA929BB2F6 /* PowerStatus.swift in Sources */,

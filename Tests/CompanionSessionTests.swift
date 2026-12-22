@@ -181,32 +181,12 @@ private final class SampleFeature: HostFeature {
     func detached() { detaches += 1 }
 }
 
-/// The real decision logic behind a filter that never touches the system.
-@MainActor
-private final class CheckFilter: EngineInputFiltering {
-    static let engine: pid_t = 4242
-    var isRunning = false
-    private var gate = EngineInputGate(engine: 0)
-    private var report: ((EngineInput) -> Void)?
-    func start(engine: pid_t, onInput: @escaping (EngineInput) -> Void) -> Bool {
-        (gate, report, isRunning) = (EngineInputGate(engine: engine), onInput, true)
-        return true
-    }
-    func finish() { report = nil; isRunning = false }
-    func deliver(_ kind: EngineEvent.Kind, at point: CGPoint = .zero) {
-        guard isRunning else { return }
-        if let input = gate.decide(EngineEvent(kind: kind, sourcePID: Int64(Self.engine), location: point)).input { report?(input) }
-    }
-}
-
 @MainActor
 private final class CheckSurface: RemoteCheckSurface {
-    let content = CGRect(x: 546, y: 331, width: 420, height: 320)
-    var target: CGRect { RemoteCheckLayout.target(content: content) }
+    let region = RemoteCheckRegion(window: CGRect(x: 546, y: 331, width: 420, height: 320),
+                                   display: CGRect(x: 0, y: 0, width: 1512, height: 982))
     let targetExposed = true
-    func place(on displayID: UInt32) -> RemoteCheckRegion? {
-        RemoteCheckRegion(window: content, display: CGRect(x: 0, y: 0, width: 1512, height: 982))
-    }
+    func place(on displayID: UInt32) -> RemoteCheckRegion? { region }
 }
 
 private struct Failure: Error, CustomStringConvertible {
@@ -219,10 +199,8 @@ private final class CompanionSessionTests {
     lazy var host = HostCompanion(displays: displays)
     let viewer = ViewerCompanion()
     let sample = SampleFeature()
-    private let checkFilter = CheckFilter()
     private let checkSurface = CheckSurface()
     private lazy var desk = RemoteCheckDesk(
-        filter: checkFilter, enginePID: { CheckFilter.engine }, secureInput: { false },
         readPower: { RemoteCheckPower(onBattery: true, percent: 62, idleSleepMinutes: 10, hasLid: true) })
     let certificate = URL(fileURLWithPath: CommandLine.arguments[1])
     // Parsing fixture only. Zero EC point and dummy signature, no private key.
@@ -336,7 +314,9 @@ private final class CompanionSessionTests {
         model.start()
         try check(model.run == nil && !model.permits(.tap), "check started without the test window")
         desk.windowOpened()
-        try await wait("open window") { model.windowOpen }
+        try await wait("open window") { model.window == desk.window }
+
+        func tap(_ point: CGPoint = RemoteCheckLayout.targetCentre) { model.tap(point, in: RemoteCheckLayout.size) }
 
         func reach(_ step: RemoteCheckStep) async throws {
             model.start()
@@ -347,20 +327,22 @@ private final class CompanionSessionTests {
                 throw Failure(description: "code not shown")
             }
             try check(options.contains(code) && options.count == 6 && model.region?.valid == true, "code options")
-            try check(!model.permits(.tap) && !model.permits(.word) && !checkFilter.isRunning, "input allowed before it was armed")
+            try check(!model.permits(.tap) && !model.permits(.word), "answer allowed before it was asked for")
+            tap()
             model.choose(code)
             try await wait("tap armed") { model.prompt == .tap }
-            try check(model.permits(.tap) && checkFilter.isRunning, "tap not permitted")
+            try check(model.permits(.tap) && desk.display == .target, "tap not permitted")
             guard step != .tap else { return }
-            checkFilter.deliver(.press(button: 0), at: CGPoint(x: checkSurface.target.midX, y: checkSurface.target.midY))
-            checkFilter.deliver(.release(button: 0))
+            tap()
+            tap() // A second touch before the Mac has answered.
             try await wait("word armed") { if case .word = model.prompt { true } else { false } }
             try check(model.permits(.word) && !model.permits(.tap), "word not permitted")
         }
 
         try await reach(.word)
         guard case .word(let word, 1) = model.prompt, desk.display == .word(word) else { throw Failure(description: "word differs") }
-        checkFilter.deliver(.keyDown(code: 0, text: word))
+        try await secondViewer(beside: word)
+        model.type(word)
         try await wait("passed check") { model.result?.outcome == .passed }
         try check(model.run?.passed == true && model.result?.route == loopback && model.power?.percent == 62, "loopback result")
         try check(model.rows.first { $0.kind == .loopback }?.result?.outcome == .passed &&
@@ -379,11 +361,12 @@ private final class CompanionSessionTests {
                 try check(model.run?.current == step, "\(step) not in progress")
                 viewer.pause()
             }
+            if step != .companion { try await wait("lost link") { model.run?.finished == true } }
             try check(model.run?.finished == true && model.run?.outcome(step) == .failed && model.run?.repair == .port &&
                       model.result?.outcome == .failed && !model.permits(.tap) && !model.permits(.word), "\(step) after a lost link")
-            try await wait("released filter") { !checkFilter.isRunning }
+            try await wait("idle Mac") { desk.display == .waiting }
             try await attach()
-            try await wait("reopened window") { model.windowOpen }
+            try await wait("reopened window") { model.window != nil }
         }
 
         // A route change while the word is due can't end as a pass, and neither can a lost picture.
@@ -392,7 +375,8 @@ private final class CompanionSessionTests {
         try await reach(.word)
         video.route = vpn.over(.cellular)
         video.route?.underlay = .cellular
-        if case .word(let word, _) = model.prompt { checkFilter.deliver(.keyDown(code: 0, text: word)) }
+        try check(!model.permits(.word), "word permitted on another route")
+        model.videoChanged()
         try await wait("route change") { model.run?.finished == true }
         try check(model.run?.outcome(.word) == .failed && model.run?.repair == .vpn &&
                   store.results.first?.outcome == .failed, "route change stored a pass")
@@ -409,11 +393,47 @@ private final class CompanionSessionTests {
         try await reach(.tap)
         model.cancel()
         try check(model.run == nil && store.results == saved, "unfinished check was stored")
-        try await wait("cancelled desk") { !checkFilter.isRunning && desk.display == .waiting }
+        try await wait("cancelled desk") { desk.display == .waiting }
+
+        // In the background the viewer stops the link while the video still counts as connected.
+        try await reach(.tap)
+        viewer.stop()
+        try check(!model.permits(.tap), "tap permitted without a link")
+        try await wait("discarded check") { model.run == nil }
+        try check(model.result == nil && store.results == saved, "backgrounding was stored as a failure")
+        try await attach()
+        try await wait("window after the background") { model.window != nil }
         try await reach(.tap)
         desk.windowClosed()
         try await wait("closed window") { model.run?.finished == true }
         try check(model.run?.reason == .windowClosed && model.availability == .windowClosed && model.run?.repair == .reopen, "closed window")
+    }
+
+    /// Someone else with the same key, during Word. The host keeps one link, so
+    /// neither the real app nor hand-made packets reach the first check.
+    func secondViewer(beside word: String) async throws {
+        let before = desk.display
+        let other = ViewerCompanion()
+        defer { other.stop() }
+        other.attach(address: Loopback.address, fingerprint: fingerprint)
+        try await wait("second viewer rejected") { other.state == .busy }
+        let run = UUID()
+        try check(!other.send(RemoteCheckRequest.begin(run: run, window: desk.window!, displayID: 1), to: RemoteCheck.feature),
+                  "second viewer could send a test packet")
+        guard let key = MemoryKey.generate() else { throw Failure(description: "no key") }
+        let raw = CompanionLink(NWConnection(host: .init(Loopback.address), port: Loopback.port, using: Loopback.parameters(key: key)))
+        var closed = false
+        raw.onReady = {
+            raw.send(.attach(fingerprint: self.fingerprint))
+            for request in [RemoteCheckRequest.begin(run: run, window: self.desk.window!, displayID: 1), .cancel(run: run),
+                            .answer(RemoteCheckTicket(run: run, number: 1), .word(word))] {
+                raw.send(.feature(name: RemoteCheck.feature, payload: try! JSONEncoder().encode(request)))
+            }
+        }
+        raw.onClose = { closed = true }
+        raw.start()
+        try await wait("second link closed") { closed }
+        try check(desk.display == before && viewer.ready && host.connected, "second viewer changed the first check")
     }
 
     func copyText() async throws {

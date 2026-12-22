@@ -699,7 +699,7 @@ struct StreamView: View {
                 CompanionSettings(companion: companion, profile: $profile, name: host.displayName,
                                   displays: session.availableDisplays, request: adaptiveRequest,
                                   monitorAttached: monitorAttached,
-                                  check: RemoteCheckSource(session: session, input: inputManager, mac: host.name,
+                                  check: RemoteCheckSource(session: session, mac: host.name,
                                                            displayID: selectedDisplayID ?? (session.availableDisplays.count == 1
                                                                ? session.availableDisplays.first?.id : nil)))
             }

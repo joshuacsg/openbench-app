@@ -22,6 +22,7 @@ final class FailureRecorder: ObservableObject {
     private let companionGrace: Duration
     private weak var session: StreamSession?
     private var observers: Set<AnyCancellable> = []
+    private var connected = false
     private var connectedAt: TimeInterval?
     private var sawFrame = false
     private var fault: FailureReason?
@@ -50,6 +51,8 @@ final class FailureRecorder: ObservableObject {
 
     private func changed(_ state: StreamSession.ConnectionState) {
         guard let session else { return }
+        connected = state == .connected
+        defer { watchCompanion() }
         switch state {
         case .connected:
             connectedAt = uptime()
@@ -68,30 +71,46 @@ final class FailureRecorder: ObservableObject {
     /// `fault` is nil while the paired link is attached or not in use. It counts
     /// only after several retries, while the video itself stays connected.
     func companionChanged(_ fault: FailureReason?, settled: Bool) {
-        guard !settled else {
+        if settled {
             waiting?.cancel()
             waiting = nil
             self.fault = nil
+        } else if let fault {
+            self.fault = fault
+            watchCompanion()
+        }
+    }
+
+    /// Starts over whenever the video comes back, because the paired link can't
+    /// attach without it. A finished wait stays set, so one fault records once.
+    private func watchCompanion() {
+        guard connected, fault != nil else {
+            waiting?.cancel()
+            waiting = nil
             return
         }
-        guard let fault else { return }
-        self.fault = fault
         guard waiting == nil else { return }
         waiting = Task { [weak self, companionGrace] in
             do { try await Task.sleep(for: companionGrace) } catch { return }
-            guard let self, let fault = self.fault, self.session?.state == .connected else { return }
+            guard let self, let fault = self.fault, self.connected else { return }
             self.record(fault)
         }
     }
 
-    /// Also used where the person asks for a report about the paired link.
+    /// For a person who asks for a report about the paired link. While the video
+    /// is down too, that failure is the one to report.
+    func report(_ companion: FailureReason?) -> FailureRecord? {
+        guard connected, let companion else { return last ?? store.last }
+        return record(companion)
+    }
+
     @discardableResult
     func record(_ reason: FailureReason) -> FailureRecord {
         let link = companion()
         let record = FailureRecord(
             reason: reason, attempts: max(1, session?.retryAttempt ?? 1),
             route: session?.facts.route?.kind ?? .unknown, videoReady: sawFrame,
-            inputReady: link.ready ? link.acceptsInput && sawFrame : nil, companionReady: link.ready,
+            inputAllowed: link.ready ? link.acceptsInput : nil, companionReady: link.ready,
             connected: FailureRecord.Connected(seconds: connectedAt.map { uptime() - $0 }),
             hour: Int((date().timeIntervalSince1970 / 3600).rounded(.down)))
         store.save(record)

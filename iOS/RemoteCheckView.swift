@@ -1,39 +1,19 @@
 import SwiftUI
 import UIKit
 
-/// What the check borrows from the open stream.
-@MainActor
-struct RemoteCheckSource {
-    let session: StreamSession
-    let input: InputManager
-    let mac: String
-    let displayID: UInt32?
-}
-
 struct RemoteCheckView: View {
     let source: RemoteCheckSource
     @ObservedObject var companion: ViewerCompanion
-    @ObservedObject private var session: StreamSession
-    @ObservedObject private var facts: ConnectionFacts
-    @StateObject private var underlay: DeviceUnderlay
+    @StateObject private var video: RemoteCheckVideo
     @StateObject private var model: RemoteCheckModel
     @State private var word = ""
 
     init(source: RemoteCheckSource, companion: ViewerCompanion) {
         self.source = source
         self.companion = companion
-        session = source.session
-        facts = source.session.facts
-        let underlay = DeviceUnderlay()
-        _underlay = StateObject(wrappedValue: underlay)
-        _model = StateObject(wrappedValue: RemoteCheckModel(companion: companion, mac: source.mac) {
-            Self.video(source, underlay)
-        })
-    }
-
-    private static func video(_ source: RemoteCheckSource, _ underlay: DeviceUnderlay) -> RemoteCheckModel.Video {
-        RemoteCheckModel.Video(connected: source.session.state == .connected, ready: source.session.videoReady,
-                               route: source.session.facts.route?.over(underlay.current))
+        let video = RemoteCheckVideo(source.session)
+        _video = StateObject(wrappedValue: video)
+        _model = StateObject(wrappedValue: RemoteCheckModel(companion: companion, mac: source.mac) { video.now })
     }
 
     var body: some View {
@@ -41,6 +21,7 @@ struct RemoteCheckView: View {
             Form {
                 if model.running { active } else { start }
                 if let run = model.run { steps(run) }
+                control
                 if let power = model.power { warnings(power) }
                 history
             }
@@ -54,13 +35,13 @@ struct RemoteCheckView: View {
         }
         .navigationTitle("Remote check")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { underlay.start(); model.open() }
-        .onDisappear { model.close(); underlay.stop() }
-        .onChange(of: Self.video(source, underlay)) { _, _ in model.videoChanged() }
+        .onAppear { video.start(); model.open() }
+        .onDisappear { model.close(); video.stop() }
+        .onChange(of: video.now) { _, _ in model.videoChanged() }
         .onChange(of: source.displayID, initial: true) { _, id in model.displayID = id }
         .onChange(of: model.result) { _, result in
             guard let result else { return }
-            UIAccessibility.post(notification: .announcement, argument: result.outcome.title)
+            UIAccessibility.post(notification: .announcement, argument: result.summary)
         }
     }
 
@@ -74,7 +55,7 @@ struct RemoteCheckView: View {
             .disabled(model.availability != .ready)
             if let text = blocked { Text(text).font(.callout).foregroundStyle(.secondary) }
         } footer: {
-            Text("Checks the picture, a tap and one typed word in a test window on your Mac. It never opens or changes a document.")
+            Text("Checks the picture and the paired link with a test tap and a test word. It sends no mouse or keyboard input to your Mac.")
         }
     }
 
@@ -93,16 +74,15 @@ struct RemoteCheckView: View {
     @ViewBuilder private var active: some View {
         Section {
             if model.run?.current == .picture || model.run?.current == .tap || model.run?.current == .word {
-                RemoteCheckPicture(session: session, region: model.region, canvas: session.canvasSize) { point, size in
-                    tap(point, size)
-                }
+                RemoteCheckPicture(video: video, region: model.region) { point, size in model.tap(point, in: size) }
                 .aspectRatio(pictureAspect, contentMode: .fit)
                 .listRowInsets(EdgeInsets())
                 .id("picture")
                 .accessibilityElement()
                 .accessibilityLabel("Live picture of the test window")
-                .accessibilityAddTraits(model.prompt == .tap ? .isButton : [])
-                .accessibilityAction { tapTarget() }
+                // VoiceOver has to touch the target itself. Aiming for the person
+                // would prove nothing about the picture.
+                .accessibilityDirectTouch(model.prompt == .tap)
             }
             prompt
         } footer: {
@@ -111,10 +91,10 @@ struct RemoteCheckView: View {
     }
 
     private var pictureAspect: CGFloat {
-        guard model.region == nil, session.canvasSize.width > 0, session.canvasSize.height > 0 else {
+        guard model.region == nil, video.canvas.width > 0, video.canvas.height > 0 else {
             return RemoteCheckLayout.size.width / RemoteCheckLayout.size.height
         }
-        return session.canvasSize.width / session.canvasSize.height
+        return video.canvas.width / video.canvas.height
     }
 
     @ViewBuilder private var prompt: some View {
@@ -147,12 +127,12 @@ struct RemoteCheckView: View {
                     .autocorrectionDisabled()
                     .textFieldStyle(.roundedBorder)
                     .submitLabel(.send)
-                    .onSubmit { send(word) }
+                    .onSubmit { model.type(word) }
                 HStack {
-                    Button("Send") { send(word) }
+                    Button("Send") { model.type(word) }
                         .buttonStyle(.borderedProminent)
                         .disabled(word.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Button("Send test word") { send(expected) }.buttonStyle(.bordered)
+                    Button("Send test word") { model.type(expected) }.buttonStyle(.bordered)
                 }
             }
             .padding(.vertical, 4)
@@ -166,34 +146,6 @@ struct RemoteCheckView: View {
         case .tap: String(localized: "Tap the round target in the picture above.")
         case .word: String(localized: "Type the word shown in the test window.")
         }
-    }
-
-    /// VoiceOver activates the picture as a whole, so aim for it.
-    private func tapTarget() {
-        tap(RemoteCheckLayout.targetCentre, RemoteCheckLayout.size)
-    }
-
-    /// Only a point inside the test window can be sent. The Mac doesn't arm this
-    /// step without having told us where that is.
-    private func tap(_ point: CGPoint, _ size: CGSize) {
-        guard model.permits(.tap),
-              let pixel = model.region?.pixel(point, in: size, canvas: session.canvasSize) else { return }
-        source.input.mouseMove(x: pixel.x, y: pixel.y)
-        Task {
-            // The engine clicks wherever the pointer is, so let the move land.
-            try? await Task.sleep(for: .milliseconds(80))
-            guard model.permits(.tap) else { return }
-            source.input.mouseButton(0, pressed: true)
-            source.input.mouseButton(0, pressed: false)
-        }
-    }
-
-    /// Return is never sent, and nothing longer than a word is.
-    private func send(_ text: String) {
-        let line = text.trimmingCharacters(in: .whitespacesAndNewlines).filter { !$0.isNewline }
-        guard model.permits(.word), (1...20).contains(line.count) else { return }
-        source.input.textInput(line)
-        word = ""
     }
 
     // MARK: - Result
@@ -227,6 +179,16 @@ struct RemoteCheckView: View {
         }
     }
 
+    /// Always here, so no result can be read as covering it.
+    private var control: some View {
+        Section {
+            LabeledContent("Mouse and keyboard control") { Text(RemoteCheckOutcome.notChecked.title) }
+                .accessibilityElement(children: .combine)
+        } footer: {
+            Text("Real mouse and keyboard input uses the video connection. This check can’t test it without touching what is open on your Mac, so try it in the viewer.")
+        }
+    }
+
     @ViewBuilder private func warnings(_ power: RemoteCheckPower) -> some View {
         let lines = power.warnings
         if !lines.isEmpty {
@@ -256,9 +218,8 @@ struct RemoteCheckView: View {
 /// The same decoded frames the viewer shows, cropped to the test window. The
 /// viewer's own picture keeps receiving them.
 private struct RemoteCheckPicture: UIViewRepresentable {
-    let session: StreamSession
+    let video: RemoteCheckVideo
     let region: RemoteCheckRegion?
-    let canvas: CGSize
     let tapped: (CGPoint, CGSize) -> Void
 
     /// Lives as long as the installed handler. If the viewer replaces the
@@ -270,7 +231,7 @@ private struct RemoteCheckPicture: UIViewRepresentable {
 
     @MainActor final class Coordinator: NSObject {
         weak var tee: Tee?
-        var session: StreamSession?
+        var video: RemoteCheckVideo?
         var tapped: ((CGPoint, CGSize) -> Void)?
 
         @objc func tap(_ recognizer: UITapGestureRecognizer) {
@@ -283,10 +244,10 @@ private struct RemoteCheckPicture: UIViewRepresentable {
 
     func makeUIView(context: Context) -> CropView {
         let view = CropView()
-        let tee = Tee(session.onDecodedFrame)
+        let tee = Tee(video.onFrame)
         context.coordinator.tee = tee
-        context.coordinator.session = session
-        session.onDecodedFrame = { [weak renderer = view.renderer] buffer, time in
+        context.coordinator.video = video
+        video.onFrame = { [weak renderer = view.renderer] buffer, time in
             tee.previous?(buffer, time)
             renderer?.enqueue(buffer)
         }
@@ -301,7 +262,7 @@ private struct RemoteCheckPicture: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: CropView, coordinator: Coordinator) {
-        if let tee = coordinator.tee { coordinator.session?.onDecodedFrame = tee.previous }
+        if let tee = coordinator.tee { coordinator.video?.onFrame = tee.previous }
     }
 
     final class CropView: UIView {
@@ -338,8 +299,8 @@ extension RemoteCheckStep {
         case .connection: String(localized: "Connection")
         case .companion: String(localized: "Mac companion")
         case .picture: String(localized: "Picture")
-        case .tap: String(localized: "Tap")
-        case .word: String(localized: "Word")
+        case .tap: String(localized: "Test tap")
+        case .word: String(localized: "Test word")
         }
     }
 }
@@ -366,15 +327,14 @@ extension RemoteCheckRepair {
     var text: String {
         switch self {
         case .screenRecording: String(localized: "Allow Screen Recording for FastPort Host on the Mac.")
-        case .accessibility: String(localized: "Allow Accessibility for FastPort Host on the Mac.")
         case .vpn: String(localized: "Check that the VPN is on for both devices.")
         case .port: String(localized: "Check TCP port 9003 on this route.")
         case .reconnect: String(localized: "Stay on one network and run the check again.")
         case .tapTarget: String(localized: "Run the check again and tap the middle of the round target.")
+        case .retype: String(localized: "Run the check again and type the word exactly as shown.")
+        case .answer: String(localized: "Nobody answered in time. Run the check again when you’re ready.")
         case .uncover: String(localized: "Move other windows away from the test window on the Mac.")
-        case .secureInput: String(localized: "Close password prompts on the Mac and run the check again.")
         case .reopen: String(localized: "Open Remote check in FastPort Host on your Mac again.")
-        case .restartStream: String(localized: "Turn Stream off and on in FastPort Host, then run the check again.")
         }
     }
 }
@@ -393,6 +353,16 @@ extension ConnectionRoute {
     }
 }
 
+extension RemoteCheckResult {
+    /// Says what was tested. A bare "Passed" would seem to include the mouse and
+    /// keyboard.
+    var summary: String {
+        if outcome == .passed { return String(localized: "Picture and paired link passed") }
+        guard let failure else { return outcome.title }
+        return "\(failure.title): \(outcome.title)"
+    }
+}
+
 extension RemoteCheckRow {
     func color(at now: Date = .now) -> Color {
         guard let result, !result.isStale(at: now) else { return .secondary }
@@ -406,7 +376,7 @@ extension RemoteCheckRow {
             return String(localized: "Checked \(age)")
         }
         let time = result.date.formatted(.dateTime.day().month(.abbreviated).hour().minute())
-        return "\(result.outcome.title) \(time)"
+        return "\(result.summary) \(time)"
     }
 }
 

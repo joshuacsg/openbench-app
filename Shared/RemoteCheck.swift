@@ -9,27 +9,28 @@ enum RemoteCheckOutcome: String, Codable, Sendable { case passed, failed, notChe
 
 /// Why a step did not pass. Typed, so the phone words it in its own language.
 enum RemoteCheckReason: String, Codable, Sendable {
-    case noVideo, codeNotSeen, wrongCode
-    case filterUnavailable, nothingArrived, missedTarget, wrongWord, noWord
-    /// The step could not be judged: nothing proves the event came from the engine,
-    /// macOS switched the filter off, or the target or keyboard was not ours to test.
-    case unattributed, filterDisabled, covered, secureInput, engineMissing
+    case noVideo, codeNotSeen, wrongCode, missedTarget, wrongWord
+    /// The step could not be judged.
+    case covered, noAnswer
     case connectionLost, routeChanged, companionUnavailable, windowClosed
 
     /// Nil where the shared wording would claim more than the check found out.
     var stage: FailureStage? {
         switch self {
         case .noVideo, .codeNotSeen: .picture
-        case .filterUnavailable, .nothingArrived: .input
         case .connectionLost: .connection
         case .companionUnavailable: .companion
         default: nil
         }
     }
+
+    /// Nobody answered, or someone closed the window. That says nothing about the
+    /// route, so it must not replace what an earlier check found.
+    var abandoned: Bool { self == .noAnswer || self == .windowClosed }
 }
 
 enum RemoteCheckRepair: String, Codable, Sendable {
-    case screenRecording, accessibility, vpn, port, reconnect, tapTarget, uncover, secureInput, reopen, restartStream
+    case screenRecording, vpn, port, reconnect, tapTarget, retype, answer, uncover, reopen
 }
 
 /// The test window inside the streamed display, as fractions of its size.
@@ -48,12 +49,16 @@ struct RemoteCheckRegion: Codable, Equatable, Sendable {
         x >= 0 && y >= 0 && width > 0.01 && height > 0.01 && x + width <= 1.0001 && y + height <= 1.0001
     }
 
-    /// A point in the cropped picture, as a pixel of the streamed picture.
-    func pixel(_ point: CGPoint, in size: CGSize, canvas: CGSize) -> (x: Int32, y: Int32)? {
-        guard size.width > 0, size.height > 0, canvas.width > 0, canvas.height > 0,
-              CGRect(origin: .zero, size: size).contains(point) else { return nil }
-        return (Int32(((x + width * point.x / size.width) * canvas.width).rounded()),
-                Int32(((y + height * point.y / size.height) * canvas.height).rounded()))
+    /// A point in the cropped picture, as fractions of the streamed display.
+    func position(_ point: CGPoint, in size: CGSize) -> CGPoint? {
+        guard size.width > 0, size.height > 0, CGRect(origin: .zero, size: size).contains(point) else { return nil }
+        return CGPoint(x: x + width * point.x / size.width, y: y + height * point.y / size.height)
+    }
+
+    /// The reverse, in the test window's own points.
+    func content(_ position: CGPoint) -> CGPoint {
+        CGPoint(x: (position.x - x) / width * RemoteCheckLayout.size.width,
+                y: (position.y - y) / height * RemoteCheckLayout.size.height)
     }
 }
 
@@ -65,27 +70,45 @@ struct RemoteCheckPower: Codable, Equatable, Sendable {
     var hasLid: Bool
 }
 
-/// Feature channel `remote-check`.
+/// Ties a packet to one question in one run. The number goes up with every
+/// question, so a late or repeated packet matches nothing.
+struct RemoteCheckTicket: Codable, Equatable, Sendable {
+    let run: UUID
+    let number: Int
+}
+
+/// Feature channel `RemoteCheck.feature`. These packets are the whole check: it
+/// sends no mouse, keyboard or pen input.
 enum RemoteCheckRequest: Codable, Equatable, Sendable {
     case query
-    case begin(displayID: UInt32)
+    /// `window` is the test window the phone was told about.
+    case begin(run: UUID, window: UUID, displayID: UInt32)
+    case answer(RemoteCheckTicket, RemoteCheckAnswer)
+    case cancel(run: UUID)
+}
+
+enum RemoteCheckAnswer: Codable, Equatable, Sendable {
     /// Nil means no code was visible.
-    case choose(code: String?)
-    case arm(step: RemoteCheckStep)
-    case cancel
+    case code(String?)
+    case ready(RemoteCheckStep)
+    /// Fractions of the streamed display.
+    case tap(x: Double, y: Double)
+    case word(String)
 }
 
 enum RemoteCheckEvent: Codable, Equatable, Sendable {
-    case opened
+    case opened(window: UUID)
     case closed
-    case picture(options: [String], attempt: Int, region: RemoteCheckRegion?)
-    case armed(step: RemoteCheckStep, word: String?, attempt: Int)
-    case result(step: RemoteCheckStep, outcome: RemoteCheckOutcome, reason: RemoteCheckReason?)
-    case power(RemoteCheckPower)
+    /// `limit` is how many milliseconds the Mac still waits, counted from the
+    /// request it answers here.
+    case picture(RemoteCheckTicket, limit: Int, options: [String], attempt: Int, region: RemoteCheckRegion?)
+    case armed(RemoteCheckTicket, limit: Int, step: RemoteCheckStep, word: String?, attempt: Int)
+    case result(RemoteCheckTicket, step: RemoteCheckStep, outcome: RemoteCheckOutcome, reason: RemoteCheckReason?)
+    case power(run: UUID, RemoteCheckPower)
 }
 
 enum RemoteCheck {
-    static let feature = "remote-check"
+    static let feature = "remote-check.v2"
     static let words = ["river", "maple", "stone", "cloud", "lemon", "tiger", "piano", "candle", "garden", "window"]
 }
 
@@ -96,21 +119,21 @@ enum RemoteCheckLayout {
     static let targetCentre = CGPoint(x: 210, y: 176)
     static let targetRadius: CGFloat = 46
 
-    /// AppKit measures up from the primary screen's bottom edge, events down
+    /// AppKit measures up from the primary screen's bottom edge, displays down
     /// from its top edge.
     static func flip(_ rect: CGRect, primaryHeight: CGFloat) -> CGRect {
         CGRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
     }
 
-    static func target(content: CGRect) -> CGRect {
-        CGRect(x: content.minX + targetCentre.x - targetRadius, y: content.minY + targetCentre.y - targetRadius,
-               width: targetRadius * 2, height: targetRadius * 2)
+    static func hits(_ point: CGPoint) -> Bool {
+        hypot(point.x - targetCentre.x, point.y - targetCentre.y) <= targetRadius
     }
 }
 
 /// What the phone knows about one check. It records what the Mac decided and
 /// can only lower an outcome, never raise one.
 struct RemoteCheckRun: Equatable, Sendable {
+    let id = UUID()
     let route: ConnectionRoute
     private(set) var outcomes: [RemoteCheckStep: RemoteCheckOutcome] = [:]
     private(set) var current: RemoteCheckStep? = .connection
@@ -158,11 +181,10 @@ struct RemoteCheckRun: Equatable, Sendable {
     static func repair(_ step: RemoteCheckStep, _ reason: RemoteCheckReason, _ route: ConnectionRoute) -> RemoteCheckRepair {
         switch reason {
         case .noVideo, .codeNotSeen, .wrongCode: .screenRecording
-        case .filterUnavailable, .nothingArrived: .accessibility
         case .missedTarget: .tapTarget
-        case .wrongWord, .noWord, .unattributed, .filterDisabled, .engineMissing: .restartStream
+        case .wrongWord: .retype
+        case .noAnswer: .answer
         case .covered: .uncover
-        case .secureInput: .secureInput
         case .connectionLost, .routeChanged: route.kind == .vpn ? .vpn : .reconnect
         case .companionUnavailable: .port
         case .windowClosed: .reopen
@@ -205,9 +227,10 @@ struct RemoteCheckRow: Equatable, Identifiable, Sendable {
     var id: String { "\(kind.rawValue).\(underlay.rawValue)" }
 }
 
-/// Finished checks only. The key is the Mac, its address and the route.
+/// Finished checks only. The key is the Mac, its address and the route. Results
+/// from v1 meant something else, so they are never read.
 struct RemoteCheckStore {
-    static let key = "remoteCheck.v1"
+    static let key = "remoteCheck.v2"
     static let limit = 60
     private let defaults: UserDefaults
 

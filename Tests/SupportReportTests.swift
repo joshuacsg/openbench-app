@@ -12,7 +12,7 @@ private enum SupportReportTests {
 
     static func record(_ reason: FailureReason, video: Bool = false, input: Bool? = nil, companion: Bool = false,
                        seconds: Double? = nil) -> FailureRecord {
-        FailureRecord(reason: reason, attempts: 3, route: .vpn, videoReady: video, inputReady: input,
+        FailureRecord(reason: reason, attempts: 3, route: .vpn, videoReady: video, inputAllowed: input,
                       companionReady: companion, connected: .init(seconds: seconds), hour: 495_000)
     }
 
@@ -84,7 +84,7 @@ private enum SupportReportTests {
             precondition(shorter == lines.filter { $0 != line }.map(\.text), "\(line.id)")
         }
         precondition(SupportReport.text(lines, without: Set(SupportLine.ID.allCases)).isEmpty)
-        precondition(whole.contains("Seconds connected: 10-to-60") && whole.contains("Input was ready: unknown") &&
+        precondition(whole.contains("Seconds connected: 10-to-60") && whole.contains("Accessibility allowed on the Mac: unknown") &&
                      whole.contains("Companion was ready: yes") && whole.contains("Attempts: 3") &&
                      whole.contains("Route type: vpn") && whole.contains("App version: 1.4.2 (318)"))
         precondition(SupportReport.hour(495_000) == "2026-06-21 00:00" && SupportReport.hour(495_013) == "2026-06-21 13:00",

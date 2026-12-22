@@ -1,8 +1,25 @@
 import Combine
 import Foundation
 
-/// The phone's side of the remote check. Input leaves this device only while
-/// the Mac has said it is ready for that exact step.
+/// The part of the paired link the check uses.
+@MainActor
+protocol RemoteCheckLink: AnyObject {
+    var ready: Bool { get }
+    /// The viewer ended the pairing link itself, or has none.
+    var closed: Bool { get }
+    func supports(_ name: String) -> Bool
+    @discardableResult func send<Value: Encodable>(_ value: Value, to name: String) -> Bool
+    func onFeature(_ name: String, _ handler: ((_ payload: Data?) -> Void)?)
+}
+
+#if os(iOS) || COMPANION_SESSION_TEST
+extension ViewerCompanion: RemoteCheckLink {
+    var closed: Bool { state == .unpaired }
+}
+#endif
+
+/// The phone's side of the remote check. It answers one question at a time, only
+/// over the paired link, and only while the Mac still waits for that answer.
 @MainActor
 final class RemoteCheckModel: ObservableObject {
     struct Video: Equatable {
@@ -22,29 +39,35 @@ final class RemoteCheckModel: ObservableObject {
 
     struct Limits {
         var picture: Duration = .seconds(10)
-        /// Longer than the Mac's own limits, for a Mac that stopped answering.
-        var tap: Duration = .seconds(30)
-        var word: Duration = .seconds(75)
+        /// For a Mac that stopped answering.
+        var reply: Duration = .seconds(10)
     }
 
     @Published private(set) var run: RemoteCheckRun?
     @Published private(set) var prompt: Prompt = .waiting
     @Published private(set) var region: RemoteCheckRegion?
-    @Published private(set) var windowOpen = false
+    @Published private(set) var window: UUID?
     @Published private(set) var power: RemoteCheckPower?
     @Published private(set) var result: RemoteCheckResult?
     /// The display on screen. The Mac moves its test window there.
     @Published var displayID: UInt32?
 
-    private let companion: ViewerCompanion
+    private let companion: any RemoteCheckLink
     private let mac: String
     private let store: RemoteCheckStore
     private let limits: Limits
     private let video: () -> Video
     private var picture: (options: [String], attempt: Int)?
+    /// The question that can be answered now. An answer uses it up.
+    private var ticket: RemoteCheckTicket?
+    private var seen = 0
+    /// When the last packet left. The Mac starts waiting after that, so counting
+    /// its limit from here always ends first.
+    private var asked = ContinuousClock.now
+    private var expires = ContinuousClock.now
     private var deadline: Task<Void, Never>?
 
-    init(companion: ViewerCompanion, mac: String, store: RemoteCheckStore = RemoteCheckStore(),
+    init(companion: any RemoteCheckLink, mac: String, store: RemoteCheckStore = RemoteCheckStore(),
          limits: Limits = Limits(), video: @escaping () -> Video) {
         self.companion = companion
         self.mac = mac
@@ -62,7 +85,7 @@ final class RemoteCheckModel: ObservableObject {
         guard now.connected else { return .notConnected }
         guard companion.ready else { return .ready }
         guard companion.supports(RemoteCheck.feature) else { return .outdatedHost }
-        guard windowOpen else { return .windowClosed }
+        guard window != nil else { return .windowClosed }
         return displayID == nil ? .noDisplay : .ready
     }
 
@@ -73,35 +96,35 @@ final class RemoteCheckModel: ObservableObject {
             guard let event = try? JSONDecoder().decode(RemoteCheckEvent.self, from: payload) else { return }
             self.receive(event)
         }
-        companion.send(RemoteCheckRequest.query, to: RemoteCheck.feature)
+        send(.query)
     }
 
     /// Leaving throws an unfinished check away.
     func close() {
         cancel()
         companion.onFeature(RemoteCheck.feature, nil)
-        windowOpen = false
+        window = nil
     }
 
     func cancel() {
-        guard running else { return }
-        companion.send(RemoteCheckRequest.cancel, to: RemoteCheck.feature)
+        guard running, let run else { return }
+        send(.cancel(run: run.id))
         clear()
-        run = nil
+        self.run = nil
     }
 
     func start() {
         guard !running, availability == .ready else { return }
-        let now = video()
         clear()
         result = nil
         power = nil
         region = nil
-        let route = now.route ?? ConnectionRoute(kind: .unknown)
-        run = RemoteCheckRun(route: route)
+        seen = 0
+        let run = RemoteCheckRun(route: route)
+        self.run = run
         end(.connection, .passed)
-        guard companion.supports(RemoteCheck.feature), let display = displayID,
-              companion.send(RemoteCheckRequest.begin(displayID: display), to: RemoteCheck.feature) else {
+        guard companion.supports(RemoteCheck.feature), let displayID, let window,
+              send(.begin(run: run.id, window: window, displayID: displayID)) else {
             end(.companion, .failed, .companionUnavailable)
             return
         }
@@ -109,24 +132,51 @@ final class RemoteCheckModel: ObservableObject {
         videoChanged()
     }
 
+    // MARK: - Answers
+
     func choose(_ code: String?) {
-        guard run?.current == .picture, case .code = prompt else { return }
-        prompt = .waiting
-        picture = nil
-        guard companion.send(RemoteCheckRequest.choose(code: code), to: RemoteCheck.feature) else {
-            return stop(.companionUnavailable)
-        }
-        wait(limits.tap) { $0.stop(.companionUnavailable) }
+        guard permits(.picture) else { return }
+        answer(.code(code))
     }
 
-    /// The caller may send the tap or the word only when this returns true.
+    /// `point` is where the person touched the cropped picture of that size.
+    func tap(_ point: CGPoint, in size: CGSize) {
+        guard permits(.tap), let position = region?.position(point, in: size) else { return }
+        answer(.tap(x: position.x, y: position.y))
+    }
+
+    func type(_ text: String) {
+        let word = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard permits(.word), (1...20).contains(word.count) else { return }
+        answer(.word(word))
+    }
+
+    /// The Mac is still waiting for this step, and the picture is live.
     func permits(_ step: RemoteCheckStep) -> Bool {
-        guard run?.current == step, companion.supports(RemoteCheck.feature), route == run?.route, video().ready else { return false }
+        guard ticket != nil, .now < expires, run?.current == step, companion.supports(RemoteCheck.feature),
+              route == run?.route, video().ready else { return false }
         switch (step, prompt) {
-        case (.tap, .tap), (.word, .word): return true
+        case (.picture, .code), (.tap, .tap), (.word, .word): return true
         default: return false
         }
     }
+
+    private func answer(_ answer: RemoteCheckAnswer) {
+        guard let ticket else { return }
+        self.ticket = nil
+        picture = nil
+        prompt = .waiting
+        guard send(.answer(ticket, answer)) else { return stop(.companionUnavailable) }
+        awaitReply()
+    }
+
+    @discardableResult
+    private func send(_ request: RemoteCheckRequest) -> Bool {
+        asked = .now
+        return companion.send(request, to: RemoteCheck.feature)
+    }
+
+    // MARK: - Events
 
     /// Call whenever the connection, its route or the picture changed.
     func videoChanged() {
@@ -136,12 +186,14 @@ final class RemoteCheckModel: ObservableObject {
         guard route == run?.route else { return stop(.routeChanged) }
         guard run?.current == .picture else { return }
         if now.ready, let picture {
-            deadline?.cancel()
-            deadline = nil
-            prompt = .code(options: picture.options, attempt: picture.attempt)
-        } else if deadline == nil {
+            guard prompt == .waiting else { return }
+            show(.code(options: picture.options, attempt: picture.attempt))
+        } else if prompt != .waiting || deadline == nil {
             prompt = .waiting
-            wait(limits.picture) { $0.end(.picture, .failed, .noVideo) }
+            wait(until: .now.advanced(by: limits.picture)) {
+                // With a picture on screen, it is the Mac's code that never came.
+                if $0.video().ready { $0.stop(.companionUnavailable) } else { $0.end(.picture, .failed, .noVideo) }
+            }
         }
     }
 
@@ -149,44 +201,83 @@ final class RemoteCheckModel: ObservableObject {
 
     private func receive(_ event: RemoteCheckEvent) {
         switch event {
-        case .opened: windowOpen = true
+        case .opened(let id):
+            if let window, window != id { stop(.windowClosed) }
+            window = id
         case .closed:
-            windowOpen = false
+            window = nil
             stop(.windowClosed)
-        case .power(let value): power = value
-        case .picture(let options, let attempt, let region):
-            guard run?.current == .picture, (2...8).contains(options.count) else { return }
+        case .power(let id, let value):
+            if id == run?.id { power = value }
+        case .picture(let ticket, let limit, let options, let attempt, let region):
+            guard run?.current == .picture, (2...8).contains(options.count), accept(ticket, limit) else { return }
             self.region = region?.valid == true ? region : nil
             picture = (options, attempt)
+            prompt = .waiting
+            deadline?.cancel()
+            deadline = nil
             videoChanged()
-        case .armed(let step, let word, let attempt):
+        case .armed(let ticket, let limit, let step, let word, let attempt):
             guard run?.current == step else { return }
             switch step {
             case .tap:
-                prompt = .tap
-                wait(limits.tap) { $0.stop(.companionUnavailable) }
+                if accept(ticket, limit) { show(.tap) }
             case .word:
-                guard let word, (1...20).contains(word.count), word.allSatisfy({ $0.isASCII && $0.isLowercase }) else { return }
-                prompt = .word(word, attempt: attempt)
-                wait(limits.word) { $0.stop(.companionUnavailable) }
+                guard let word, (1...20).contains(word.count), word.allSatisfy({ $0.isASCII && $0.isLowercase }),
+                      accept(ticket, limit) else { return }
+                show(.word(word, attempt: attempt))
             default: break
             }
-        case .result(let step, let outcome, let reason):
+        case .result(let ticket, let step, let outcome, let reason):
             // The phone settles the first two steps itself.
-            guard step != .connection, step != .companion, run?.current == step else { return }
+            guard step != .connection, step != .companion, run?.current == step, accept(ticket, 0) else { return }
             end(step, outcome, reason)
             guard let next = run?.current else { return }
-            if !companion.send(RemoteCheckRequest.arm(step: next), to: RemoteCheck.feature) { stop(.companionUnavailable) }
-            else { wait(limits.tap) { $0.stop(.companionUnavailable) } }
+            self.ticket = ticket
+            answer(.ready(next))
         }
     }
 
-    private func detached() {
-        windowOpen = false
-        // A lost video connection takes the paired link with it. Name the cause.
-        if running, !video().connected { stop(.connectionLost) }
-        else { stop(.companionUnavailable) }
+    /// Only this run, and only a question that hasn't been seen yet.
+    private func accept(_ ticket: RemoteCheckTicket, _ limit: Int) -> Bool {
+        guard ticket.run == run?.id, ticket.number > seen else { return false }
+        seen = ticket.number
+        self.ticket = ticket
+        expires = asked.advanced(by: .milliseconds(min(max(limit, 0), 600_000)))
+        return true
     }
+
+    /// Takes the question away when the Mac stops waiting. The Mac still says how
+    /// the step ended.
+    private func show(_ next: Prompt) {
+        prompt = next
+        wait(until: expires) {
+            $0.ticket = nil
+            $0.picture = nil
+            $0.prompt = .waiting
+            $0.awaitReply()
+        }
+    }
+
+    private func awaitReply() {
+        wait(until: .now.advanced(by: limits.reply)) { $0.stop(.companionUnavailable) }
+    }
+
+    private func detached() {
+        window = nil
+        guard running, let id = run?.id else { return }
+        // A lost video connection takes the paired link with it. Name the cause.
+        guard video().connected else { return stop(.connectionLost) }
+        clear()
+        // The viewer closes the link itself in the background. That says nothing
+        // about the route, and its state shows it only once this call returns.
+        Task { [weak self] in
+            guard let self, self.running, self.run?.id == id else { return }
+            if self.companion.closed { self.run = nil } else { self.stop(.companionUnavailable) }
+        }
+    }
+
+    // MARK: - Ending
 
     private func stop(_ reason: RemoteCheckReason) {
         guard running else { return }
@@ -206,10 +297,10 @@ final class RemoteCheckModel: ObservableObject {
         switch finished.reason {
         case .connectionLost?, .routeChanged?, .companionUnavailable?, .noVideo?:
             // The Mac may still be waiting for a step.
-            companion.send(RemoteCheckRequest.cancel, to: RemoteCheck.feature)
+            send(.cancel(run: run.id))
         default: break
         }
-        store.save(finished)
+        if finished.reason?.abandoned != true { store.save(finished) }
         result = finished
     }
 
@@ -218,12 +309,13 @@ final class RemoteCheckModel: ObservableObject {
         deadline = nil
         prompt = .waiting
         picture = nil
+        ticket = nil
     }
 
-    private func wait(_ duration: Duration, then action: @escaping (RemoteCheckModel) -> Void) {
+    private func wait(until instant: ContinuousClock.Instant, then action: @escaping (RemoteCheckModel) -> Void) {
         deadline?.cancel()
         deadline = Task { [weak self] in
-            do { try await Task.sleep(for: duration) } catch { return }
+            do { try await Task.sleep(until: instant, clock: .continuous) } catch { return }
             guard let self else { return }
             self.deadline = nil
             action(self)

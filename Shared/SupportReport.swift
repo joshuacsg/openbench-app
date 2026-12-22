@@ -83,8 +83,9 @@ struct FailureRecord: Codable, Equatable, Sendable {
     var attempts: Int
     var route: ConnectionRoute.Kind
     var videoReady: Bool
-    /// Nil when the paired link could not say whether the Mac accepts input.
-    var inputReady: Bool?
+    /// The Mac's Accessibility permission, not proof that input works. Nil when
+    /// the paired link could not say.
+    var inputAllowed: Bool?
     var companionReady: Bool
     var connected: Connected
     /// Whole hours since 1970, UTC.
@@ -186,7 +187,7 @@ enum SupportReport {
         case .attempts: (String(localized: "Attempts", bundle: bundle), String(record.attempts))
         case .route: (String(localized: "Route type", bundle: bundle), route(record.route))
         case .video: (String(localized: "Video was ready", bundle: bundle), flag(record.videoReady))
-        case .input: (String(localized: "Input was ready", bundle: bundle), flag(record.inputReady))
+        case .input: (String(localized: "Accessibility allowed on the Mac", bundle: bundle), flag(record.inputAllowed))
         case .companion: (String(localized: "Companion was ready", bundle: bundle), flag(record.companionReady))
         case .connected: (String(localized: "Seconds connected", bundle: bundle), record.connected.rawValue)
         case .hour: (String(localized: "Hour of the failure (UTC)", bundle: bundle), hour(record.hour))

@@ -1,5 +1,4 @@
 import AppKit
-import Carbon.HIToolbox
 import Combine
 import SwiftUI
 
@@ -10,11 +9,11 @@ final class RemoteCheckWindow: NSObject, NSWindowDelegate, RemoteCheckSurface {
     private var panel: NSPanel?
     private var desk: RemoteCheckDesk?
     private var closing: Task<Void, Never>?
+    private var displayID: CGDirectDisplayID?
     private var observers: Set<AnyCancellable> = []
 
     func install(on companion: HostCompanion, manager: HostManager) {
-        let desk = RemoteCheckDesk(filter: EngineInputFilter(), enginePID: { [weak manager] in manager?.enginePID },
-                                   secureInput: { IsSecureEventInputEnabled() }, readPower: PowerStatus.read)
+        let desk = RemoteCheckDesk(readPower: PowerStatus.read)
         desk.surface = self
         self.desk = desk
         companion.register(desk)
@@ -73,16 +72,18 @@ final class RemoteCheckWindow: NSObject, NSWindowDelegate, RemoteCheckSurface {
         return RemoteCheckLayout.flip(panel.contentRect(forFrameRect: panel.frame), primaryHeight: primary.frame.maxY)
     }
 
-    var target: CGRect { content.map(RemoteCheckLayout.target) ?? .null }
+    var region: RemoteCheckRegion? {
+        guard let content, let displayID else { return nil }
+        return RemoteCheckRegion(window: content, display: CGDisplayBounds(displayID))
+    }
 
     var targetExposed: Bool {
         guard let panel, let content, let primary = NSScreen.screens.first else { return false }
-        // The corners too: a tap can miss, and it must still land on this window.
-        let inner = content.insetBy(dx: 12, dy: 12)
-        let points = [CGPoint(x: target.midX, y: target.midY), inner.origin, CGPoint(x: inner.maxX, y: inner.minY),
-                      CGPoint(x: inner.minX, y: inner.maxY), CGPoint(x: inner.maxX, y: inner.maxY)]
-        return points.allSatisfy {
-            NSWindow.windowNumber(at: NSPoint(x: $0.x, y: primary.frame.maxY - $0.y),
+        let centre = CGPoint(x: content.minX + RemoteCheckLayout.targetCentre.x,
+                             y: content.minY + RemoteCheckLayout.targetCentre.y)
+        let reach = RemoteCheckLayout.targetRadius - 2
+        return [(0, 0), (-reach, 0), (reach, 0), (0, -reach), (0, reach)].allSatisfy { x, y in
+            NSWindow.windowNumber(at: NSPoint(x: centre.x + x, y: primary.frame.maxY - centre.y - y),
                                   belowWindowWithWindowNumber: 0) == panel.windowNumber
         }
     }
@@ -91,12 +92,13 @@ final class RemoteCheckWindow: NSObject, NSWindowDelegate, RemoteCheckSurface {
         let key = NSDeviceDescriptionKey("NSScreenNumber")
         guard let panel, let screen = NSScreen.screens.first(where: {
             ($0.deviceDescription[key] as? NSNumber)?.uint32Value == displayID
-        }) else { return nil }
+        }) else { self.displayID = nil; return nil }
+        self.displayID = displayID
         let area = screen.visibleFrame
         panel.setFrameOrigin(NSPoint(x: (area.midX - panel.frame.width / 2).rounded(),
                                      y: (area.midY - panel.frame.height / 2).rounded()))
         panel.orderFrontRegardless()
-        return content.flatMap { RemoteCheckRegion(window: $0, display: CGDisplayBounds(displayID)) }
+        return region
     }
 }
 
@@ -134,7 +136,7 @@ private struct RemoteCheckPanel: View {
         case .word(let word):
             Text(verbatim: word).font(.system(size: 64, weight: .bold, design: .rounded))
         case .done(let passed):
-            Label(passed ? "All steps passed" : "The check has ended",
+            Label(passed ? "Picture and paired link passed" : "The check has ended",
                   systemImage: passed ? "checkmark.circle.fill" : "info.circle")
                 .font(.title3)
         }

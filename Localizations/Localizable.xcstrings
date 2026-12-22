@@ -828,6 +828,65 @@
         }
       }
     },
+    "Accessibility allowed on the Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bedienungshilfen auf dem Mac erlaubt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accessibility allowed on the Mac"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accesibilidad permitida en el Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accessibilité autorisée sur le Mac"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac पर ऐक्सेसिबिलिटी की अनुमति"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accessibilità consentita sul Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macでアクセシビリティが許可済み"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acessibilidade permitida no Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 已允许辅助功能"
+          }
+        }
+      }
+    },
     "Action declined" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1414,124 +1473,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "所有显示器"
-          }
-        }
-      }
-    },
-    "All steps passed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Schritte bestanden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All steps passed"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Todos los pasos superados"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Toutes les étapes ont réussi"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "सभी चरण सफल रहे"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tutti i passaggi superati"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "すべてのステップに合格しました"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Todas as etapas foram aprovadas"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "所有步骤均已通过"
-          }
-        }
-      }
-    },
-    "Allow Accessibility for FastPort Host on the Mac." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Erlaube FastPort Host auf dem Mac den Zugriff auf die Bedienungshilfen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allow Accessibility for FastPort Host on the Mac."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Concede el permiso de Accesibilidad a FastPort Host en el Mac."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Autorisez l’accessibilité pour FastPort Host sur le Mac."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac पर FastPort Host को ऐक्सेसिबिलिटी की अनुमति दें।"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Consenti Accessibilità a FastPort Host sul Mac."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MacでFastPort Hostにアクセシビリティへのアクセスを許可してください。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conceda a permissão de Acessibilidade ao FastPort Host no Mac."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请在 Mac 上授予 FastPort Host“辅助功能”权限。"
           }
         }
       }
@@ -3011,61 +2952,61 @@
         }
       }
     },
-    "Before you leave, test this route to your Mac with one tap and one word." : {
+    "Before you leave, test the picture and the paired link on this route." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Teste diese Route zu deinem Mac mit einem Tippen und einem Wort, bevor du gehst."
+            "value" : "Teste das Bild und die Kopplungsverbindung auf dieser Route, bevor du gehst."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Before you leave, test this route to your Mac with one tap and one word."
+            "value" : "Before you leave, test the picture and the paired link on this route."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Antes de salir, prueba esta ruta al Mac con un toque y una palabra."
+            "value" : "Antes de salir, prueba la imagen y el enlace del asistente en esta ruta."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avant de partir, testez cette route vers votre Mac avec un toucher et un mot."
+            "value" : "Avant de partir, testez l’image et la liaison jumelée sur cette route."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "निकलने से पहले, एक टैप और एक शब्द से अपने Mac तक के इस रूट को जाँच लें।"
+            "value" : "निकलने से पहले, इस रूट पर तस्वीर और पेयर किए गए लिंक को जाँच लें।"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prima di partire, prova questo percorso verso il Mac con un tocco e una parola."
+            "value" : "Prima di partire, prova l’immagine e il collegamento abbinato su questo percorso."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "外出する前に、1回のタップと1つの単語でMacへの経路をテストできます。"
+            "value" : "外出する前に、この経路で映像とペアリング接続をテストできます。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Antes de sair, teste esta rota até o Mac com um toque e uma palavra."
+            "value" : "Antes de sair, teste a imagem e a conexão emparelhada nesta rota."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "出门前，用一次轻点和一个单词测试到 Mac 的这条路由。"
+            "value" : "出门前，请在这条路由上测试画面和配对连接。"
           }
         }
       }
@@ -4368,61 +4309,61 @@
         }
       }
     },
-    "Checks the picture, a tap and one typed word in a test window on your Mac. It never opens or changes a document." : {
+    "Checks the picture and the paired link with a test tap and a test word. It sends no mouse or keyboard input to your Mac." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prüft das Bild, ein Tippen und ein eingegebenes Wort in einem Testfenster auf deinem Mac. Dabei wird nie ein Dokument geöffnet oder geändert."
+            "value" : "Prüft das Bild und die Kopplungsverbindung mit einem Test-Tippen und einem Testwort. Dabei werden keine Maus- oder Tastatureingaben an deinen Mac gesendet."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Checks the picture, a tap and one typed word in a test window on your Mac. It never opens or changes a document."
+            "value" : "Checks the picture and the paired link with a test tap and a test word. It sends no mouse or keyboard input to your Mac."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Comprueba la imagen, un toque y una palabra escrita en una ventana de prueba del Mac. Nunca abre ni modifica documentos."
+            "value" : "Comprueba la imagen y el enlace del asistente con un toque y una palabra de prueba. No envía ninguna entrada de ratón ni de teclado al Mac."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vérifie l’image, un toucher et un mot saisi dans une fenêtre de test sur votre Mac. Aucun document n’est ouvert ni modifié."
+            "value" : "Vérifie l’image et la liaison jumelée avec un toucher et un mot de test. Aucune saisie de souris ou de clavier n’est envoyée à votre Mac."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "आपके Mac की टेस्ट विंडो में तस्वीर, एक टैप और एक टाइप किए गए शब्द की जाँच करता है। यह कभी कोई दस्तावेज़ नहीं खोलता या बदलता।"
+            "value" : "एक टेस्ट टैप और एक टेस्ट शब्द से तस्वीर और पेयर किए गए लिंक की जाँच करता है। यह आपके Mac को माउस या कीबोर्ड का कोई इनपुट नहीं भेजता।"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verifica l’immagine, un tocco e una parola digitata in una finestra di prova sul Mac. Non apre né modifica mai alcun documento."
+            "value" : "Verifica l’immagine e il collegamento abbinato con un tocco e una parola di prova. Non invia al Mac alcun input di mouse o tastiera."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Macのテスト用ウインドウで、映像、タップ、単語の入力を確認します。書類を開いたり変更したりすることはありません。"
+            "value" : "テスト用のタップと単語で、映像とペアリング接続を確認します。マウスやキーボードの入力がMacに送信されることはありません。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verifica a imagem, um toque e uma palavra digitada em uma janela de teste no Mac. Nunca abre nem altera documentos."
+            "value" : "Verifica a imagem e a conexão emparelhada com um toque e uma palavra de teste. Não envia nenhuma entrada de mouse ou teclado ao Mac."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 Mac 上的测试窗口中检查画面、一次轻点和一个输入的单词。绝不会打开或更改任何文稿。"
+            "value" : "使用一次测试轻点和一个测试单词检查画面和配对连接。不会向 Mac 发送任何鼠标或键盘输入。"
           }
         }
       }
@@ -5191,65 +5132,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭"
-          }
-        }
-      }
-    },
-    "Close password prompts on the Mac and run the check again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schließe Passwortabfragen auf dem Mac und führe den Test erneut aus."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Close password prompts on the Mac and run the check again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cierra las solicitudes de contraseña en el Mac y repite la prueba."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fermez les demandes de mot de passe sur le Mac et relancez le test."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac पर पासवर्ड माँगने वाली विंडो बंद करें और जाँच फिर से चलाएँ।"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chiudi le richieste di password sul Mac ed esegui di nuovo la verifica."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macのパスワード入力画面を閉じてから、もう一度チェックを実行してください。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Feche as solicitações de senha no Mac e execute o teste novamente."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请关闭 Mac 上的密码提示，然后重新运行检查。"
           }
         }
       }
@@ -7794,65 +7676,6 @@
         }
       }
     },
-    "Input was ready" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eingabe war bereit"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Input was ready"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La entrada estaba lista"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saisie prête"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "इनपुट तैयार था"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Input pronto"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "入力の準備完了"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A entrada estava pronta"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "输入已就绪"
-          }
-        }
-      }
-    },
     "Language" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8030,6 +7853,65 @@
         }
       }
     },
+    "Mouse and keyboard control" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maus- und Tastatursteuerung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mouse and keyboard control"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control de ratón y teclado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contrôle de la souris et du clavier"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "माउस और कीबोर्ड कंट्रोल"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controllo di mouse e tastiera"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マウスとキーボードの操作"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controle de mouse e teclado"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "鼠标和键盘控制"
+          }
+        }
+      }
+    },
     "Move other windows away from the test window on the Mac." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8144,6 +8026,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有记录到连接问题。"
+          }
+        }
+      }
+    },
+    "Nobody answered in time. Run the check again when you’re ready." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es kam nicht rechtzeitig eine Antwort. Führe den Test erneut aus, wenn du bereit bist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nobody answered in time. Run the check again when you’re ready."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nadie ha respondido a tiempo. Repite la prueba cuando quieras."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personne n’a répondu à temps. Relancez le test quand vous serez prêt."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "समय पर जवाब नहीं मिला। तैयार होने पर जाँच फिर से चलाएँ।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuno ha risposto in tempo. Esegui di nuovo la verifica quando vuoi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "時間内に応答がありませんでした。準備ができたら、もう一度チェックを実行してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguém respondeu a tempo. Execute o teste novamente quando quiser."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未在规定时间内作答。准备好后请重新运行检查。"
           }
         }
       }
@@ -8502,6 +8443,65 @@
         }
       }
     },
+    "Picture and paired link passed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bild und Kopplungsverbindung bestanden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picture and paired link passed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imagen y enlace del asistente superados"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image et liaison jumelée validées"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "तस्वीर और पेयर किया गया लिंक सफल"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Immagine e collegamento abbinato superati"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "映像とペアリング接続は合格"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imagem e conexão emparelhada aprovadas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面和配对连接已通过"
+          }
+        }
+      }
+    },
     "Power on the Mac" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8616,6 +8616,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "准备报告…"
+          }
+        }
+      }
+    },
+    "Real mouse and keyboard input uses the video connection. This check can’t test it without touching what is open on your Mac, so try it in the viewer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Echte Maus- und Tastatureingaben laufen über die Videoverbindung. Dieser Test kann sie nicht prüfen, ohne in das einzugreifen, was auf deinem Mac geöffnet ist. Probiere sie deshalb im Viewer aus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Real mouse and keyboard input uses the video connection. This check can’t test it without touching what is open on your Mac, so try it in the viewer."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las entradas reales de ratón y teclado usan la conexión de vídeo. Esta prueba no puede comprobarlas sin afectar a lo que tengas abierto en el Mac, así que pruébalas en el visor."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les vraies saisies de souris et de clavier passent par la connexion vidéo. Ce test ne peut pas les vérifier sans toucher à ce qui est ouvert sur votre Mac. Essayez-les donc dans le visualiseur."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "माउस और कीबोर्ड का असली इनपुट वीडियो कनेक्शन से जाता है। आपके Mac पर खुली चीज़ों को छुए बिना यह जाँच उसे परख नहीं सकती, इसलिए उसे व्यूअर में आज़माएँ।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il vero input di mouse e tastiera passa dalla connessione video. Questa verifica non può provarlo senza toccare ciò che è aperto sul Mac, quindi provalo nel visualizzatore."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実際のマウスとキーボードの入力は映像の接続を使用します。Macで開いているものに影響を与えずに確認することはできないため、ビューアでお試しください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A entrada real de mouse e teclado usa a conexão de vídeo. Este teste não consegue verificá-la sem mexer no que está aberto no Mac, então experimente-a no visualizador."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "真实的鼠标和键盘输入使用视频连接。此检查无法在不影响 Mac 上已打开内容的情况下测试它，因此请在查看器中自行尝试。"
           }
         }
       }
@@ -9088,6 +9147,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请重新运行检查，并轻点圆形目标的中心。"
+          }
+        }
+      }
+    },
+    "Run the check again and type the word exactly as shown." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Führe den Test erneut aus und gib das Wort genau wie angezeigt ein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Run the check again and type the word exactly as shown."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repite la prueba y escribe la palabra tal como aparece."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relancez le test et saisissez le mot exactement comme il est affiché."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "जाँच फिर से चलाएँ और शब्द ठीक वैसा ही टाइप करें जैसा दिख रहा है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esegui di nuovo la verifica e scrivi la parola esattamente come appare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もう一度チェックを実行し、表示されたとおりに単語を入力してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Execute o teste novamente e digite a palavra exatamente como aparece."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请重新运行检查，并完全按照显示的内容输入单词。"
           }
         }
       }
@@ -9741,65 +9859,6 @@
         }
       }
     },
-    "Tap" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tippen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tap"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Toque"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Toucher"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "टैप"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tocco"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "タップ"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Toque"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "轻点"
-          }
-        }
-      }
-    },
     "Tap the round target in the picture above." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9859,6 +9918,65 @@
         }
       }
     },
+    "Test tap" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test-Tippen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test tap"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque de prueba"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toucher de test"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "टेस्ट टैप"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocco di prova"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テスト用のタップ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque de teste"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "测试轻点"
+          }
+        }
+      }
+    },
     "Test target" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9914,6 +10032,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "测试目标"
+          }
+        }
+      }
+    },
+    "Test word" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Testwort"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test word"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Palabra de prueba"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mot de test"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "टेस्ट शब्द"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parola di prova"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テスト用の単語"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Palavra de teste"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "测试单词"
           }
         }
       }
@@ -34231,65 +34408,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在 Mac 上打开“串流”，然后在主机列表中选择地址为 %@ 的已保存主机。"
-          }
-        }
-      }
-    },
-    "Turn Stream off and on in FastPort Host, then run the check again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schalte „Streamen“ in FastPort Host aus und wieder ein und führe den Test dann erneut aus."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn Stream off and on in FastPort Host, then run the check again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desactiva y vuelve a activar «Transmitir» en FastPort Host y repite la prueba."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Désactivez puis réactivez « Diffuser » dans FastPort Host, puis relancez le test."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "FastPort Host में “स्ट्रीम करें” को बंद करके चालू करें, फिर जाँच दोबारा चलाएँ।"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disattiva e riattiva “Trasmetti” in FastPort Host, poi esegui di nuovo la verifica."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "FastPort Hostの「配信」をオフにしてからオンにし、もう一度チェックを実行してください。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desative e ative “Transmitir” no FastPort Host e execute o teste novamente."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请在 FastPort Host 中关闭再打开“串流”，然后重新运行检查。"
           }
         }
       }

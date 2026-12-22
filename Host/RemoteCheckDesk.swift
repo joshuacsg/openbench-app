@@ -7,14 +7,15 @@ import Foundation
 protocol RemoteCheckSurface: AnyObject {
     /// Moves the test window to the streamed display. Nil when it isn't there.
     func place(on displayID: UInt32) -> RemoteCheckRegion?
-    /// The round target in global display coordinates, origin at the top left.
-    var target: CGRect { get }
-    /// False when another window would receive a click on the target.
+    /// Where the window is now. Someone may have dragged it since.
+    var region: RemoteCheckRegion? { get }
+    /// False when another window hides the target.
     var targetExposed: Bool { get }
 }
 
 /// The Mac's side of the remote check. It alone knows the right code and
-/// decides Picture, Tap and Word. Nothing here opens or edits a document.
+/// decides Picture, Tap and Word. It compares test packets from the paired link
+/// with its own window, and neither watches nor posts any system input.
 @MainActor
 final class RemoteCheckDesk: ObservableObject, HostFeature {
     nonisolated static let name = RemoteCheck.feature
@@ -31,56 +32,58 @@ final class RemoteCheckDesk: ObservableObject, HostFeature {
         case idle
         case picture(attempt: Int)
         case awaiting(RemoteCheckStep)
-        case tap(stray: Bool)
+        case tap(missed: Bool)
         case word(attempt: Int)
     }
 
     struct Limits {
+        var picture: Duration = .seconds(120)
+        /// The phone went quiet between two steps.
+        var handoff: Duration = .seconds(30)
         var tap: Duration = .seconds(20)
         var word: Duration = .seconds(60)
-        /// The phone went quiet between two steps.
-        var idle: Duration = .seconds(120)
     }
 
     @Published private(set) var display: Display = .waiting
-    @Published private(set) var isOpen = false
+    /// New each time the window opens. Nil while it is closed.
+    @Published private(set) var window: UUID?
     weak var surface: RemoteCheckSurface?
 
-    private let filter: any EngineInputFiltering
-    private let enginePID: () -> pid_t?
-    private let secureInput: () -> Bool
     private let readPower: () async -> RemoteCheckPower
     private let limits: Limits
+    private let now: () -> ContinuousClock.Instant
     private var reply: ((RemoteCheckEvent) -> Void)?
     private var phase = Phase.idle
+    /// The only question that can still be answered.
+    private var ticket: RemoteCheckTicket?
+    private var expires = ContinuousClock.now
+    private var used = Set<UUID>()
     private var region: RemoteCheckRegion?
     private var code = ""
     private var word = ""
-    private var typed = ""
     private var deadline: Task<Void, Never>?
 
-    init(filter: any EngineInputFiltering, enginePID: @escaping () -> pid_t?,
-         secureInput: @escaping () -> Bool, readPower: @escaping () async -> RemoteCheckPower,
-         limits: Limits = Limits()) {
-        self.filter = filter
-        self.enginePID = enginePID
-        self.secureInput = secureInput
+    init(readPower: @escaping () async -> RemoteCheckPower, limits: Limits = Limits(),
+         now: @escaping () -> ContinuousClock.Instant = { .now }) {
         self.readPower = readPower
         self.limits = limits
+        self.now = now
     }
 
     // MARK: - Window
 
     func windowOpened() {
-        guard !isOpen else { return }
-        isOpen = true
+        guard window == nil else { return }
+        let id = UUID()
+        window = id
+        used = []
         display = .waiting
-        send(.opened)
+        send(.opened(window: id))
     }
 
     func windowClosed() {
-        guard isOpen else { return }
-        isOpen = false
+        guard window != nil else { return }
+        window = nil
         end()
         display = .waiting
         send(.closed)
@@ -91,8 +94,9 @@ final class RemoteCheckDesk: ObservableObject, HostFeature {
     func attached(_ reply: HostFeatureReply) { attach { reply.send($0) } }
 
     func attach(_ reply: @escaping (RemoteCheckEvent) -> Void) {
+        detached()
         self.reply = reply
-        if isOpen { send(.opened) }
+        if let window { send(.opened(window: window)) }
     }
 
     func detached() {
@@ -103,13 +107,19 @@ final class RemoteCheckDesk: ObservableObject, HostFeature {
 
     func receive(_ payload: Data) {
         guard let request = try? JSONDecoder().decode(RemoteCheckRequest.self, from: payload) else { return }
-        guard isOpen else { send(.closed); return }
+        guard let window else { send(.closed); return }
         switch request {
-        case .query: send(.opened)
-        case .begin(let displayID): begin(displayID)
-        case .choose(let choice): choose(choice)
-        case .arm(let step): arm(step)
-        case .cancel:
+        case .query: send(.opened(window: window))
+        case .begin(let run, let target, let displayID):
+            guard target == window, used.insert(run).inserted else { return }
+            begin(run, displayID)
+        case .answer(let ticket, let answer):
+            guard ticket == self.ticket else { return }
+            // The timer may not have had its turn yet.
+            guard now() < expires else { return expire() }
+            receive(answer)
+        case .cancel(let run):
+            guard run == ticket?.run else { return }
             end()
             display = .waiting
         }
@@ -117,13 +127,28 @@ final class RemoteCheckDesk: ObservableObject, HostFeature {
 
     // MARK: - Steps
 
-    private func begin(_ displayID: UInt32) {
+    /// Everything that isn't the answer to the open question is dropped.
+    private func receive(_ answer: RemoteCheckAnswer) {
+        switch (phase, answer) {
+        case (.picture(let attempt), .code(let choice)): choose(choice, attempt)
+        case (.awaiting(let step), .ready(let asked)) where step == asked: arm(step)
+        case (.tap, .tap(let x, let y)): tapped(CGPoint(x: x, y: y))
+        case (.word(let attempt), .word(let text)):
+            if text.lowercased() == word { finish(.word, .passed, nil) }
+            else if attempt == 1 { askForWord(attempt: 2) }
+            else { finish(.word, .failed, .wrongWord) }
+        default: break
+        }
+    }
+
+    private func begin(_ run: UUID, _ displayID: UInt32) {
         end()
+        ticket = RemoteCheckTicket(run: run, number: 0)
         region = surface?.place(on: displayID)
         showCode(attempt: 1)
         Task { [weak self, reply] in
             guard let self else { return }
-            reply?(.power(await self.readPower()))
+            reply?(.power(run: run, await self.readPower()))
         }
     }
 
@@ -136,44 +161,26 @@ final class RemoteCheckDesk: ObservableObject, HostFeature {
         }
         let choices = options.shuffled()
         code = choices.randomElement()!
-        phase = .picture(attempt: attempt)
         display = .code(code)
-        wait(limits.idle)
-        send(.picture(options: choices, attempt: attempt, region: region))
-    }
-
-    private func choose(_ choice: String?) {
-        guard case .picture(let attempt) = phase else { return }
-        if choice == code {
-            phase = .awaiting(.tap)
-            display = .waiting
-            wait(limits.idle)
-            send(.result(step: .picture, outcome: .passed, reason: nil))
-        } else if choice != nil, attempt == 1 {
-            showCode(attempt: 2)
-        } else {
-            finish(.picture, .failed, choice == nil ? .codeNotSeen : .wrongCode)
+        ask(.picture(attempt: attempt), within: limits.picture) { ticket, limit in
+            .picture(ticket, limit: limit, options: choices, attempt: attempt, region: region)
         }
     }
 
+    private func choose(_ choice: String?, _ attempt: Int) {
+        if choice == code { pass(.picture, then: .tap) }
+        else if choice != nil, attempt == 1 { showCode(attempt: 2) }
+        else { finish(.picture, .failed, choice == nil ? .codeNotSeen : .wrongCode) }
+    }
+
     private func arm(_ step: RemoteCheckStep) {
-        guard phase == .awaiting(step) else { return }
-        guard let pid = enginePID(), pid > 0 else { return finish(step, .notChecked, .engineMissing) }
         switch step {
         case .tap:
-            // The filter comes first. Without it a tap could reach another app.
-            guard filter.start(engine: pid, onInput: { [weak self] in self?.input($0) }) else {
-                return finish(.tap, .failed, .filterUnavailable)
-            }
-            display = .target
+            // Someone who can't see the target could still hit it by guessing.
             guard region != nil, surface?.targetExposed == true else { return finish(.tap, .notChecked, .covered) }
-            phase = .tap(stray: false)
-            wait(limits.tap)
-            send(.armed(step: .tap, word: nil, attempt: 1))
+            display = .target
+            askForTap(missed: false, within: limits.tap)
         case .word:
-            // Password fields hide keys from filters, so the word would land there.
-            guard !secureInput() else { return finish(.word, .notChecked, .secureInput) }
-            guard filter.isRunning else { return finish(.word, .notChecked, .filterDisabled) }
             word = RemoteCheck.words.randomElement()!
             display = .word(word)
             askForWord(attempt: 1)
@@ -181,79 +188,71 @@ final class RemoteCheckDesk: ObservableObject, HostFeature {
         }
     }
 
-    private func askForWord(attempt: Int) {
-        typed = ""
-        phase = .word(attempt: attempt)
-        wait(limits.word)
-        send(.armed(step: .word, word: word, attempt: attempt))
+    private func askForTap(missed: Bool, within limit: Duration) {
+        ask(.tap(missed: missed), within: limit) { ticket, limit in
+            .armed(ticket, limit: limit, step: .tap, word: nil, attempt: 1)
+        }
     }
 
-    private func input(_ input: EngineInput) {
-        if input == .disabled {
-            switch phase {
-            case .tap: finish(.tap, .notChecked, .filterDisabled)
-            case .word, .awaiting(.word): finish(.word, .notChecked, .filterDisabled)
-            default: break
-            }
-            return
+    private func tapped(_ position: CGPoint) {
+        guard let region = surface?.region else { return finish(.tap, .notChecked, .covered) }
+        if RemoteCheckLayout.hits(region.content(position)) { pass(.tap, then: .word) }
+        // A miss doesn't buy more time.
+        else { askForTap(missed: true, within: now().duration(to: expires)) }
+    }
+
+    private func askForWord(attempt: Int) {
+        ask(.word(attempt: attempt), within: limits.word) { ticket, limit in
+            .armed(ticket, limit: limit, step: .word, word: word, attempt: attempt)
         }
-        switch (phase, input) {
-        case (.tap, .press(let point)):
-            guard let target = surface?.target, target.contains(point) else {
-                phase = .tap(stray: true)
-                return
-            }
-            guard filter.isRunning else { return finish(.tap, .notChecked, .filterDisabled) }
-            phase = .awaiting(.word)
-            display = .waiting
-            wait(limits.idle)
-            send(.result(step: .tap, outcome: .passed, reason: nil))
-        case (.tap, .unattributedPress(let point)):
-            // Also covers someone clicking the target with the Mac's own mouse.
-            if surface?.target.contains(point) == true { finish(.tap, .notChecked, .unattributed) }
-        case (.word, .deleteBackward):
-            if !typed.isEmpty { typed.removeLast() }
-        case (.word(let attempt), .text(let text)):
-            typed += text
-            guard typed.count >= word.count else { return }
-            guard filter.isRunning else { return finish(.word, .notChecked, .filterDisabled) }
-            if typed.lowercased() == word { finish(.word, .passed, nil) }
-            else if attempt == 1 { askForWord(attempt: 2) }
-            else { finish(.word, .failed, .wrongWord) }
-        default: break
+    }
+
+    // MARK: - Questions
+
+    /// Replaces the open question, so an answer to the previous one is dropped.
+    private func ask(_ next: Phase, within limit: Duration,
+                     _ event: (RemoteCheckTicket, _ limit: Int) -> RemoteCheckEvent) {
+        guard let current = ticket else { return }
+        let ticket = RemoteCheckTicket(run: current.run, number: current.number + 1)
+        self.ticket = ticket
+        phase = next
+        expires = now().advanced(by: limit)
+        deadline?.cancel()
+        deadline = Task { [weak self] in
+            do { try await Task.sleep(for: limit) } catch { return }
+            self?.expire()
+        }
+        send(event(ticket, Int(limit / .milliseconds(1))))
+    }
+
+    private func pass(_ step: RemoteCheckStep, then next: RemoteCheckStep) {
+        display = .waiting
+        ask(.awaiting(next), within: limits.handoff) { ticket, _ in
+            .result(ticket, step: step, outcome: .passed, reason: nil)
         }
     }
 
     private func finish(_ step: RemoteCheckStep, _ outcome: RemoteCheckOutcome, _ reason: RemoteCheckReason?) {
+        guard let last = ticket else { return }
         end()
         display = .done(passed: outcome == .passed && step == .word)
-        send(.result(step: step, outcome: outcome, reason: reason))
+        send(.result(RemoteCheckTicket(run: last.run, number: last.number + 1), step: step, outcome: outcome, reason: reason))
     }
 
-    /// Input keeps being consumed for a moment, so a late release can't escape.
     private func end() {
         deadline?.cancel()
         deadline = nil
+        ticket = nil
         phase = .idle
-        typed = ""
-        filter.finish()
     }
 
     private func expire() {
         switch phase {
-        case .tap(let stray): finish(.tap, .failed, stray ? .missedTarget : .nothingArrived)
-        case .word: finish(.word, .failed, .noWord)
-        default:
-            end()
-            display = .waiting
-        }
-    }
-
-    private func wait(_ duration: Duration) {
-        deadline?.cancel()
-        deadline = Task { [weak self] in
-            do { try await Task.sleep(for: duration) } catch { return }
-            self?.expire()
+        case .idle: break
+        case .picture: finish(.picture, .notChecked, .noAnswer)
+        case .awaiting(let step): finish(step, .notChecked, .noAnswer)
+        case .tap(let missed): finish(.tap, missed ? .failed : .notChecked, missed ? .missedTarget : .noAnswer)
+        case .word: finish(.word, .notChecked, .noAnswer)
         }
     }
 

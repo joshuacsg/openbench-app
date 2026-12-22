@@ -15,6 +15,7 @@ struct CompanionSettings: View {
     @State private var quiet = false
     @State private var asDefault = false
     @State private var report: FailureRecord?
+    @State private var showingReport = false
 
     var body: some View {
         NavigationStack {
@@ -82,9 +83,10 @@ struct CompanionSettings: View {
             }
             Button("Try again") { companion.retryNow() }
             Button("Prepare report…") {
-                report = companion.state.failure.map(recorder.record) ?? recorder.last
+                report = recorder.report(companion.state.failure)
+                showingReport = true
             }
-            .navigationDestination(isPresented: Binding(get: { report != nil }, set: { if !$0 { report = nil } })) {
+            .navigationDestination(isPresented: $showingReport) {
                 SupportReportView(record: report)
             }
         }
@@ -102,7 +104,7 @@ struct CompanionSettings: View {
             if monitorAttached {
                 Text("Disconnect your external monitor to run the check.")
             } else {
-                Text("Before you leave, test this route to your Mac with one tap and one word.")
+                Text("Before you leave, test the picture and the paired link on this route.")
             }
         }
     }
