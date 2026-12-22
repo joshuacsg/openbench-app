@@ -182,6 +182,7 @@ struct HostApp: App {
                                       streaming: hostManager.isRunning || !hostManager.exitingProcesses.isEmpty)
                 PairedOnlyControl(engine: hostManager.engine, companion: hostManager.companion)
                 LostDeviceButton(lostDevice: hostManager.lostDevice)
+                RemoteCheckButton(manager: hostManager, companion: hostManager.companion)
 
                 Divider()
 

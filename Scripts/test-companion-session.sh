@@ -33,8 +33,9 @@ cat Tests/CompanionSessionTests.swift >> "$session"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     -module-cache-path "$work/cache" -parse-as-library -D COMPANION_SESSION_TEST \
     Shared/{CompanionLink,HostIdentity,InputLease,SharingEndMessage,ReviewedInputWire,PendingSubmission,ClipboardUndoWire,ViewerAuth}.swift \
-    iOS/{CommandPalette,ViewerAudio,WorkspaceStart,SharingEnd,ViewerReviewedInput,ViewerClipboardUndo}.swift \
+    Shared/{ConnectionRoute,FailureStage,RemoteCheck}.swift \
+    iOS/{CommandPalette,ViewerAudio,WorkspaceStart,SharingEnd,ViewerReviewedInput,ViewerClipboardUndo,RemoteCheckModel}.swift \
     Host/{AudioStopFeature,FocusDisplayFeature,SharingDeadline,HostSharingDeadline,LocalOwner,InputLeaseHost}.swift \
-    Host/{ReviewedInput,ClipboardUndo,MacClipboardBridge,HostViewOnly,EngineControl}.swift \
+    Host/{ReviewedInput,ClipboardUndo,MacClipboardBridge,HostViewOnly,EngineControl,RemoteCheckDesk}.swift \
     "$session" -o "$work/check"
 "$work/check" "$work/fixture.pem"

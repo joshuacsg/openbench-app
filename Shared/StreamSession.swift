@@ -120,6 +120,8 @@ public final class StreamSession: ObservableObject {
     /// Live peer identification only. Neither value is evidence of trust.
     @Published public private(set) var remoteHostIP: String?
     @Published public private(set) var connectedPeerFingerprint: String?
+    /// Route and typed error of the current connection. Fed by handleState.
+    let facts = ConnectionFacts()
 
     /// The Mac's owner turned off remote input.
     @Published var hostBlocksInput = false
@@ -777,7 +779,7 @@ public final class StreamSession: ObservableObject {
         let refused = ViewerAuth.wasRefused(conn)
         if refused, tryAnotherPairing() { return }
         let retry = retry && !refused
-        let message = refused ? String(localized: "This Mac only accepts paired viewers. Pair this device in FastPort Host, then connect again.") : message
+        let message = refused ? ConnectionFacts.pairingRequired : message
         let hadPendingTrust = awaitingTrust
         stopTransport()
         if retry, !hadPendingTrust, lastEndpoint != nil {
@@ -801,6 +803,8 @@ public final class StreamSession: ObservableObject {
     }
 
     private func fail(_ conn: NWConnection, error: NWError) {
+        // A receive error can come before the connection's own.
+        if conn === pixelConnection { facts.observe(.failed(error), on: conn) }
         // A TLS failure must never trigger another trust attempt on its own.
         switch error {
         case .tls:
@@ -962,6 +966,7 @@ public final class StreamSession: ObservableObject {
 
     private func handleState(_ newState: NWConnection.State, on conn: NWConnection) {
         guard conn === pixelConnection else { return }
+        facts.observe(newState, on: conn)
         switch newState {
         case .ready:
             guard state == .connecting else { return }
@@ -1059,7 +1064,7 @@ public final class StreamSession: ObservableObject {
         guard next != identity else { return }
         identity = next
         if identity.phase == .mismatch {
-            fail(conn, String(localized: "This isn’t your paired Mac."), retry: false)
+            fail(conn, ConnectionFacts.wrongMac, retry: false)
         } else {
             identityChanged()
         }
@@ -1166,7 +1171,7 @@ public final class StreamSession: ObservableObject {
             case .unanswered:
                 self.openPen()
             case .impostor:
-                self.fail(conn, String(localized: "This Mac couldn’t prove it’s the one you paired."), retry: false)
+                self.fail(conn, ConnectionFacts.unprovenMac, retry: false)
             }
         }
     }

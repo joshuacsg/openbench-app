@@ -572,6 +572,9 @@ private struct ConnectionFeedback: View {
             if let detail {
                 Text(detail).font(.callout).foregroundStyle(.secondary)
             }
+#if os(iOS)
+            if case .failed = session.state { SupportReportPrompt() }
+#endif
             if let date = session.retryDate {
                 TimelineView(.periodic(from: .now, by: 1)) { value in
                     let seconds = max(0, Int(ceil(date.timeIntervalSince(value.date))))
@@ -968,9 +971,13 @@ struct StreamView: View {
             .sheet(isPresented: $showCompanion) {
                 CompanionSettings(companion: companion, profile: $profile, name: host.displayName,
                                   displays: session.availableDisplays, request: adaptiveRequest,
-                                  monitorAttached: monitorAttached, identity: session.identity, sharingEndsAt: sharingEnd.endsAt)
+                                  monitorAttached: monitorAttached, identity: session.identity, sharingEndsAt: sharingEnd.endsAt,
+                                  check: RemoteCheckSource(session: session, mac: host.name,
+                                                           displayID: selectedDisplayID ?? (session.availableDisplays.count == 1
+                                                               ? session.availableDisplays.first?.id : nil)))
             }
             .sharingEnd(sharingEnd, companion: companion, disconnect: session.disconnect)
+            .modifier(FailureRecording(companion: companion, session: session))
             .onChange(of: viewerPhase) { _, phase in
                 if phase != .active { watchPreviewEnabled = false }
                 if phase == .background {

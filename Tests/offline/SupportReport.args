@@ -1,0 +1,4 @@
+Shared/ConnectionRoute.swift
+Shared/FailureStage.swift
+Shared/SupportReport.swift
+Tests/SupportReportTests.swift

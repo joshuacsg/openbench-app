@@ -18,6 +18,6 @@ trap 'rm -rf "$work"' EXIT
 cat Shared/StreamSession.swift Tests/ViewerAuthTests.swift > "$work/Session.swift"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" -parse-as-library \
     -module-cache-path "$work/cache" "$work/Session.swift" Host/EngineControl.swift iOS/ViewerPairings.swift \
-    Shared/{ViewerAuth,HostIdentity,PictureFreshness,CompanionLink,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
+    Shared/{ViewerAuth,HostIdentity,ConnectionRoute,PictureFreshness,CompanionLink,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
     -o "$work/auth"
 "$work/auth" "$engine" "$work"
