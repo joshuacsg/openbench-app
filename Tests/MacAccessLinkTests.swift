@@ -44,7 +44,7 @@ private enum MacAccessLinkTests {
                                               facts: ControlFacts(role: kAXButtonRole, subrole: nil, name: "Reload", enabled: true,
                                                                   protected: false, frame: frame), frame: frame)],
                              unlisted: 0, truncated: false)
-            }, press: { _, control in editor.pressed.append(control.name); return .done }), option: controlOption))
+            }, press: { _, control, _ in editor.pressed.append(control.name); return .done }), option: controlOption))
         ])
         // As on a Mac: consent is given before or after the viewer attaches.
         menuOption.isOn = true

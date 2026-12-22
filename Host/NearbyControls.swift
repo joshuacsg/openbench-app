@@ -120,14 +120,19 @@ struct ControlFinder<Node> {
         return found
     }
 
-    /// Read the control again, prove that it is still the one on top, check the
-    /// app and window, read it once more, then press once.
+    /// First half of a press: the control is unchanged and still on top. The
+    /// hit test can wait on whatever app covers it, so keep this off the main
+    /// thread.
+    func reachable(_ node: Node, was old: ControlFacts) throws -> Bool {
+        guard let now = try? facts(node), now.matches(old), let frame = now.frame,
+              (try? pressable(node)) == true else { return false }
+        return try covers(node, at: CGPoint(x: frame.midX, y: frame.midY))
+    }
+
+    /// Second half: check the app and window, read the control once more, then
+    /// press once.
     func press(_ node: Node, was old: ControlFacts, current: () -> Bool,
                perform: (Node) -> MacPress) throws -> NearbyControlsMessage.Outcome {
-        guard current() else { return .expired }
-        guard let now = try? facts(node), now.matches(old), let frame = now.frame,
-              (try? pressable(node)) == true,
-              try covers(node, at: CGPoint(x: frame.midX, y: frame.midY)) else { return .changed }
         guard current() else { return .expired }
         guard let last = try? facts(node), last.matches(old) else { return .changed }
         switch perform(node) {
@@ -175,7 +180,7 @@ final class NearbyControls: HostFeature {
         var display: (UInt32) -> CGRect?
         var pointer: () -> CGPoint?
         var find: @Sendable (MacPlace, CGPoint, MacWalk) -> Found?
-        var press: (MacPlace, Control) -> NearbyControlsMessage.Outcome
+        var press: (MacPlace, Control, MacWalk) async -> NearbyControlsMessage.Outcome
     }
 
     private struct Listing {
@@ -230,7 +235,7 @@ final class NearbyControls: HostFeature {
         case .find(let id, let displayID, let x, let y):
             Task { await find(id, displayID, x, y) }
         case .press(let id, let token):
-            send?(.pressed(id: id, outcome: press(token)))
+            Task { await press(id, token) }
         }
     }
 
@@ -282,12 +287,23 @@ final class NearbyControls: HostFeature {
     }
 
     /// Any press ends the whole list, whatever its outcome.
-    private func press(_ token: UUID) -> NearbyControlsMessage.Outcome {
+    private func press(_ id: UUID, _ token: UUID) async {
         let listing = listing
         forget()
-        guard option.isOn, access.trusted() else { return .unavailable }
-        guard let listing, now() < listing.expires, let control = listing.controls[token] else { return .expired }
-        return access.press(listing.place, control)
+        guard option.isOn, access.trusted() else {
+            send?(.pressed(id: id, outcome: .unavailable))
+            return
+        }
+        guard let listing, now() < listing.expires, let control = listing.controls[token] else {
+            send?(.pressed(id: id, outcome: .expired))
+            return
+        }
+        // Cancelled by a detach, a new lookup or the option turned off.
+        let walk = MacWalk()
+        self.walk = walk
+        let outcome = await access.press(listing.place, control, walk)
+        if self.walk === walk { self.walk = nil }
+        send?(.pressed(id: id, outcome: outcome))
     }
 }
 
@@ -302,12 +318,23 @@ extension NearbyControls.Access {
             guard let finder = try? ax.controls(pid: place.pid, window: place.window,
                                                 expired: { walk.cancelled || ax.expired }) else { return nil }
             return (try? finder.find(near: point))?.map(NearbyControls.Found.init)
-        }, press: { place, control in
+        }, press: { place, control, walk in
+            guard commands.place() == place else { return .expired }
+            let reachable = await walk.run { () -> Bool? in
+                let ax = MacAX(milliseconds: 400, messageTimeout: 0.1)
+                guard let finder = try? ax.controls(pid: place.pid, window: place.window) else { return nil }
+                // Gives this element the shorter timeout. It still has the one from the walk.
+                return try? finder.reachable(ax.checked(control.element.ref), was: control.facts)
+            }
+            guard !walk.cancelled else { return .expired }
+            guard let reachable else { return .unavailable }
+            guard reachable else { return .changed }
             let ax = MacAX(milliseconds: 200, messageTimeout: 0.05)
             do {
-                return try ax.controls(pid: place.pid, window: place.window)
-                    .press(control.element.ref, was: control.facts, current: { commands.place() == place },
-                           perform: { place.isFront ? ax.press($0) : .refused })
+                let finder = try ax.controls(pid: place.pid, window: place.window)
+                return try finder.press(ax.checked(control.element.ref), was: control.facts,
+                                        current: { commands.place() == place },
+                                        perform: { place.isFront ? ax.press($0) : .refused })
             } catch { return .unavailable }
         })
     }
@@ -322,13 +349,13 @@ extension NearbyControls.Found {
 }
 
 extension MacAX {
-    /// `root` answers "what is at this point". The live host asks the whole
-    /// system, so a control behind another app's window is never found.
-    func controls(pid: pid_t, window: MacElement, root: AXUIElement = AXUIElementCreateSystemWide(),
-                  hitTimeout: Float = 0.1,
+    /// The hit test asks the whole system, so a control behind another app's
+    /// window is never found.
+    func controls(pid: pid_t, window: MacElement,
                   expired: @escaping () -> Bool = { false }) throws -> ControlFinder<AXUIElement> {
         _ = try application(pid: pid)
-        AXUIElementSetMessagingTimeout(root, hitTimeout)
+        // Never set a timeout on this one. It would apply to the whole process.
+        let system = AXUIElementCreateSystemWide()
         return ControlFinder(facts: { node in
             // Never ask for AXValue. It can hold what a person typed.
             let values = try self.values(node, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute,
@@ -360,7 +387,7 @@ extension MacAX {
         }, same: { CFEqual($0, $1) }, hit: { point in
             try self.checkTime()
             var node: AXUIElement?
-            guard AXUIElementCopyElementAtPosition(root, Float(point.x), Float(point.y), &node) == .success,
+            guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &node) == .success,
                   let node, let top = try? self.checked(node) else { return nil }
             // Sheets, popovers and menus have their own top level element.
             guard MacElement(ref: top) != window else { return top }

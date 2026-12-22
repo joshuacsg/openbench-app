@@ -114,7 +114,7 @@ final class SelectionAdjuster: ObservableObject {
 
     var status: String {
         guard ready else { return "" }
-        guard let count else { return String(localized: "Long selection") }
+        guard let count else { return String(localized: "Characters not counted") }
         return String(localized: "Characters selected: \(count)")
     }
 }

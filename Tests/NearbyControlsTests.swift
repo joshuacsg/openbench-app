@@ -77,12 +77,18 @@ private final class Element {
             // The walk runs on its own queue while this actor waits for it.
             let finder = Synthetic(self)
             return finder.find(point, { walk.cancelled })
-        }, press: { place, control in
-            let node = self.elements[Int(control.element.pid) - 100]
-            return (try? self.finder().press(node, was: control.facts, current: { self.place == place }, perform: {
-                self.presses.append($0)
-                return self.result
-            })) ?? .unavailable
+        }, press: { place, control, _ in
+            (try? self.press(self.elements[Int(control.element.pid) - 100], was: control.facts, at: place)) ?? .unavailable
+        })
+    }
+
+    /// Both halves in the order the host uses them.
+    func press(_ node: Element, was old: ControlFacts, at place: MacPlace?) throws -> NearbyControlsMessage.Outcome {
+        guard self.place == place else { return .expired }
+        guard try finder().reachable(node, was: old) else { return .changed }
+        return try finder().press(node, was: old, current: { self.place == place }, perform: {
+            self.presses.append($0)
+            return self.result
         })
     }
 
@@ -150,10 +156,7 @@ private enum NearbyControlsTests {
             precondition(found.controls[0].node === button, "\(index)")
             let distances = found.controls.map { ControlFinder<Element>.distance(point, $0.frame) }
             precondition(distances == distances.sorted())
-            let outcome = try mac.finder().press(button, was: found.controls[0].facts, current: { true }, perform: {
-                mac.presses.append($0)
-                return .done
-            })
+            let outcome = try mac.press(button, was: found.controls[0].facts, at: mac.place)
             precondition(outcome == .done && mac.presses.last === button)
         }
         precondition(mac.presses.count == 40)
@@ -215,10 +218,7 @@ private enum NearbyControlsTests {
                     let old = button.facts
                     if let moment { mac.before = { if $0 == moment { change(mac, button) } } }
                     else { change(mac, button) }
-                    let outcome = try mac.finder().press(button, was: old, current: { mac.place == place }, perform: {
-                        mac.presses.append($0)
-                        return .done
-                    })
+                    let outcome = try mac.press(button, was: old, at: place)
                     return (outcome, mac.presses.count, mac.reads)
                 }
                 let early = try attempt(nil)

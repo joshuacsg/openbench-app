@@ -248,7 +248,7 @@ private enum MacAccessLiveTests {
     static func controls(_ probe: Probe) async throws {
         let (window, node) = try element(kAXButtonRole, probe)
         let ax = MacAX(milliseconds: 20_000, messageTimeout: 5)
-        let live = try ax.controls(pid: probe.pid, window: .init(ref: window), hitTimeout: 5)
+        let live = try ax.controls(pid: probe.pid, window: .init(ref: window))
         let frame = try live.facts(node).frame!
         let center = CGPoint(x: frame.midX, y: frame.midY)
         // The system's own hit test sees whatever covers the child, or nothing,
@@ -265,6 +265,8 @@ private enum MacAccessLiveTests {
         precondition(found.controls.map(\.name).prefix(2) == ["Reload", "Share"], "\(found.controls.map(\.name))")
         precondition(found.controls.allSatisfy { !"\($0.facts)".contains("SENTINEL") })
         let first = found.controls[0]
+        let ready = try finder.reachable(first.node, was: first.facts)
+        precondition(ready)
         let outcome = try finder.press(first.node, was: first.facts, current: { true }, perform: { ax.press($0) })
         precondition(outcome == .done)
         let said = await probe.line()
@@ -273,7 +275,8 @@ private enum MacAccessLiveTests {
         let renamed = await probe.ask("rename")
         precondition(renamed == "renamed")
         let changed = try finder.press(first.node, was: first.facts, current: { true }, perform: { ax.press($0) })
-        precondition(changed == .changed)
+        let gone = try finder.reachable(first.node, was: first.facts)
+        precondition(changed == .changed && !gone)
         let quiet = await probe.line(within: 0.3)
         precondition(quiet == nil)
         print("  pressed one real button once, and refused it after a rename")

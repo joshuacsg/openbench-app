@@ -381,13 +381,13 @@ struct MacAccessButtons: View {
         }
         if companion.supports(NearbyControlsMessage.feature), companion.status.accessibility, controls.offered {
             Menu {
-                Section {
+                // A section footer isn't shown in a menu.
+                if displayID == nil { Text("Choose one display first.") }
+                Group {
                     Button("Find nearby controls", systemImage: "scope") { start { controls.arm(displayID: $0) } }
                     Button("List controls near the pointer", systemImage: "list.number") {
                         start { controls.listNearPointer(displayID: $0) }
                     }
-                } footer: {
-                    if displayID == nil { Text("Choose one display first.") }
                 }
                 .disabled(displayID == nil)
             } label: {
