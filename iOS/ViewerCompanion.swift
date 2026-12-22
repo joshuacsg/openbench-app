@@ -51,6 +51,8 @@ final class ViewerCompanion: ObservableObject {
     @Published private(set) var resizing = false
     @Published var notice: String?
     private var address: String?
+    /// The Mac's saved name, which outlasts a change of network address.
+    var macName = ""
     private var fingerprint: String?
     private var link: CompanionLink?
     let clipboard = CompanionClipboard()
@@ -307,6 +309,7 @@ final class ViewerCompanion: ObservableObject {
     func forget() {
         guard let address else { return }
         let account = CompanionKey.viewerAccount(address: address)
+        ViewReferenceStore.shared.forget(address: address, name: macName)
         if CompanionKey.remove(account: account) {
             verifiedHosts.remove(account)
             stop()
@@ -426,12 +429,14 @@ final class ViewerCompanion: ObservableObject {
         guard ready else { return }
         guard enabled else {
             audio.stopListening()
+            AudioDesk.shared.release(.listening, by: self)
             listening = false
             updateClickMute()
             link?.send(.listen(enabled: false, quiet: false))
             return
         }
         do { try listen(quiet: quiet) }
+        catch ListeningRefusal.recording { show(String(localized: "Mac audio is off while recording, so it isn’t picked up.")) }
         catch ListeningRefusal.inUse { show(String(localized: "Another app is still using audio.")) }
         catch { show(String(localized: "Couldn’t start audio playback.")) }
     }
@@ -443,7 +448,14 @@ final class ViewerCompanion: ObservableObject {
     }
 
     private func listen(quiet: Bool, avoidingSpeaker: Bool = false) throws {
-        try audio.startListening(avoidingSpeaker: avoidingSpeaker)
+        guard AudioDesk.shared.claim(.listening, by: self, stop: { [weak self] in self?.stopMedia() }) else {
+            throw ListeningRefusal.recording
+        }
+        do { try audio.startListening(avoidingSpeaker: avoidingSpeaker) } catch {
+            // Sound that already plays keeps its claim.
+            if !listening { AudioDesk.shared.release(.listening, by: self) }
+            throw error
+        }
         listening = true
         self.quiet = quiet
         dismissResume()
@@ -451,7 +463,7 @@ final class ViewerCompanion: ObservableObject {
         link?.send(.listen(enabled: true, quiet: quiet))
     }
 
-    enum ResumeProblem { case waiting, inUse, failed }
+    enum ResumeProblem { case waiting, recording, inUse, failed }
 
     /// Sound that stopped by itself, until the person resumes or dismisses it.
     @Published private(set) var resume: ListeningResume?
@@ -489,6 +501,7 @@ final class ViewerCompanion: ObservableObject {
         if avoidingSpeaker, audio.route.speaker { return false }
         do { try listen(quiet: quiet, avoidingSpeaker: avoidingSpeaker) }
         catch ListeningRefusal.speaker { return false }
+        catch ListeningRefusal.recording { resumeProblem = .recording; return true }
         catch ListeningRefusal.inUse { resumeProblem = .inUse; return true }
         catch { resumeProblem = .failed; return true }
         if quiet != wanted { show(String(localized: "Quiet on Mac isn’t available. Sound also plays on the Mac.")) }
@@ -498,6 +511,12 @@ final class ViewerCompanion: ObservableObject {
     func setMicrophone(_ enabled: Bool, useAsDefault: Bool) {
         guard ready else { return }
         openingMicrophone?.cancel()
+        // Claim before the permission prompt, so a recording can't slip in.
+        if !enabled { AudioDesk.shared.release(.microphone, by: self) }
+        else if !AudioDesk.shared.claim(.microphone, by: self, stop: { [weak self] in self?.stopMedia() }) {
+            show(String(localized: "Stop recording or dictating before you share the microphone."))
+            return
+        }
         sharingMicrophone = enabled
         updateClickMute()
         guard enabled else {
@@ -554,6 +573,8 @@ final class ViewerCompanion: ObservableObject {
         openingMicrophone?.cancel()
         openingMicrophone = nil
         audio.stop()
+        AudioDesk.shared.release(.microphone, by: self)
+        AudioDesk.shared.release(.listening, by: self)
         sharingMicrophone = false
         listening = false
         updateClickMute()

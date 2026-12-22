@@ -14,6 +14,7 @@ import Metal
 import MetalKit
 import CoreVideo
 import QuartzCore
+import VideoToolbox
 
 /// A SwiftUI-compatible Metal view that displays decoded video frames.
 /// Call `enqueue(_:)` from any thread; a serial render queue presents
@@ -33,6 +34,12 @@ public final class MetalRenderer {
     private let renderQueue = DispatchQueue(label: "fastport.video.render", qos: .userInteractive)
     private let inFlight = DispatchSemaphore(value: 2)
     private let geometryLock = NSLock()
+
+    /// Set both before the first frame. Called once, off the main thread,
+    /// when a frame has been drawn.
+    var onFirstPicture: (@Sendable () -> Void)?
+    var keepsPicture = false
+    private var submitted: CVPixelBuffer?
 
     public init?() {
         guard let device = MTLCreateSystemDefaultDevice(),
@@ -87,6 +94,17 @@ public final class MetalRenderer {
         stopped = true
         pendingBuffer = nil
         lock.unlock()
+    }
+
+    /// Stop presenting, then hand out the frame the layer keeps showing.
+    func freeze(_ done: @escaping @Sendable (CGImage?) -> Void) {
+        stop()
+        renderQueue.async { [self] in
+            var image: CGImage?
+            if let submitted { VTCreateCGImageFromCVPixelBuffer(submitted, options: nil, imageOut: &image) }
+            submitted = nil
+            done(image)
+        }
     }
 
     /// Schedule at most one drain, even if the GPU or drawable is busy.
@@ -201,6 +219,11 @@ public final class MetalRenderer {
             }
             slots.signal()
         }
+        if let first = onFirstPicture {
+            onFirstPicture = nil
+            commandBuffer.addCompletedHandler { _ in first() }
+        }
+        if keepsPicture { self.submitted = pb }
         commandBuffer.present(drawable)
         submitted = true
         commandBuffer.commit()

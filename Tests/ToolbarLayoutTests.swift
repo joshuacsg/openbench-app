@@ -11,7 +11,7 @@ enum ToolbarLayoutTests {
 
     static func main() {
         let standard = ToolbarLayout()
-        precondition(all.count == 13 && standard.shown == all && standard.hidden.isEmpty)
+        precondition(all.count == 14 && standard.shown == all && standard.hidden.isEmpty)
         precondition(ToolbarLayout(shown: nil, hidden: nil) == standard)
         for (shown, hidden) in [(["send"], nil), (nil, ["send"]), ("send", ["send"]), ([1, 2], ["send"]), (["send"], 4)] as [(Any?, Any?)] {
             precondition(ToolbarLayout(shown: shown, hidden: hidden) == standard)
@@ -60,7 +60,7 @@ enum ToolbarLayoutTests {
         precondition(layout.visible(monitorDrivesInput: true, keyboardUp: true).contains(.systemKeyboard))
         // While a monitor takes input the picture's buttons leave the bar only.
         precondition(standard.visible(monitorDrivesInput: true, keyboardUp: false)
-                     == [.systemKeyboard, .send, .shortcuts, .previousSpace, .nextSpace, .missionControl, .launchpad])
+                     == [.systemKeyboard, .send, .shortcuts, .narration, .previousSpace, .nextSpace, .missionControl, .launchpad])
         precondition(standard.shown == all)
 
         var random = SystemRandomNumberGenerator()

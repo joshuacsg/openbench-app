@@ -46,6 +46,7 @@ struct ListeningCard: View {
     private var problem: String? {
         switch companion.resumeProblem {
         case .waiting: String(localized: "Waiting for Mac companion…")
+        case .recording: String(localized: "Mac audio is off while recording, so it isn’t picked up.")
         case .inUse: String(localized: "Another app is still using audio.")
         case .failed: String(localized: "Couldn’t start audio playback.")
         case nil: nil

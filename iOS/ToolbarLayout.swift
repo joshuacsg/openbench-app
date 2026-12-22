@@ -4,7 +4,7 @@ import Foundation
 /// values are saved, so never rename one.
 enum ViewerToolbarItem: String, CaseIterable {
     case pointerMode, trackpad, macKeys, systemKeyboard, send, shortcuts
-    case adjustSelection, nearbyControls
+    case adjustSelection, nearbyControls, narration
     case overview, previousSpace, nextSpace, missionControl, launchpad
 
     /// These act on the picture, which is hidden while a monitor takes input.

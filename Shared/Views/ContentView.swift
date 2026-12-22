@@ -42,6 +42,9 @@ struct ContentView: View {
                 }
             }
         }
+        #if os(iOS)
+        .modifier(NarrationOverlay())
+        #endif
         .onAppear { browser.start() }
         .onDisappear { browser.stop() }
     }
@@ -181,6 +184,7 @@ struct HostPickerView: View {
                                 let account = CompanionKey.viewerAccount(address: host.host)
                                 if CompanionKey.remove(account: account) { VerifiedHosts.shared.remove(account) }
                             }
+                            ViewReferenceStore.shared.forget(address: host.host, name: host.name)
                             #endif
                             saved.remove(host)
                         } label: {
@@ -770,6 +774,7 @@ struct StreamView: View {
     @StateObject private var selectionAdjuster = SelectionAdjuster()
     @StateObject private var nearbyControls = NearbyControlsPicker()
     @StateObject private var macFiles = MacFiles()
+    @StateObject private var recall = ViewRecall()
     @State private var showKeys = false
     @State private var compactChrome = false
     @AppStorage(ToolbarMode.key) private var toolbarMode = ToolbarMode.all
@@ -852,10 +857,11 @@ struct StreamView: View {
 
     private var presentingControls: Bool {
         practicing || showControls || showCompanion || showCommands || showPasteModal || macFiles.fetching ||
-            showDisplaySidebar || showDisplayArrangement
+            showDisplaySidebar || showDisplayArrangement || recall.presenting || external.room.showsSheet
     }
 
     private func connectCompanion() {
+        companion.macName = host.name
         companion.attach(address: session.remoteHostIP, fingerprint: session.connectedPeerFingerprint)
     }
 
@@ -984,12 +990,16 @@ struct StreamView: View {
             .modifier(DisplayGuidance(guide: guide, companion: companion, scene: focusScene,
                                       conditions: startConditions))
             .overlay(alignment: .top) {
-                if session.videoReady || monitorDrivesInput {
-                    DisplayNotices(guide: guide, companion: companion, displays: session.availableDisplays,
-                                   companionReachable: companion.reachable,
-                                   follow: followHint, goBack: goBack)
-                        .padding(.top, compactChrome ? 56 : topInset + 8)
+                VStack(spacing: 8) {
+                    // Trackpad mode has its own row for the bar, where notices would cover it.
+                    if !monitorDrivesInput { RoomHoldBar(controller: external) }
+                    if monitorDrivesInput ? !external.room.state.engaged : session.videoReady {
+                        DisplayNotices(guide: guide, companion: companion, displays: session.availableDisplays,
+                                       companionReachable: companion.reachable,
+                                       follow: followHint, goBack: goBack)
+                    }
                 }
+                .padding(.top, compactChrome ? 56 : topInset + 8)
             }
             .onChange(of: companion.status.textFocused) { _, focused in
                 guard focused, profile.autoKeyboard, !showKeys, !presentingControls,
@@ -1000,6 +1010,7 @@ struct StreamView: View {
                 if open { companion.stopMedia() }
                 KeyClicks.shared.isMuted = open || companion.listening || companion.sharingMicrophone
             }
+            .roomPreview(external)
             .overlay(alignment: .bottom) {
                 if let notice = companion.notice, !showCompanion {
                     Text(notice)
@@ -1028,7 +1039,8 @@ struct StreamView: View {
                     inputManager: inputManager,
                     profile: profile,
                     surfaces: inputSurfaces,
-                    showKeyboard: showKeyboard && pillSession.videoReady
+                    showKeyboard: showKeyboard && pillSession.videoReady,
+                    holdBarInset: compactChrome ? (hSizeClass == .compact ? 60 : 8) : 0
                 )
                 .padding(.horizontal, 8)
                 .padding(.top, topInset)
@@ -1356,6 +1368,9 @@ struct StreamView: View {
         .sheet(isPresented: $showDisplayArrangement) {
             DisplayArrangementView(controller: external)
         }
+        .modifier(ViewRecallPresenter(recall: recall, session: session, screen: .init(
+            host: ViewerProfile.key(for: host), name: host.name,
+            address: session.remoteHostIP ?? "", display: selectedDisplayID)))
         .alert("Transfer interrupted", isPresented: $transferFailed) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -1581,7 +1596,8 @@ struct StreamView: View {
                         viewportOffset = minimapOffset(for: proposed, scale: newScale)
                         viewportScale = newScale
                     },
-                    isVisible: $showMinimap
+                    isVisible: $showMinimap,
+                    recall: recall
                 )
                 .transition(.opacity)
             }
@@ -2120,6 +2136,15 @@ struct StreamView: View {
                 showKeys = false
             }
 
+        case .narration:
+            Button { NarrationRecorder.shared.showsPanel = true } label: {
+                Image(systemName: "waveform")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            .buttonStyle(GlassButtonStyle())
+            .accessibilityLabel("Record narration")
+
         case .overview:
             Button {
                 showMinimap.toggle()
@@ -2400,9 +2425,11 @@ struct InputCaptureViewRepresentable: UIViewRepresentable {
 /// UIViewRepresentable that hosts the MetalRenderer's CAMetalLayer.
 struct MetalVideoView: UIViewRepresentable {
     @ObservedObject var session: StreamSession
+    var onRenderer: ((MetalRenderer) -> Void)?
 
     func makeUIView(context: Context) -> MetalHostView {
         let view = MetalHostView()
+        if let renderer = view.renderer { onRenderer?(renderer) }
         session.onDecodedFrame = { [weak renderer = view.renderer] pb, _ in
             renderer?.enqueue(pb)
         }

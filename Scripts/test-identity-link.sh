@@ -36,7 +36,7 @@ perl -0pe 's/^\@main \@MainActor\n.*//ms; s/^\@MainActor\nfinal class InputManag
 cat Tests/IdentityLinkTests.swift >> "$session"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     -module-cache-path "$work/cache" -parse-as-library -D COMPANION_SESSION_TEST "$session" \
-    iOS/{CommandPalette,ViewerAudio,ScreenCoverControl,MicrophoneSetupNote}.swift Host/{ScreenCover,ScreenCoverFeature,MicrophoneSetup}.swift \
+    iOS/{CommandPalette,ViewerAudio,AudioDesk,ScreenCoverControl,MicrophoneSetupNote}.swift Host/{ScreenCover,ScreenCoverFeature,MicrophoneSetup}.swift \
     Shared/{CompanionLink,HostIdentity,ScreenCoverMessage,MicrophoneSetupMessage,StreamSession,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
     -o "$work/check"
 

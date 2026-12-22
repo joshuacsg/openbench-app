@@ -113,7 +113,7 @@ struct ListeningResume: Equatable {
     let route: AudioRoute
 }
 
-enum ListeningRefusal: Error { case speaker, inUse }
+enum ListeningRefusal: Error { case speaker, inUse, recording }
 
 #if os(iOS)
 import UIKit

@@ -29,6 +29,8 @@ final class FastPortAppDelegate: NSObject, UIApplicationDelegate {
         ExternalDisplaySceneMonitor.shared.start()
         // Before any screen can save a Mac.
         ToolbarMode.resolve()
+        // Opening the store deletes a remembered view that has expired.
+        _ = ViewReferenceStore.shared
         return true
     }
 

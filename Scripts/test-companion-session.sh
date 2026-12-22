@@ -34,7 +34,7 @@ swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     -module-cache-path "$work/cache" -parse-as-library -D COMPANION_SESSION_TEST \
     Shared/{CompanionLink,FileTransfer,HostIdentity,SharingEndMessage,ScreenCoverMessage,MicrophoneSetupMessage}.swift \
     iOS/{CommandPalette,ViewerAudio,WorkspaceStart,SharingEnd,FileSaver,FileFetchView,SharedJobView,MacFiles}.swift \
-    iOS/{ScreenCoverControl,MicrophoneSetupNote}.swift \
+    iOS/{AudioDesk,ScreenCoverControl,MicrophoneSetupNote}.swift \
     Host/{AudioStopFeature,FocusDisplayFeature,SharingDeadline,HostSharingDeadline,LocalOwner}.swift \
     Host/{FileInbox,FileOutbox,FinderSelection,SharedJob,HostFileControls,HostJobControls}.swift \
     Host/{ScreenCover,ScreenCoverFeature,MicrophoneSetup}.swift \
