@@ -268,6 +268,7 @@ public final class InputManager: ObservableObject {
             cancelPendingControls()
             buttonsDown.removeAll()
             keysDown.removeAll()
+            lastMove = nil
             routeID = sendControl == nil ? nil : UUID()
         }
     }
@@ -295,12 +296,38 @@ public final class InputManager: ObservableObject {
 
     // MARK: - Mouse / trackpad
 
+    /// The last absolute move on this route, in canvas pixels. Every pointer
+    /// surface sends through here, so a nudge can continue from any of them.
+    private(set) var lastMove: SIMD2<Int32>?
+
+    /// Another display is on screen. Its pointer position is unknown.
+    func forgetPointer() { lastMove = nil }
+
+    /// The Mac pointer stays where it is when the same picture changes size.
+    func rescalePointer(from old: CGSize, to new: CGSize) {
+        guard let last = lastMove else { return }
+        guard old.width > 0, old.height > 0, new.width > 0, new.height > 0 else { return forgetPointer() }
+        lastMove = SIMD2(Int32(min(new.width - 1, CGFloat(last.x) * new.width / old.width)),
+                         Int32(min(new.height - 1, CGFloat(last.y) * new.height / old.height)))
+    }
+
     public func mouseMove(x: Int32, y: Int32) {
+        if sendControl != nil { lastMove = SIMD2(x, y) }
         sendControl?(.mouseMove(x: x, y: y, absolute: true))
+    }
+
+    /// The Mac moves its pointer with the Pencil, but not with predictions.
+    func stylus(_ sample: StylusSampleData) {
+        guard let sendStylus else { return }
+        if !sample.predicted, sendControl != nil, sample.x.isFinite, sample.y.isFinite {
+            lastMove = SIMD2(Int32(sample.x.rounded()), Int32(sample.y.rounded()))
+        }
+        sendStylus(sample)
     }
 
     /// Buttons we believe are currently held on the host.
     private(set) var buttonsDown = Set<UInt8>()
+    var holdsButton: Bool { !buttonsDown.isEmpty }
     /// Keys likewise, with the modifiers they were pressed with.
     private(set) var keysDown: [String: UInt16] = [:]
 
@@ -571,6 +598,7 @@ struct TrackpadGestureClassifier {
         case gesture(TrackpadGestureKind, TrackpadPhase, Double, Double)
         case rightClick
         case lookUp
+        case fourFingerTap
     }
 
     private struct Sample {
@@ -691,6 +719,8 @@ struct TrackpadGestureClassifier {
                         }
                     } else if oldIDs.count == 3 {
                         actions.append(.lookUp)
+                    } else if oldIDs.count == 4 {
+                        actions.append(.fourFingerTap)
                     }
                     group = nil
                 } else {
@@ -886,6 +916,38 @@ private enum TrackpadGestureTests {
         })
     }
 
+    static func fourFingerTaps() {
+        func orders(_ items: [Int]) -> [[Int]] {
+            items.isEmpty ? [[]] : items.flatMap { item in orders(items.filter { $0 != item }).map { [item] + $0 } }
+        }
+        /// Land and lift one finger at a time, in the same order.
+        func tap(_ count: Int, order: [Int], lift: TimeInterval = 0.2, travel: CGFloat = 0) -> [TrackpadGestureClassifier.Action] {
+            var c = TrackpadGestureClassifier()
+            var actions: [TrackpadGestureClassifier.Action] = []
+            let start = fingers(count), end = fingers(count, x: travel)
+            for (step, _) in order.enumerated() {
+                actions += c.update(order.prefix(step + 1).map { start[$0] }, at: Double(step) * 0.01, size: size)
+            }
+            for step in order.indices {
+                let left = order.dropFirst(step + 1).map { end[$0] }
+                actions += c.update(left, lifted: [end[order[step]]], at: lift + Double(step - order.count + 1) * 0.005, size: size)
+            }
+            return actions + c.flush(at: 9)
+        }
+        let all = orders(Array(0..<4))
+        check(all.count == 24 && all.allSatisfy { tap(4, order: $0, lift: 0.249) == [.fourFingerTap] },
+              "four-finger tap in every landing and lifting order")
+        check(all.allSatisfy { tap(4, order: $0, lift: 0.251).isEmpty }, "a longer four-finger rest is not a tap")
+        check(all.allSatisfy { !tap(4, order: $0, travel: 10).contains(.fourFingerTap) }, "10 pt of travel is not a tap")
+        check(!tap(5, order: [0, 1, 2, 3, 4]).contains(.fourFingerTap), "a fifth finger is not a tap")
+        check(tap(2, order: [0, 1]) == [.rightClick] && tap(3, order: [0, 1, 2]) == [.lookUp],
+              "two- and three-finger taps are unchanged")
+        var c = TrackpadGestureClassifier()
+        _ = c.update(fingers(4), at: 0, size: size)
+        check(c.cancel(at: 0.1, size: size).isEmpty && c.update([], lifted: fingers(4), at: 0.12, size: size).isEmpty,
+              "a system cancellation is not a tap")
+    }
+
     static func main() {
         func travel(hz: Int) -> Double {
             var flick = ScrollMomentum(velocity: .init(dx: -600, dy: 0), phased: true)!
@@ -967,7 +1029,8 @@ private enum TrackpadGestureTests {
               "three-finger tap with sequential lifts looks up")
         c = TrackpadGestureClassifier()
         _ = c.update(fingers(4), at: 0, size: size)
-        check(c.update([], lifted: fingers(4), at: 0.1, size: size).isEmpty, "four-finger tap does not look up")
+        check(c.update([], lifted: fingers(4), at: 0.1, size: size) == [.fourFingerTap], "four-finger tap does not look up")
+        fourFingerTaps()
         c = TrackpadGestureClassifier()
         _ = c.update(three, at: 0, size: size)
         check(c.update([], lifted: fingers(3, x: 11), at: 0.1, size: size).isEmpty,

@@ -18,5 +18,6 @@ enum HostFeatures {
         undo.clear(whenRevoked: companion.$enabled)
         companion.register(undo)
         RemoteCheckWindow.shared.install(on: companion, manager: manager)
+        companion.register(HostDragCancel())
     }
 }

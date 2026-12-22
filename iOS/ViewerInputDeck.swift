@@ -78,6 +78,9 @@ struct ViewerWorkspace<Picture: View>: View {
     /// Room above the picture that must not shape a temporary Mac display.
     let toolbarReserve: CGFloat
     @Binding var displayArea: CGSize
+    let assist: InputAssist
+    var displayID: UInt32?
+    let companion: ViewerCompanion
     @ViewBuilder let picture: () -> Picture
     @StateObject private var keyboard = DockedKeyboardTracker()
 
@@ -90,6 +93,7 @@ struct ViewerWorkspace<Picture: View>: View {
                 picture()
                     .frame(width: deck.video.width, height: deck.video.height)
                     .clipped()
+                    .overlay { oneHandControls(video: deck.video) }
                 if showKeys || profile.dedicatedPad {
                     VStack(spacing: 0) {
                         if showKeys {
@@ -110,7 +114,82 @@ struct ViewerWorkspace<Picture: View>: View {
             .onChange(of: self.deck(in: availableSize(in: geometry, reserve: toolbarReserve)).video, initial: true) { _, size in
                 displayArea = size
             }
+            .environment(\.inputAssist, assist)
+            .onAppear { connectNudge(video: deck.video) }
+            .onChange(of: deck.video) { connectNudge(video: deck.video) }
         }
+        .onChange(of: nudgeSteps, initial: true) { _, steps in assist.nudge.configure(steps) }
+        .onChange(of: displayID) {
+            assist.interrupt()
+            input.forgetPointer()
+        }
+        .onChange(of: session.canvasSize) { old, new in input.rescalePointer(from: old, to: new) }
+        .onChange(of: session.trackpadGestures, initial: true) { _, on in assist.trackpadGestures = on }
+        .onChange(of: profile.oneHand.cancelDrags, initial: true) { _, on in connectDragCancel(on) }
+        .onDisappear {
+            assist.interrupt()
+            assist.nudge.onMove = nil // It captures this workspace.
+            connectDragCancel(false)
+        }
+    }
+
+    private func oneHandControls(video: CGSize) -> some View {
+        OneHandOverlay(preferences: profile.oneHand, directTouch: !profile.trackpad, size: video,
+                       canvas: session.canvasSize, zoomed: scale > 1.01, input: input, assist: assist, cursor: cursor,
+                       applySettings: { [weak session] fps, bitrate, dimension in
+                           session?.sendControl(.setStreamSettings(fps: fps, bitrateKbps: bitrate,
+                                                                   maxDimension: dimension))
+                       },
+                       center: {
+                           let view = viewport(video)
+                           let point = view.canvasPoint(CGPoint(x: video.width / 2, y: video.height / 2))
+                           return SIMD2(Int32(max(0, point.x)), Int32(max(0, point.y)))
+                       })
+    }
+
+    private func viewport(_ video: CGSize) -> TouchViewport {
+        TouchViewport(bounds: CGRect(origin: .zero, size: video), canvas: session.canvasSize,
+                      zoom: scale, offset: offset)
+    }
+
+    private var nudgeSteps: [PointStep] {
+        let canvas = session.canvasSize
+        guard canvas.width > 0, canvas.height > 0 else { return [] }
+        return PointStep.steps(
+            canvas: .init(id: 0, width: Int(canvas.width), height: Int(canvas.height)),
+            layout: session.canvasRegions.map { .init(id: $0.id, x: $0.x, y: $0.y, width: $0.width, height: $0.height) },
+            displays: session.availableDisplays.map { .init(id: $0.id, width: $0.width, height: $0.height, scale: $0.scale) },
+            active: displayID)
+    }
+
+    /// Show the crosshair at the nudged pixel, pan to it while zoomed, and let
+    /// the picture and the pad continue from there.
+    private func connectNudge(video: CGSize) {
+        assist.nudge.onMove = { pixel in
+            guard session.canvasSize.width > 0, video.width > 0 else { return }
+            let canvas = CGPoint(x: Int(pixel.x), y: Int(pixel.y))
+            let view = viewport(video)
+            let moved = view.resolve(view.viewPoint(canvas), follow: profile.followPointer)
+            if moved.offset != offset { offset = moved.offset }
+            for surface in surfaces.allObjects { surface.adoptCursor(canvas: canvas) }
+            cursor.position = moved.point
+        }
+        assist.nudge.onStep = { UISelectionFeedbackGenerator().selectionChanged() }
+    }
+
+    private func connectDragCancel(_ on: Bool) {
+        let trial = assist.dragCancel
+        trial.enabled = on
+        trial.send = on ? { [weak companion] request in
+            // Asking what is possible changes nothing. Escape does.
+            guard let companion, request.op == .check || companion.acceptsInput() else { return false }
+            return companion.send(request, to: DragCancelRequest.feature)
+        } : nil
+        companion.onFeature(DragCancelRequest.feature, on ? { [weak trial] payload in
+            guard let payload else { trial?.linkClosed(); return }
+            guard let reply = try? JSONDecoder().decode(DragCancelReply.self, from: payload) else { return }
+            trial?.receive(reply)
+        } : nil)
     }
 
     private func deck(in size: CGSize) -> InputDeckGeometry {
@@ -136,8 +215,7 @@ struct ViewerWorkspace<Picture: View>: View {
                     trackpadGestures: session.trackpadGestures, constrainTrackpadToCanvas: true,
                     onCanvasPointerMoved: { pt in
                         guard let pt, session.canvasSize.width > 0, video.width > 0 else { return }
-                        let view = TouchViewport(bounds: CGRect(origin: .zero, size: video),
-                                                 canvas: session.canvasSize, zoom: scale, offset: offset)
+                        let view = viewport(video)
                         let target = view.viewPoint(pt)
                         let moved = view.resolve(target, follow: profile.followPointer)
                         if moved.offset != offset { offset = moved.offset }
@@ -151,7 +229,7 @@ struct ViewerWorkspace<Picture: View>: View {
 
 /// A compact physical-key layout for shortcuts and terminal navigation.
 /// The system keyboard remains available for full IME and language support.
-private struct MacKeyDeck: View {
+struct MacKeyDeck: View {
     let input: InputManager
     let clicks: Bool
     @State private var modifiers: UInt16 = 0

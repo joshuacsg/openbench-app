@@ -715,9 +715,12 @@ struct StreamView: View {
     /// Only the cursor overlay observes per-move position changes.
     @State private var cursor = StreamCursorState()
     @State private var inputSurfaces = NSHashTable<InputCaptureView>.weakObjects()
+    @State private var assist = InputAssist()
 
     private func cancelInput() {
         for surface in inputSurfaces.allObjects { surface.cancelInput() }
+        // An armed right-click or an open nudge pad must not outlive the reason.
+        assist.interrupt()
     }
 #endif
 
@@ -788,9 +791,10 @@ struct StreamView: View {
 
     /// Without input a trackpad would be a dead surface.
     private var workspaceProfile: Binding<ViewerProfile> {
-        guard viewOnly else { return $profile }
+        guard viewOnly || companion.viewOnly else { return $profile }
         var watching = profile
         watching.dedicatedPad = false
+        watching.oneHand = OneHandPreferences()
         return .constant(watching)
     }
 
@@ -1091,7 +1095,8 @@ struct StreamView: View {
                                 scale: $viewportScale, offset: $viewportOffset,
                                 toolbarReserve: toolbarMode.reserve(compactWidth: hSizeClass == .compact,
                                                                     collapsed: compactChrome),
-                                displayArea: $displayArea) {
+                                displayArea: $displayArea,
+                                assist: assist, displayID: selectedDisplayID, companion: companion) {
                     videoStack.onGeometryChange(for: CGSize.self) { $0.size } action: { size in
                         pictureSize = size
                         viewportOffset = minimapOffset(for: viewportOffset, scale: viewportScale)
@@ -1202,7 +1207,7 @@ struct StreamView: View {
 #if canImport(UIKit)
         .sheet(isPresented: $showControls) {
             ViewerPreferences(hostName: host.displayName, profile: $profile,
-                              watchPreviewEnabled: $watchPreviewEnabled)
+                              watchPreviewEnabled: $watchPreviewEnabled, assist: assist)
         }
         .onChange(of: presentingControls) { _, presenting in
             if presenting { cancelInput() }
@@ -1691,8 +1696,11 @@ struct StreamView: View {
                         viewportOffset = minimapOffset(for: proposed, scale: newScale)
                         viewportScale = newScale
                     },
-                    isVisible: $showMinimap
+                    isVisible: $showMinimap,
+                    assist: assist
                 )
+                .onAppear { assist.minimapOpen = true }
+                .onDisappear { assist.minimapOpen = false }
                 .transition(.opacity)
             }
         }
@@ -2496,6 +2504,7 @@ struct InputCaptureViewRepresentable: UIViewRepresentable {
         view.onLinkedDisplayActive = onLinkedDisplayActive
         view.onLinkedCursorMoved = onLinkedCursorMoved
         view.trackpadLink = trackpadLink
+        view.adopt(profile.oneHand, assist: context.environment.inputAssist)
         // Sync viewport from minimap slider → InputCaptureView.
         if abs(view.viewportScale - viewportScale) > 0.01
             || abs(view.viewportOffset.x - viewportOffset.x) > 1

@@ -173,6 +173,12 @@
 		3A635EBF20320E2D23F24A74 /* RemoteCheckVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1589CDE6FD0E2C0D84AB0166 /* RemoteCheckVideo.swift */; };
 		18F2FBCDEADADA21D5AFB9B9 /* RemoteCheckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29B8D62B6789C78B2515C521 /* RemoteCheckView.swift */; };
 		966AA6C6C6DB2475897D46A7 /* SupportReportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21F1D8277149058129F436A5 /* SupportReportView.swift */; };
+		28B883FCD5803A1F538A1662 /* HostDragCancel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38DF8EF7EEB07A352E39463B /* HostDragCancel.swift */; };
+		FE26464AD9601E3B2CAF54B1 /* DragCancel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAE551AA29724C994D6199A6 /* DragCancel.swift */; };
+		40747189CED42B70EE637640 /* DragCancel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAE551AA29724C994D6199A6 /* DragCancel.swift */; };
+		FFE565B1FC70F6E538C494A7 /* OneHandControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C09FAF9EF3524DFBF04BAE /* OneHandControls.swift */; };
+		ED95124A377779412250F1E7 /* PointerNudge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA60683BDDE973D32C2C63E7 /* PointerNudge.swift */; };
+		A62DFE8ECA338FAA8511D9AA /* ShortcutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30F0A22869D32EBAB0A90D2B /* ShortcutRecorder.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -357,6 +363,11 @@
 		1589CDE6FD0E2C0D84AB0166 /* RemoteCheckVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/RemoteCheckVideo.swift"; sourceTree = SOURCE_ROOT; };
 		29B8D62B6789C78B2515C521 /* RemoteCheckView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/RemoteCheckView.swift"; sourceTree = SOURCE_ROOT; };
 		21F1D8277149058129F436A5 /* SupportReportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/SupportReportView.swift"; sourceTree = SOURCE_ROOT; };
+		38DF8EF7EEB07A352E39463B /* HostDragCancel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostDragCancel.swift"; sourceTree = SOURCE_ROOT; };
+		AAE551AA29724C994D6199A6 /* DragCancel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/DragCancel.swift"; sourceTree = SOURCE_ROOT; };
+		A7C09FAF9EF3524DFBF04BAE /* OneHandControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/OneHandControls.swift"; sourceTree = SOURCE_ROOT; };
+		CA60683BDDE973D32C2C63E7 /* PointerNudge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/PointerNudge.swift"; sourceTree = SOURCE_ROOT; };
+		30F0A22869D32EBAB0A90D2B /* ShortcutRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ShortcutRecorder.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -455,6 +466,9 @@
 				1589CDE6FD0E2C0D84AB0166 /* RemoteCheckVideo.swift */,
 				29B8D62B6789C78B2515C521 /* RemoteCheckView.swift */,
 				21F1D8277149058129F436A5 /* SupportReportView.swift */,
+				A7C09FAF9EF3524DFBF04BAE /* OneHandControls.swift */,
+				CA60683BDDE973D32C2C63E7 /* PointerNudge.swift */,
+				30F0A22869D32EBAB0A90D2B /* ShortcutRecorder.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -491,6 +505,7 @@
 				9887F104702AC248A6A5662D /* FailureStage.swift */,
 				AF91B23D5F9C9E1425C82B6E /* RemoteCheck.swift */,
 				311E5840410D152E0B0C3B94 /* SupportReport.swift */,
+				AAE551AA29724C994D6199A6 /* DragCancel.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -536,6 +551,7 @@
 				1BB7310FA472D36A65CEAA1A /* PowerStatus.swift */,
 				68799D31538AEFB5157947D7 /* RemoteCheckDesk.swift */,
 				BA476C0E2B0DD5E0F8AE66B6 /* RemoteCheckWindow.swift */,
+				38DF8EF7EEB07A352E39463B /* HostDragCancel.swift */,
 			);
 			path = Host;
 			sourceTree = "<group>";
@@ -839,6 +855,10 @@
 				3A635EBF20320E2D23F24A74 /* RemoteCheckVideo.swift in Sources */,
 				18F2FBCDEADADA21D5AFB9B9 /* RemoteCheckView.swift in Sources */,
 				966AA6C6C6DB2475897D46A7 /* SupportReportView.swift in Sources */,
+				FE26464AD9601E3B2CAF54B1 /* DragCancel.swift in Sources */,
+				FFE565B1FC70F6E538C494A7 /* OneHandControls.swift in Sources */,
+				ED95124A377779412250F1E7 /* PointerNudge.swift in Sources */,
+				A62DFE8ECA338FAA8511D9AA /* ShortcutRecorder.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -927,6 +947,8 @@
 				562F1624AFC6423575C323D4 /* ConnectionRoute.swift in Sources */,
 				8619320234A88C350285DC6B /* FailureStage.swift in Sources */,
 				5BF3BCFE7DD1F1FD74A33A11 /* RemoteCheck.swift in Sources */,
+				28B883FCD5803A1F538A1662 /* HostDragCancel.swift in Sources */,
+				40747189CED42B70EE637640 /* DragCancel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
