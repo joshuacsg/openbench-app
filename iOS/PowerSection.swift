@@ -17,7 +17,8 @@ struct PowerSection: View {
                                 question: "Put this Mac to sleep? The stream will end and FastPort can’t wake it.",
                                 disabled: power.busy || viewOnly) { power.perform(.sleep) }
                 }
-                if let report = power.report {
+                // The footer says it while it lasts.
+                if let report = power.report, !(viewOnly && report.outcome == .viewOnly) {
                     Label(report.message, systemImage: report.symbol).font(.callout)
                 }
             } header: {

@@ -146,9 +146,9 @@ final class ViewerPower: ObservableObject {
         hiding = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(10)) } catch { return }
             self?.banner = nil
-            // Someone may unlock the Mac, so don't keep saying that it is
-            // locked. A problem stays until the next request.
-            if outcome == .confirmed { self?.report = nil }
+            // Someone may unlock the Mac or end View only, so don't keep saying
+            // so. A problem stays until the next request.
+            if outcome == .confirmed || outcome == .viewOnly { self?.report = nil }
         }
     }
 }
