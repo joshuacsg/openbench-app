@@ -95,6 +95,10 @@
 		1FB400159DD0CEF742FDF811 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */; };
 		1A7012C699AAFE148B0BD9E8 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */; };
 		2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 272CE6A158C36727F7E76480 /* HostFeatures.swift */; };
+		DE4497A9DDB15ABFDFC71F30 /* ReviewedInputWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 907E82E81335D1B99037B550 /* ReviewedInputWire.swift */; };
+		1E7BEED65C69AE820041DDA2 /* ReviewedInputWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 907E82E81335D1B99037B550 /* ReviewedInputWire.swift */; };
+		7CDD9ACFFEC1FECB92E4D214 /* ReviewedInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ED3BB4290333580F2A5652A /* ReviewedInput.swift */; };
+		832930BBF839F38022C714D2 /* ReviewedTarget.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1EF95A3144579C2A30E1772 /* ReviewedTarget.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -218,6 +222,9 @@
 		FA6EC143B4374A2AD031F3C6 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "iOS/AppShortcuts.xcstrings"; sourceTree = "<group>"; };
 		097AAA8F6F5254E5E5B7C47C /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = "MacHost/InfoPlist.xcstrings"; sourceTree = "<group>"; };
 		272CE6A158C36727F7E76480 /* HostFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostFeatures.swift"; sourceTree = SOURCE_ROOT; };
+		907E82E81335D1B99037B550 /* ReviewedInputWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/ReviewedInputWire.swift"; sourceTree = SOURCE_ROOT; };
+		4ED3BB4290333580F2A5652A /* ReviewedInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/ReviewedInput.swift"; sourceTree = SOURCE_ROOT; };
+		E1EF95A3144579C2A30E1772 /* ReviewedTarget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/ReviewedTarget.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -314,6 +321,7 @@
 				BB0000FA57704700000000F1 /* ClipboardBlobSender.swift */,
 				F288A358E2BC0C047EC292A5 /* VideoDecoder.swift */,
 				4402BD0AD87BC4431C4B1F7E /* Views */,
+				907E82E81335D1B99037B550 /* ReviewedInputWire.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -336,6 +344,8 @@
 				094B4563336F21AB0BA2096A /* VirtualDisplayManager.swift */,
 				3CBD0EC5B75E07530DA24D10 /* CGVirtualDisplayPrivate.h */,
 				272CE6A158C36727F7E76480 /* HostFeatures.swift */,
+				4ED3BB4290333580F2A5652A /* ReviewedInput.swift */,
+				E1EF95A3144579C2A30E1772 /* ReviewedTarget.swift */,
 			);
 			path = Host;
 			sourceTree = "<group>";
@@ -601,6 +611,7 @@
 				CAFECE000000000000000014 /* CompanionBridge.swift in Sources */,
 				CAFECE000000000000000015 /* ViewerIntent.swift in Sources */,
 				CAFECE000000000000000018 /* RemoteProtocol.swift in Sources */,
+				DE4497A9DDB15ABFDFC71F30 /* ReviewedInputWire.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -649,6 +660,9 @@
 				E6C16C38B30D7D03328B0DE1 /* VirtualDisplay.swift in Sources */,
 				B1F374EE3369E4FEDD5DAB6E /* VirtualDisplayManager.swift in Sources */,
 				2ABC4AB880F48147AAF4D95C /* HostFeatures.swift in Sources */,
+				1E7BEED65C69AE820041DDA2 /* ReviewedInputWire.swift in Sources */,
+				7CDD9ACFFEC1FECB92E4D214 /* ReviewedInput.swift in Sources */,
+				832930BBF839F38022C714D2 /* ReviewedTarget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
