@@ -1,0 +1,4 @@
+-swift-version
+5
+Shared/MetalRenderer.swift
+Tests/MetalRendererTests.swift

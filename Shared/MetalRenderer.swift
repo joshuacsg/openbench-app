@@ -32,9 +32,11 @@ public final class MetalRenderer {
 
     private var presentationScheduled = false
     private var stopped = false
+    /// The layer's drawable size, and whether a new one is on its way.
+    private var canvas = CGSize.zero
+    private var resizing = false
     private let renderQueue = DispatchQueue(label: "fastport.video.render", qos: .userInteractive)
     private let inFlight = DispatchSemaphore(value: 2)
-    private let geometryLock = NSLock()
 
     /// The capture time of a frame that was on the glass, and when. Called on
     /// a Metal thread. Set before the first `enqueue`. A dropped drawable
@@ -116,7 +118,7 @@ public final class MetalRenderer {
     /// Schedule at most one drain, even if the GPU or drawable is busy.
     public func presentIfNeeded() {
         lock.lock()
-        guard pendingBuffer != nil, !presentationScheduled else {
+        guard pendingBuffer != nil, !presentationScheduled, !resizing else {
             lock.unlock()
             return
         }
@@ -125,15 +127,37 @@ public final class MetalRenderer {
         renderQueue.async { [weak self] in self?.drainPendingFrames() }
     }
 
-    /// Layout stays on main; serialize layer geometry changes against
-    /// drawableSize writes without holding the lock during nextDrawable().
+    /// Call on the main thread, like every change to the layer. A transaction
+    /// committed on the render queue also lays out whatever UIKit has pending,
+    /// such as the keyboard's window, and UIKit ends the app for that.
     public func setFrame(_ frame: CGRect) {
-        geometryLock.lock()
-        defer { geometryLock.unlock() }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         metalLayer.frame = frame
         CATransaction.commit()
+    }
+
+    /// Keeps the frame, unless a newer one arrives, until the layer fits it.
+    private func resize(for pb: CVPixelBuffer, captureUs: UInt64, to size: CGSize) {
+        lock.lock()
+        if pendingBuffer == nil, !stopped {
+            pendingBuffer = pb
+            pendingCaptureUs = captureUs
+        }
+        resizing = true
+        lock.unlock()
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.metalLayer.drawableSize = size
+            CATransaction.commit()
+            self.lock.lock()
+            self.canvas = size
+            self.resizing = false
+            self.lock.unlock()
+            self.presentIfNeeded()
+        }
     }
 
     private func drainPendingFrames() {
@@ -142,16 +166,22 @@ public final class MetalRenderer {
             // available. The decode callback can replace it while we wait.
             inFlight.wait()
             lock.lock()
-            guard let pb = pendingBuffer else {
+            guard let pb = pendingBuffer, !resizing else {
                 presentationScheduled = false
                 lock.unlock()
                 inFlight.signal()
                 return
             }
             pendingBuffer = nil
-            let captureUs = pendingCaptureUs
+            let captureUs = pendingCaptureUs, canvas = canvas
             lock.unlock()
-            autoreleasepool { render(pb, captureUs: captureUs) }
+            let size = CGSize(width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb))
+            if size == canvas {
+                autoreleasepool { render(pb, captureUs: captureUs) }
+            } else {
+                inFlight.signal()
+                resize(for: pb, captureUs: captureUs, to: size)
+            }
         }
     }
 
@@ -161,17 +191,6 @@ public final class MetalRenderer {
 
         let width = CVPixelBufferGetWidth(pb)
         let height = CVPixelBufferGetHeight(pb)
-
-        // Update the layer's drawable size if the frame resolution changed.
-        let drawableSize = CGSize(width: width, height: height)
-        geometryLock.lock()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        if metalLayer.drawableSize != drawableSize {
-            metalLayer.drawableSize = drawableSize
-        }
-        CATransaction.commit()
-        geometryLock.unlock()
 
         // Create a Metal texture from the CVPixelBuffer.
         var cvTexture: CVMetalTexture?
