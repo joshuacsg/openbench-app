@@ -1,0 +1,13 @@
+launch
+see Pair Mac
+tap Pair Mac
+tap Pairing code
+type {code}
+tap Review Mac
+see Code recognized
+tap Mac name (optional)
+type Demo Mac
+reach Pair Mac
+tap Pair Mac
+see Mac Paired
+tap Done

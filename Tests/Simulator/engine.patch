@@ -1,0 +1,164 @@
+diff --git a/crates/flux-stream/src/lib.rs b/crates/flux-stream/src/lib.rs
+index f858606..abd63a9 100644
+--- a/crates/flux-stream/src/lib.rs
++++ b/crates/flux-stream/src/lib.rs
+@@ -3563,19 +3563,25 @@ mod mac {
+         current_display_id: &mut Option<u32>,
+         frame_id: &mut u16,
+     ) -> Result<bool> {
+-        const W: u32 = 640;
+-        const H: u32 = 400;
+-        let _ = dims_tx.blocking_send((W, H, None, *current_display_id));
++        // A display's own picture, or the first one's for "all displays".
++        let id = current_display_id.unwrap_or(1);
++        let (w, h) = offered_displays()
++            .iter()
++            .find(|d| d.id == id)
++            .map_or((640, 400), |d| (d.width as u32, d.height as u32));
++        let _ = dims_tx.blocking_send((w, h, None, *current_display_id));
+         let mut pipeline = EncodePipeline::new(
+             cfg,
+-            W,
+-            H,
++            w,
++            h,
+             effective_payload.clone(),
+             video_state.clone(),
+             batch_tx.clone(),
+             skip_captures.clone(),
+         )?;
+-        let mut bgra = vec![0u8; (W * H * 4) as usize];
++        let mut bgra = vec![0u8; (w * h * 4) as usize];
++        let folder = std::env::var_os("HARNESS_PICTURES").map(std::path::PathBuf::from);
++        let mut shown = None;
+         for tick in 0u32.. {
+             match poll_loop_control(switch_rx, stop, current_display_id, cfg) {
+                 LoopControl::Restart => {
+@@ -3589,18 +3595,36 @@ mod mac {
+                 _ => {}
+             }
+             pipeline.apply_ctl(ctl_rx);
+-            for (i, pixel) in bgra.chunks_exact_mut(4).enumerate() {
+-                let bar = (i as u32 % W + W - tick * 4 % W) % W < 40;
+-                pixel.copy_from_slice(if bar {
+-                    &[40, 200, 240, 255]
+-                } else {
+-                    &[90, 60, 30, 255]
+-                });
++            // A file of raw pixels stands in for the screen. A new one replaces
++            // it, and `stall` stops the capture without ending the stream.
++            let file = folder.as_ref().map(|f| f.join(format!("{id}.bgra")));
++            let changed = file.as_ref().and_then(|f| f.metadata().ok()?.modified().ok());
++            if changed.is_some() && changed != shown {
++                if let Some(data) = file.and_then(|f| std::fs::read(f).ok()) {
++                    if data.len() == bgra.len() {
++                        bgra = data;
++                        shown = changed;
++                    }
++                }
++            }
++            if folder.as_ref().is_some_and(|f| f.join("stall").exists()) {
++                std::thread::sleep(Duration::from_millis(20));
++                continue;
++            }
++            if shown.is_none() {
++                for (i, pixel) in bgra.chunks_exact_mut(4).enumerate() {
++                    let bar = (i as u32 % w + w - tick * 4 % w) % w < 40;
++                    pixel.copy_from_slice(if bar {
++                        &[40, 200, 240, 255]
++                    } else {
++                        &[90, 60, 30, 255]
++                    });
++                }
+             }
+             let view = RawFrameView {
+-                width: W,
+-                height: H,
+-                stride: W as usize * 4,
++                width: w,
++                height: h,
++                stride: w as usize * 4,
+                 bgra: &bgra,
+                 timestamp_us: capture_clock_us(),
+             };
+@@ -3613,16 +3637,19 @@ mod mac {
+     /// Displays to offer a viewer. The harness never looks at the real ones.
+     fn offered_displays() -> Vec<flux_capture::EnumeratedDisplay> {
+         #[cfg(feature = "harness")]
+-        return vec![flux_capture::EnumeratedDisplay {
+-            id: 1,
+-            title: "Synthetic".into(),
+-            x: 0,
+-            y: 0,
+-            width: 640,
+-            height: 400,
+-            scale_factor: 1.0,
+-            is_primary: true,
+-        }];
++        return [(1, "Built-in Display", 0, 1440, 900), (2, "Desk Monitor", 1440, 1600, 900)]
++            .into_iter()
++            .map(|(id, title, x, width, height)| flux_capture::EnumeratedDisplay {
++                id,
++                title: title.into(),
++                x,
++                y: 0,
++                width,
++                height,
++                scale_factor: 1.0,
++                is_primary: id == 1,
++            })
++            .collect();
+         #[cfg(not(feature = "harness"))]
+         flux_capture::enumerate_displays()
+     }
+@@ -4483,6 +4510,32 @@ mod mac {
+         None
+     }
+ 
++    /// The display's picture file, by taking every nth pixel.
++    #[cfg(feature = "harness")]
++    fn synthetic_thumbnail(
++        d: &flux_capture::EnumeratedDisplay,
++        edge: u32,
++    ) -> Result<flux_capture::DisplayThumbnail> {
++        let (w, h) = (d.width as u32, d.height as u32);
++        let folder = std::env::var_os("HARNESS_PICTURES").ok_or_else(|| anyhow::anyhow!("no pictures"))?;
++        let bgra = std::fs::read(std::path::Path::new(&folder).join(format!("{}.bgra", d.id)))?;
++        anyhow::ensure!(bgra.len() == (w * h * 4) as usize, "wrong size");
++        let step = w.max(h).div_ceil(edge);
++        let (tw, th) = (w / step, h / step);
++        let mut small = Vec::with_capacity((tw * th * 4) as usize);
++        for y in 0..th {
++            for x in 0..tw {
++                let at = ((y * step * w + x * step) * 4) as usize;
++                small.extend_from_slice(&bgra[at..at + 4]);
++            }
++        }
++        Ok(flux_capture::DisplayThumbnail {
++            width: tw,
++            height: th,
++            bgra: small,
++        })
++    }
++
+     /// Capture every display at thumbnail size, JPEG-encode each, and
+     /// send them as series of `DisplayThumbnailChunk` control
+     /// datagrams. Blocking (SCK capture + JPEG encode) — run via
+@@ -4497,11 +4550,12 @@ mod mac {
+         // datagram budget even at Tailscale's 1280 MTU.
+         const CHUNK_B64_LEN: usize = 960;
+ 
+-        #[cfg(feature = "harness")]
+-        return;
+-        #[cfg(not(feature = "harness"))]
+-        for d in flux_capture::enumerate_displays() {
+-            let thumb = match flux_capture::capture_display_thumbnail(d.id, THUMB_MAX_DIM) {
++        for d in offered_displays() {
++            #[cfg(feature = "harness")]
++            let captured = synthetic_thumbnail(&d, THUMB_MAX_DIM);
++            #[cfg(not(feature = "harness"))]
++            let captured = flux_capture::capture_display_thumbnail(d.id, THUMB_MAX_DIM);
++            let thumb = match captured {
+                 Ok(t) => t,
+                 Err(e) => {
+                     tracing::warn!(display = d.id, error = %e, "thumbnail capture failed");

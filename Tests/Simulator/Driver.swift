@@ -1,0 +1,145 @@
+// Runs inside the simulator and carries out one command at a time, so that
+// Scripts/simulator-rig.py can walk through the real app. Commands arrive as
+// files in RIG_DIR/in and each answer goes to RIG_DIR/out.
+import XCTest
+
+final class Driver: XCTestCase {
+    private var app = XCUIApplication(bundleIdentifier: "com.joshiee.fastport")
+    private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    private var root = URL(fileURLWithPath: "/")
+    private var problems: [String] = []
+
+    /// A failed step is the walk's answer, not the end of the run.
+    override func record(_ issue: XCTIssue) { problems.append(issue.compactDescription) }
+
+    func testDrive() throws {
+        root = URL(fileURLWithPath: try XCTUnwrap(ProcessInfo.processInfo.environment["RIG_DIR"]), isDirectory: true)
+        continueAfterFailure = true
+        let (inbox, outbox) = (root.appendingPathComponent("in"), root.appendingPathComponent("out"))
+        try "ready".write(to: root.appendingPathComponent("ready"), atomically: true, encoding: .utf8)
+        var next = 1
+        while true {
+            let file = inbox.appendingPathComponent("\(next)")
+            guard let line = try? String(contentsOf: file, encoding: .utf8) else {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.03))
+                continue
+            }
+            problems = []
+            let answer = run(line)
+            let text = problems.isEmpty ? answer : "FAILED \(problems.joined(separator: "; "))"
+            try text.write(to: outbox.appendingPathComponent("\(next)"), atomically: true, encoding: .utf8)
+            if line == "quit" { return }
+            next += 1
+        }
+    }
+
+    private func run(_ line: String) -> String {
+        let parts = line.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        let (name, value) = (parts[0], parts.count > 1 ? parts[1] : "")
+        switch name {
+        case "launch":
+            app = XCUIApplication(bundleIdentifier: "com.joshiee.fastport")
+            app.launchArguments = value.isEmpty ? [] : value.components(separatedBy: "\u{1f}")
+            app.launch()
+        case "terminate": app.terminate()
+        case "activate": app.activate()
+        case "home": XCUIDevice.shared.press(.home)
+        case "tap": return act(value) { $0.tap() }
+        case "hold": return act(value) { $0.press(forDuration: 1.2) }
+        case "double": return act(value) { $0.doubleTap() }
+        case "at", "holdat":
+            let numbers = value.split(separator: " ").compactMap { Double($0) }
+            guard numbers.count == 2 else { return "FAILED at needs x y" }
+            let point = app.coordinate(withNormalizedOffset: .init(dx: numbers[0], dy: numbers[1]))
+            name == "at" ? point.tap() : point.press(forDuration: 1.2)
+        case "drag":
+            let numbers = value.split(separator: " ").compactMap { Double($0) }
+            guard numbers.count == 4 else { return "FAILED drag needs x y x y" }
+            app.coordinate(withNormalizedOffset: .init(dx: numbers[0], dy: numbers[1])).press(
+                forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: numbers[2], dy: numbers[3])))
+        case "type": app.typeText(value)
+        case "clear":
+            return act(value) { field in
+                field.tap()
+                let count = (field.value as? String)?.count ?? 0
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: count))
+            }
+        case "see": return find(value, within: 8) == nil ? "FAILED not shown: \(value)" : "ok"
+        case "gone":
+            let limit = Date().addingTimeInterval(8)
+            while Date() < limit {
+                if find(value, within: 0) == nil { return "ok" }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
+            return "FAILED still shown: \(value)"
+        case "reach":
+            // Until it is on screen, in whatever scrolls.
+            for turn in 0..<14 {
+                if let element = find(value, within: turn == 0 ? 1 : 0), element.isHittable { return "ok" }
+                scroller.swipeUp(velocity: .slow)
+            }
+            return "FAILED never reached: \(value)"
+        case "swipe":
+            switch value {
+            case "up": scroller.swipeUp()
+            case "down": scroller.swipeDown()
+            case "left": scroller.swipeLeft()
+            default: scroller.swipeRight()
+            }
+        case "alert":
+            let button = springboard.buttons[value]
+            guard button.waitForExistence(timeout: 8) else { return "FAILED no alert button \(value)" }
+            button.tap()
+        case "rotate":
+            XCUIDevice.shared.orientation = value == "landscape" ? .landscapeLeft : .portrait
+        case "shot":
+            do { try XCUIScreen.main.screenshot().pngRepresentation.write(to: root.appendingPathComponent("shots/\(value).png")) }
+            catch { return "FAILED \(error)" }
+        case "value":
+            guard let element = find(value, within: 4) else { return "FAILED not shown: \(value)" }
+            return String(describing: element.value ?? "")
+        case "enabled":
+            guard let element = find(value, within: 4) else { return "FAILED not shown: \(value)" }
+            return element.isEnabled ? "yes" : "no"
+        case "frame":
+            guard let element = find(value, within: 4) else { return "FAILED not shown: \(value)" }
+            return "\(element.frame)"
+        case "tree": return app.debugDescription
+        case "alerts": return springboard.alerts.debugDescription
+        case "quit": break
+        default: return "FAILED unknown command \(name)"
+        }
+        return "ok"
+    }
+
+    private var scroller: XCUIElement {
+        for query in [app.sheets, app.collectionViews, app.scrollViews, app.tables] {
+            let shown = query.allElementsBoundByIndex.filter { $0.isHittable }
+            if let last = shown.last { return last }
+        }
+        return app
+    }
+
+    /// The label or identifier, whole before part. The last match is the
+    /// frontmost one, because a sheet follows what it covers.
+    private func find(_ text: String, within limit: TimeInterval) -> XCUIElement? {
+        let whole = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR identifier == %@", text, text))
+        let part = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@ OR placeholderValue == %@", text, text, text))
+        let end = Date().addingTimeInterval(limit)
+        repeat {
+            for query in [whole, part] {
+                let matches = query.allElementsBoundByIndex
+                if let hit = matches.last(where: { $0.isHittable }) ?? matches.last { return hit }
+            }
+            if Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.15)) }
+        } while Date() < end
+        return nil
+    }
+
+    private func act(_ label: String, _ action: (XCUIElement) -> Void) -> String {
+        guard let element = find(label, within: 8) else { return "FAILED not shown: \(label)" }
+        guard element.isHittable else { return "FAILED covered or off screen: \(label)" }
+        action(element)
+        return "ok"
+    }
+}

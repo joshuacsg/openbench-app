@@ -1,0 +1,19 @@
+name: Driver
+options:
+  bundleIdPrefix: com.joshiee.fastport.rig
+targets:
+  Driver:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Driver.swift]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      TARGETED_DEVICE_FAMILY: "1,2"
+      SWIFT_VERSION: "5.0"
+schemes:
+  Driver:
+    build:
+      targets: {Driver: [test]}
+    test:
+      targets: [Driver]
