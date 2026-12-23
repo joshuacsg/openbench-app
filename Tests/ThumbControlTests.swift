@@ -15,6 +15,7 @@ private enum ThumbControlTests {
         testPadPlacement()
         testPadLayout()
         testMinimapCorner()
+        testNudgeCorner()
         print("Thumb control checks passed")
     }
 
@@ -230,6 +231,38 @@ private enum ThumbControlTests {
         }
         let strip = ThumbControlGeometry(pane: phone, edge: .right)!
         precondition(usual.intersects(strip.strip), "The usual corner would be covered")
+    }
+
+    /// Fit is lower left and Resize Mac to fit lower right. Neither hides under
+    /// Nudge or its open pad, and neither pushes them onto the strip.
+    static func testNudgeCorner() {
+        for width in [CGFloat(320), 374, 414, 651, 1024] {
+            for height in stride(from: CGFloat(177), through: 900, by: 1) {
+                let pane = CGSize(width: width, height: height)
+                for edge in [ThumbEdge.off, .left, .right] {
+                    let left = edge == .left
+                    // Resize Mac to fit is the wider of the two.
+                    let corner = CGRect(x: left ? 8 : width - 8 - 190, y: height - 52, width: 190, height: 44)
+                    let strip = ThumbControlGeometry(pane: pane, edge: edge)
+                    let side: CGFloat = NudgeCorner.besideStrip(pane: pane, taken: true) && strip != nil ? 80 : 24
+                    let button = CGRect(x: left ? side : width - side - 110,
+                                        y: height - 44 - NudgeCorner.bottom(pane: pane, height: 44, taken: true), width: 110, height: 44)
+                    precondition(!button.intersects(corner), "Nudge covers the corner button in \(pane), \(edge)")
+                    precondition(CGRect(origin: .zero, size: pane).contains(button))
+                    guard let layout = NudgePadLayout.fitting(pane: pane, insets: insets(pane, edge)) else { continue }
+                    let raised = NudgeCorner.bottom(pane: pane, height: layout.height, taken: true)
+                    var open = pad(layout, pane, edge)
+                    open.origin.y = height - raised - layout.height
+                    precondition(CGRect(origin: .zero, size: pane).contains(open))
+                    if height >= layout.height + 60 { precondition(!open.intersects(corner), "The pad covers it in \(pane)") }
+                    guard let strip else { continue }
+                    for control in [strip.strip, strip.button] {
+                        precondition(!control.intersects(button) && !control.intersects(open), "On the strip in \(pane), \(edge)")
+                    }
+                }
+            }
+        }
+        precondition(NudgeCorner.bottom(pane: CGSize(width: 374, height: 442), height: 44, taken: false) == NudgePadLayout.bottom)
     }
 
     static func testPadPlacement() {

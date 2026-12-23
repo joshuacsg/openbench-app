@@ -612,6 +612,7 @@ private struct ConnectionFeedback: View {
         .padding(22)
         .frame(maxWidth: 360)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
+        .keepsClear()
         .padding()
         .environment(\.colorScheme, .dark)
         .task(id: phase) {
@@ -768,7 +769,9 @@ struct StreamView: View {
 #else
         let visible = true
 #endif
-        return SpokenState(snapshot: .init(pillSession), visible: visible)
+        var snapshot = ConnectionAnnouncer.Snapshot(pillSession)
+        snapshot.held = holdShows
+        return SpokenState(snapshot: snapshot, visible: visible)
     }
 
     /// Restarted by every change, so only a state that lasts gets spoken.
@@ -1080,10 +1083,6 @@ struct StreamView: View {
             }
             .onChange(of: companion.viewOnly) { _, blocked in applyViewOnly(blocked) }
             .onChange(of: handoff.movedTo != nil) { _, away in applyMoved(away) }
-            .overlay(alignment: .top) { HandoffPrompt(handoff: handoff).padding(.top, topInset + 8) }
-            .overlay(alignment: .bottom) {
-                if pillSession.videoReady { HandoffMoved(handoff: handoff).padding(.bottom, 12) }
-            }
             .onChange(of: session.hostProvedPairing) { _, proved in
                 // The proof can be what finds this Mac's key.
                 if proved, companion.state == .unpaired, viewerPhase == .active { connectCompanion() }
@@ -1094,18 +1093,25 @@ struct StreamView: View {
             }
             .modifier(DisplayGuidance(guide: guide, companion: companion, scene: focusScene,
                                       conditions: startConditions))
-            .overlay(alignment: .top) {
+            .modifier(ViewerMessages(
+                companion: companion, sharingEnd: sharingEnd, clipboardUndo: clipboardUndo,
+                scene: messageScene,
+                topInset: compactChrome ? 56 : topInset + 8, input: inputSession) {
                 VStack(spacing: 8) {
                     // Trackpad mode has its own row for the bar, where notices would cover it.
                     if !monitorDrivesInput { RoomHoldBar(controller: external) }
-                    if monitorDrivesInput ? !external.room.state.engaged : session.videoReady {
+                    if messageScene.showsHandoff {
+                        if messageScene.moved { HandoffMoved(handoff: handoff) }
+                        else { HandoffPrompt(handoff: handoff) }
+                    }
+                    if !holdShows { deliveryBanner }
+                    if !holdShows, monitorDrivesInput ? !external.room.state.engaged : session.videoReady {
                         DisplayNotices(guide: guide, companion: companion, displays: session.availableDisplays,
                                        companionReachable: companion.reachable,
                                        follow: followHint, goBack: goBack)
                     }
                 }
-                .padding(.top, compactChrome ? 56 : topInset + 8)
-            }
+            })
             .onChange(of: companion.status.textFocused) { _, focused in
                 guard focused, profile.autoKeyboard, !showKeys, !presentingControls,
                       viewerPhase == .active, inputSession.acceptsNewInput else { return }
@@ -1115,35 +1121,18 @@ struct StreamView: View {
                 if open { companion.stopMedia() }
                 KeyClicks.shared.isMuted = open || companion.listening || companion.sharingMicrophone
             }
-            .overlay(alignment: .top) { deliveryBanner }
-            .overlay(alignment: .bottom) {
-                if clipboardUndo.offer != nil, !showPasteModal, pillSession.videoReady {
-                    ClipboardUndoBanner(undo: clipboardUndo.undo, dismiss: clipboardUndo.dismiss)
-                        .padding(.bottom, 14)
-                }
-            }
-            .overlay(alignment: .bottom) {
-                if companion.viewOnly, companion.notice == nil, pillSession.videoReady {
-                    ViewOnlyBanner().padding(.bottom, 12)
-                }
-            }
             .roomPreview(external)
-            .overlay(alignment: .bottom) {
-                if let notice = companion.notice, !showCompanion {
-                    Text(notice)
-                        .font(.callout.weight(.medium))
-                        .padding(12)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-                        .padding()
-                        .allowsHitTesting(false)
-                }
-            }
 #else
         streamingView
 #endif
     }
 
 #if canImport(UIKit)
+    private var messageScene: BottomMessage.Scene {
+        .init(held: holdShows, picture: pillSession.videoReady, composing: showPasteModal,
+              companionOpen: showCompanion, viewOnly: companion.viewOnly, moved: handoff.movedTo != nil)
+    }
+
     @ViewBuilder private var deliveryBanner: some View {
         if let item = reviewed.pending.item, item.state != .sending, !showPasteModal, pillSession.videoReady {
             DeliveryBanner(state: item.state, open: {
@@ -1151,7 +1140,6 @@ struct StreamView: View {
                 draftResumed = true
                 showPasteModal = true
             }, discard: reviewed.discard)
-            .padding(.top, topInset + 8)
         }
     }
 #endif
@@ -1571,10 +1559,12 @@ struct StreamView: View {
         } message: {
             Text("You're on a metered connection — this may use significant data.")
         }
-        .overlay(alignment: .bottom) {
+        .overlayPreferenceValue(ClearOfMessages.self) { clear in
+            InFreeSpace(clear: clear) {
             VStack(spacing: 8) {
             FileSavePanel(saver: macFiles.saver, items: $pendingPasteItems, mac: host.displayName,
                           connected: canTransfer, metered: session.isExpensivePath)
+                .keepsClear()
                 .padding(.horizontal, 12)
                 .padding(.bottom, pendingPasteItems.isEmpty ? 14 : 0)
             if !pendingPasteItems.isEmpty {
@@ -1588,9 +1578,11 @@ struct StreamView: View {
                         macFiles.saver.remove(item: item.id)
                     }
                 )
+                .keepsClear()
                 .padding(.horizontal, 12)
                 .padding(.bottom, 14)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             }
             }
         }
@@ -1598,6 +1590,7 @@ struct StreamView: View {
 #endif
         .allowsHitTesting(pillSession.pictureReady && heldSession == nil)
         .accessibilityHidden(!pillSession.pictureReady || heldSession != nil)
+        .dropsClear(!pillSession.pictureReady || heldSession != nil)
         // The gate is shut by now. Then let go of what was held.
         .onChange(of: heldSession == nil) { _, free in
             if !free { releaseInput() }
@@ -1609,10 +1602,11 @@ struct StreamView: View {
                     .transition(.opacity)
             }
         }
+#if !canImport(UIKit)
         .overlay(alignment: .bottom) {
             StaleInputHint(session: inputSession).id(ObjectIdentifier(inputSession))
         }
-#if canImport(UIKit)
+#else
         .background {
             TouchDownWatcher { [weak session, weak external] in
                 guard let session else { return }
@@ -1637,7 +1631,7 @@ struct StreamView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if viewOnly && pillSession.pictureReady { viewOnlyNotice }
+            if viewOnly && pillSession.pictureReady && heldSession == nil { viewOnlyNotice }
         }
         .task(id: spokenState) { await announce(spokenState) }
         // Opt out of SwiftUI keyboard avoidance: the soft keyboard
@@ -1672,9 +1666,13 @@ struct StreamView: View {
         }
         .padding(12)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .keepsClear()
         .padding()
         .environment(\.colorScheme, .dark)
     }
+
+    /// The hold card covers the picture. It comes before every other overlay.
+    private var holdShows: Bool { pillSession.pictureReady && heldSession != nil }
 
     /// The frozen session that stopped input: where input goes, or what is shown.
     private var heldSession: StreamSession? {
@@ -1864,6 +1862,7 @@ struct StreamView: View {
                 .buttonStyle(GlassButtonStyle())
                 .accessibilityLabel("Fit entire display")
                 .accessibilityValue(Text(viewportScale, format: .percent))
+                .keepsClear()
                 .padding(8)
             }
         }
@@ -1873,7 +1872,10 @@ struct StreamView: View {
                 ResizeToFitButton(companion: companion, request: adaptiveRequest)
                     .font(.subheadline.weight(.medium))
                     .buttonStyle(GlassButtonStyle())
+                    .keepsClear()
                     .padding(8)
+                    .onAppear { assist.resizeOffered = true }
+                    .onDisappear { assist.resizeOffered = false }
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -2294,9 +2296,8 @@ struct StreamView: View {
     /// Host-action cluster: space switch, Mission Control, Launchpad,
     /// trackpad mode, soft keyboard, paste, minimap. UIKit-only — the Mac
     /// viewer drives these through its real menu bar instead.
-    @ViewBuilder private var actionButtons: some View {
-        if !viewOnly { inputButtons }
-    }
+    /// Without input it still leads back, to the settings and to the overview.
+    @ViewBuilder private var actionButtons: some View { inputButtons }
 
     @ViewBuilder private var inputButtons: some View {
 #if canImport(UIKit)
@@ -2316,7 +2317,8 @@ struct StreamView: View {
         .buttonStyle(GlassButtonStyle())
         .accessibilityLabel("Controls")
 
-        ForEach(profile.toolbar.visible(monitorDrivesInput: monitorDrivesInput, keyboardUp: showKeyboard),
+        ForEach(profile.toolbar.visible(monitorDrivesInput: monitorDrivesInput, keyboardUp: showKeyboard,
+                                        watching: viewOnly),
                 id: \.self) { actionButton($0) }
 #endif
     }

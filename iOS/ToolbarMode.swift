@@ -88,6 +88,7 @@ struct FirstStreamHint: View {
         .environment(\.colorScheme, .dark)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityElement(children: .contain)
+        .keepsClear()
         .onAppear { input.onPress = dismiss }
         .onDisappear { input.onPress = nil }
     }

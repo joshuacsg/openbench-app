@@ -84,6 +84,22 @@ enum NudgePadLayout: Equatable {
     }
 }
 
+/// Fit and Resize Mac to fit sit in the lower corners. Nudge goes above the one
+/// that its corner holds, so both stay in reach.
+enum NudgeCorner {
+    static let raised: CGFloat = 52
+    /// Below this the strip's own button reaches down beside a raised one.
+    private static let tall: CGFloat = 464
+
+    static func bottom(pane: CGSize, height: CGFloat, taken: Bool) -> CGFloat {
+        taken && height + raised <= pane.height ? raised : NudgePadLayout.bottom
+    }
+
+    static func besideStrip(pane: CGSize, taken: Bool) -> Bool {
+        pane.height < (taken ? tall : NudgePadLayout.short)
+    }
+}
+
 #if os(iOS)
 import Combine
 import SwiftUI
@@ -106,6 +122,7 @@ final class InputAssist: ObservableObject {
     /// Controls that take touches over the picture, for the minimap to avoid.
     @Published var occupied: [CGRect] = []
     @Published var minimapOpen = false
+    @Published var resizeOffered = false
     @Published var trackpadGestures = false
 
     weak var picture: InputCaptureView?
@@ -255,6 +272,8 @@ struct OneHandOverlay: View {
         return prefersLeft ? (beside, 12) : (12, beside)
     }
     private var padLayout: NudgePadLayout? { NudgePadLayout.fitting(pane: size, insets: insets) }
+    /// Fit is lower left and Resize Mac to fit lower right, unless the overview is open.
+    private func taken(left: Bool) -> Bool { !assist.minimapOpen && (left ? zoomed : assist.resizeOffered) }
     private var showsNudge: Bool { preferences.nudge && !assist.pointerElsewhere && padLayout != nil }
     private var occupied: [CGRect] {
         (geometry.map { [$0.strip, $0.button] } ?? []) + (showsNudge ? [nudgeFrame] : [])
@@ -296,7 +315,8 @@ struct OneHandOverlay: View {
     }
 
     private func placement(current: Bool) -> Bool {
-        NudgePadPlacement.onLeft(pane: size, pad: padSize, inset: insets, bottom: NudgePadLayout.bottom,
+        NudgePadPlacement.onLeft(pane: size, pad: padSize, inset: insets,
+                                 bottom: NudgeCorner.bottom(pane: size, height: padSize.height, taken: taken(left: current)),
                                  pointer: cursor.position, preferred: prefersLeft, current: current)
     }
 
@@ -306,11 +326,13 @@ struct OneHandOverlay: View {
             nudgeFrame = frame
             if pad { padSize = frame.size }
         }
+        .keepsClear()
     }
 
     @ViewBuilder private func thumbControls(_ geometry: ThumbControlGeometry) -> some View {
         ThumbStrip(assist: assist)
             .frame(width: geometry.strip.width, height: geometry.strip.height)
+            .keepsClear()
             .background {
                 Capsule().fill(.ultraThinMaterial)
                     .overlay { Capsule().strokeBorder(.white.opacity(0.25)) }
@@ -335,6 +357,7 @@ struct OneHandOverlay: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .keepsClear()
         .disabled(assist.dragLocked)
         .opacity(assist.dragLocked ? 0.45 : 1)
         .accessibilityLabel(secondary.armed ? Text("Tap to right-click") : Text("Right-click"))
@@ -359,9 +382,10 @@ struct OneHandOverlay: View {
 
     @ViewBuilder private func nudgeControls(_ layout: NudgePadLayout) -> some View {
         if nudge.isOpen {
+            let bottom = NudgeCorner.bottom(pane: size, height: layout.height, taken: taken(left: padOnLeft))
             VStack(alignment: padOnLeft ? .leading : .trailing, spacing: 8) {
                 // The minimap moves away from the pad, often to where this would be.
-                if directTouch, !assist.minimapOpen, layout.height + 60 <= size.height {
+                if directTouch, !assist.minimapOpen, layout.height + bottom + 52 <= size.height {
                     Text("Tap to aim, then press Click.")
                         .font(.footnote.weight(.medium)).foregroundStyle(.white)
                         .padding(.horizontal, 10).padding(.vertical, 6)
@@ -371,9 +395,11 @@ struct OneHandOverlay: View {
                 measured(NudgePad(nudge: nudge, layout: layout, dragLocked: assist.dragLocked,
                                   drop: assist.drop, applySettings: applySettings), pad: true)
             }
-            .padding(.leading, insets.left).padding(.trailing, insets.right).padding(.bottom, NudgePadLayout.bottom)
+            .padding(.leading, insets.left).padding(.trailing, insets.right).padding(.bottom, bottom)
             .frame(width: size.width, height: size.height, alignment: padOnLeft ? .bottomLeading : .bottomTrailing)
         } else {
+            let taken = taken(left: prefersLeft)
+            let beside = NudgeCorner.besideStrip(pane: size, taken: taken)
             measured(Button { nudge.open(on: input, center: center()) } label: {
                 Label("Nudge", systemImage: "dpad")
                     .font(.subheadline.weight(.medium))
@@ -384,10 +410,9 @@ struct OneHandOverlay: View {
             }, pad: false)
             .buttonStyle(.plain)
             .foregroundStyle(.white)
-            // The Fit button owns the lower left corner while zoomed.
-            .padding(.bottom, prefersLeft && zoomed ? 52 : 8)
-            .padding(.leading, max(ThumbControlGeometry.inset, size.height < NudgePadLayout.short ? insets.left : 0))
-            .padding(.trailing, max(ThumbControlGeometry.inset, size.height < NudgePadLayout.short ? insets.right : 0))
+            .padding(.bottom, NudgeCorner.bottom(pane: size, height: 44, taken: taken))
+            .padding(.leading, max(ThumbControlGeometry.inset, beside ? insets.left : 0))
+            .padding(.trailing, max(ThumbControlGeometry.inset, beside ? insets.right : 0))
             .frame(width: size.width, height: size.height, alignment: prefersLeft ? .bottomLeading : .bottomTrailing)
         }
     }

@@ -24,12 +24,18 @@ extension NarrationTake: Transferable {
 /// controls are collapsed or the session has closed.
 struct NarrationOverlay: ViewModifier {
     @ObservedObject private var recorder = NarrationRecorder.shared
+    @State private var frame = CGRect.zero
 
     func body(content: Content) -> some View {
         content
-            .overlay(alignment: .bottom) {
+            .environment(\.narrationFrame, recorder.isOnScreen ? frame : .zero)
+            .overlayPreferenceValue(ClearOfMessages.self) { clear in
                 if recorder.isOnScreen {
-                    NarrationPanel(recorder: recorder).padding(12)
+                    // With no room left it goes to the top, away from the cards' buttons.
+                    InFreeSpace(clear: clear, width: 444, fallback: .top) {
+                        NarrationPanel(recorder: recorder).padding(12)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+                    }
                 }
             }
             // Locking the viewer removes this view and its Stop button.

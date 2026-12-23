@@ -44,8 +44,15 @@ struct ToolbarLayout: Equatable {
 
     /// What the bar holds right now. The keyboard's button returns while the
     /// keyboard is up, because a focused Mac text field can open it by itself.
-    func visible(monitorDrivesInput: Bool, keyboardUp: Bool) -> [ViewerToolbarItem] {
+    /// `watching` is a Mac that couldn't be verified: nothing that needs input,
+    /// but always the overview, which is then the only way to zoom.
+    func visible(monitorDrivesInput: Bool, keyboardUp: Bool, watching: Bool = false) -> [ViewerToolbarItem] {
         var items = shown
+        if watching {
+            items.removeAll { $0.actsOnMac || $0 == .pointerMode }
+            if !items.contains(.overview) { items.append(.overview) }
+            return items.filter { !monitorDrivesInput || !$0.needsPicture }
+        }
         if keyboardUp && !items.contains(.systemKeyboard) { items.append(.systemKeyboard) }
         return items.filter { !monitorDrivesInput || !$0.needsPicture }
     }

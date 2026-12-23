@@ -12,6 +12,7 @@ struct PictureHoldCard: View {
     @State private var armed = false
     @State private var announced = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.narrationFrame) private var narration
 
     private var ready: Bool { session.inputHold == .ready }
     private var checking: Bool { session.inputHold == .checking }
@@ -25,6 +26,8 @@ struct PictureHoldCard: View {
                 card
                 ScrollView { card }
             }
+            // Stop stays above the card while a take records.
+            .padding(.top, narration.height)
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: ready)
         .onAppear { announce("Picture paused. Input stopped.") }
@@ -74,6 +77,7 @@ struct PictureHoldCard: View {
         .padding(22)
         .frame(maxWidth: 360)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
+        .keepsClear()
         .padding()
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)

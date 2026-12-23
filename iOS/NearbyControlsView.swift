@@ -433,6 +433,7 @@ struct MacAccessPanels: ViewModifier {
                     SelectionPanel(model: selection)
                 }
             }
+            .keepsClear()
             .padding(.top, high ? topInset : 0)
             .transition(reduceMotion ? .opacity : .move(edge: high ? .top : .bottom).combined(with: .opacity))
         }

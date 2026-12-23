@@ -175,6 +175,7 @@ struct MinimapView: View {
                 .overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(.white.opacity(0.15)) }
                 .environment(\.colorScheme, .dark)
                 .shadow(color: .black.opacity(0.2), radius: 7, y: 3)
+                .keepsClear()
                 .position(position)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: home)
             }

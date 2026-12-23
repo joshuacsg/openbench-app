@@ -21,7 +21,7 @@ grep -q 'static func dismantleUIView' "$work/Representable.swift"
 catalyst Shared/{InputManager,DragCancel,ServiceBrowser,CompanionLink,HostIdentity,ScreenCoverMessage,MicrophoneSetupMessage}.swift \
     Shared/KeyboardLayoutMap.swift iOS/{KeyboardLanguage,ViewerKeyboardLayout}.swift \
     iOS/{ViewerAudio,ViewerCompanion,ViewerProfile,ToolbarLayout,ToolbarMode,ToolbarEditor,KeyClicks,TouchInputManager,PointerNudge,OneHandControls}.swift \
-    iOS/{AudioDesk,ScreenCoverControl,MicrophoneSetupNote,ViewReference}.swift \
+    iOS/{AudioDesk,ScreenCoverControl,MicrophoneSetupNote,ViewReference}.swift Shared/Views/OverlaySpace.swift \
     "$work/Representable.swift" Tests/InputRoutingTests.swift -o "$work/InputRouting"
 "$work/InputRouting"
 

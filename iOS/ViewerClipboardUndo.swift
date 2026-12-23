@@ -66,6 +66,5 @@ struct ClipboardUndoBanner: View {
         .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 6)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
         .padding(.horizontal, 12)
-        .onAppear { UIAccessibility.post(notification: .announcement, argument: String(localized: "Copied to Mac")) }
     }
 }

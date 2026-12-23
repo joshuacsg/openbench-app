@@ -93,15 +93,19 @@ private struct SharingEndNotice: ViewModifier {
             .onChange(of: companion.ready) { _, ready in if ready { sharingEnd.watch(companion) } }
             // Without this the viewer keeps dialing a Mac that won't answer.
             .onChange(of: sharingEnd.ended) { _, ended in if ended { disconnect() } }
-            .overlay(alignment: .bottom) {
-                if sharingEnd.ended {
-                    notice(Text("Sharing ended. The Mac’s owner set a time limit."))
-                } else if let banner = sharingEnd.banner {
-                    notice(Text(verbatim: banner))
-                        // The companion's own notice sits in the same place.
-                        .padding(.bottom, companion.notice == nil ? 0 : 64)
-                }
-            }
+    }
+}
+
+/// The warning, or why the session ended. `ViewerMessages` finds its place.
+struct SharingEndBanner: View {
+    @ObservedObject var sharingEnd: SharingEnd
+
+    var body: some View {
+        if sharingEnd.ended {
+            notice(Text("Sharing ended. The Mac’s owner set a time limit."))
+        } else if let banner = sharingEnd.banner {
+            notice(Text(verbatim: banner))
+        }
     }
 
     private func notice(_ text: Text) -> some View {
@@ -111,7 +115,7 @@ private struct SharingEndNotice: ViewModifier {
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .padding(12)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-            .padding()
+            .padding(.horizontal, 12)
             .allowsHitTesting(false)
     }
 }

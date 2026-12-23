@@ -10,8 +10,8 @@ private struct Player {
     var log: [Announcer.Announcement] = []
     var heard: [Message] { log.map(\.message) }
 
-    mutating func hold(_ phase: Announcer.Phase, _ attempt: Int = 0, for duration: TimeInterval = 2) {
-        announcer.observe(.init(phase: phase, attempt: attempt), at: now)
+    mutating func hold(_ phase: Announcer.Phase, _ attempt: Int = 0, for duration: TimeInterval = 2, held: Bool = false) {
+        announcer.observe(.init(phase: phase, attempt: attempt, held: held), at: now)
         if duration >= Announcer.settleTime {
             if let next = announcer.settle(at: now + Announcer.settleTime) { log.append(next) }
             // A redraw may ask again. It must not repeat anything.
@@ -31,9 +31,10 @@ private enum ConnectionAnnouncerTests {
         identity()
         failures()
         secondLoss()
+        inputHold()
         background()
         try languages()
-        print("Connection announcements passed (session, debounce, gaps, identity, failures, languages)")
+        print("Connection announcements passed (session, debounce, gaps, identity, failures, input holds, languages)")
     }
 
     static func session() {
@@ -58,6 +59,43 @@ private enum ConnectionAnnouncerTests {
         player.hold(.retrying, 1)
         player.hold(.picture)
         precondition(player.heard.suffix(2) == [.lost, .reconnected])
+    }
+
+    /// The hold card speaks for itself, and the controls behind it are hidden.
+    static func inputHold() {
+        for returning in [Announcer.Phase.picture, .viewOnly] {
+            var player = Player()
+            player.hold(.connecting)
+            player.hold(.picture, for: 60)
+            player.hold(.picture, for: 4, held: true)
+            player.hold(.retrying, 1, for: 5)
+            player.hold(.connecting, 1)
+            player.hold(.waiting, for: 0.2)
+            player.log = []
+            player.hold(returning, for: 30, held: true)
+            precondition(player.log.isEmpty, "spoke or moved focus over the hold card: \(player.log)")
+            player.hold(returning, for: 30)
+            precondition(player.log.isEmpty, "Resume was announced twice: \(player.log)")
+        }
+        // Freezing and resuming without an outage is the card's news too.
+        var player = Player()
+        player.hold(.picture)
+        player.log = []
+        for _ in 0..<3 {
+            player.hold(.picture, for: 8, held: true)
+            player.hold(.picture, for: 8)
+        }
+        precondition(player.log.isEmpty, "\(player.heard)")
+        // The next loss is still urgent, and an outage without a hold still ends aloud.
+        player.hold(.retrying, 1)
+        player.hold(.picture)
+        precondition(player.log.map(\.message) == [.lost, .reconnected] && player.log.map(\.focus) == [.card, .controls])
+        // A hold that ended while the picture was away leaves the return to be spoken.
+        player.log = []
+        player.hold(.picture, held: true)
+        player.hold(.retrying, 1)
+        player.hold(.picture)
+        precondition(player.heard == [.lost, .reconnected], "\(player.heard)")
     }
 
     static func rapidChanges() {

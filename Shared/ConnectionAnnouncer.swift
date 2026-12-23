@@ -11,6 +11,8 @@ struct ConnectionAnnouncer {
     struct Snapshot: Equatable, Sendable {
         var phase: Phase
         var attempt = 0
+        /// The hold card is up. It speaks for itself and hides the controls.
+        var held = false
     }
 
     enum Message: CaseIterable, Equatable, Sendable {
@@ -87,6 +89,7 @@ struct ConnectionAnnouncer {
     mutating func settle(at now: TimeInterval) -> Announcement? {
         guard let current, current != settled, now - changed >= Self.settleTime - 0.001 else { return nil }
         let before = settled?.phase
+        let released = settled?.held == true && before == current.phase
         settled = current
         let fresh = before != current.phase
         switch current.phase {
@@ -118,6 +121,7 @@ struct ConnectionAnnouncer {
             saidWaiting = true
             return .init(message: .waiting)
         case .viewOnly:
+            if current.held { return nil }
             return fresh ? .init(message: .viewOnly, focus: .controls) : nil
         case .picture:
             defer {
@@ -126,6 +130,8 @@ struct ConnectionAnnouncer {
                 recovering = false
                 (outage, saidOutage, saidStillTrying) = (false, false, false)
             }
+            // Resume is the person's own act, so its end is not news either.
+            if current.held || released { return nil }
             if before == .viewOnly { return .init(message: .verified) }
             if recovering { return .init(message: .reconnected, focus: .controls) }
             if let pictureLost, changed - pictureLost <= Self.shortGap { return nil }

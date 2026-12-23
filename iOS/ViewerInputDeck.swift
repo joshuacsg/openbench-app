@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Keep enough of the desktop visible to act on while typing. On short

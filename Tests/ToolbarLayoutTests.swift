@@ -63,6 +63,17 @@ enum ToolbarLayoutTests {
                      == [.systemKeyboard, .send, .shortcuts, .narration, .previousSpace, .nextSpace, .missionControl, .launchpad])
         precondition(standard.shown == all)
 
+        // Watching a Mac that couldn't be verified: nothing that needs input, and
+        // always the overview, whatever the person hid.
+        precondition(standard.visible(monitorDrivesInput: false, keyboardUp: false, watching: true) == [.narration, .overview])
+        for bits in 0..<(1 << all.count) {
+            var custom = standard
+            for (index, item) in all.enumerated() where bits & (1 << index) != 0 { custom.setHidden(item, true) }
+            let watching = custom.visible(monitorDrivesInput: false, keyboardUp: bits.isMultiple(of: 2), watching: true)
+            precondition(watching.contains(.overview) && Set(watching).isSubset(of: [.narration, .overview]))
+            precondition(watching.contains(.narration) == custom.shown.contains(.narration) && watching.count <= 2)
+        }
+
         var random = SystemRandomNumberGenerator()
         layout = ToolbarLayout(shown: ["future"] + all.map(\.rawValue), hidden: [String]())
         for _ in 0..<1000 {

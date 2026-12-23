@@ -259,6 +259,9 @@
 		10FC54D103A3619CCA72684D /* KeyboardLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE05D0428B6408826354492F /* KeyboardLanguage.swift */; };
 		48F2F9132E6CD2BDB0AD1120 /* ReviewDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8A5B3E5A0B0D848BAA5E2C4 /* ReviewDictation.swift */; };
 		0DADE1058389A582E345ED49 /* ViewerKeyboardLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC3D2E9906D72A4E81C70D62 /* ViewerKeyboardLayout.swift */; };
+		6582D4A7E8989B44E1ACF96D /* OverlaySpace.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC2526FE3DE3896E29DED7A7 /* OverlaySpace.swift */; };
+		11BC83C66367C7750B96BAF0 /* OverlaySpace.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC2526FE3DE3896E29DED7A7 /* OverlaySpace.swift */; };
+		A0E2D529A4337C0AB95002AC /* ViewerMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83B133F068E71BC6C0846AB2 /* ViewerMessages.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -519,6 +522,8 @@
 		DE05D0428B6408826354492F /* KeyboardLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/KeyboardLanguage.swift"; sourceTree = SOURCE_ROOT; };
 		B8A5B3E5A0B0D848BAA5E2C4 /* ReviewDictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ReviewDictation.swift"; sourceTree = SOURCE_ROOT; };
 		BC3D2E9906D72A4E81C70D62 /* ViewerKeyboardLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerKeyboardLayout.swift"; sourceTree = SOURCE_ROOT; };
+		CC2526FE3DE3896E29DED7A7 /* OverlaySpace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/Views/OverlaySpace.swift"; sourceTree = SOURCE_ROOT; };
+		83B133F068E71BC6C0846AB2 /* ViewerMessages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerMessages.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -536,6 +541,7 @@
 				16BBEAEDF62F67BFC35E21EC /* PictureHoldCard.swift */,
 				53C78F13783AE81ECA992870 /* DeliveryBanner.swift */,
 				A49094C54AF954EA8BB63FBB /* DictationHistoryView.swift */,
+				CC2526FE3DE3896E29DED7A7 /* OverlaySpace.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -651,6 +657,7 @@
 				DE05D0428B6408826354492F /* KeyboardLanguage.swift */,
 				B8A5B3E5A0B0D848BAA5E2C4 /* ReviewDictation.swift */,
 				BC3D2E9906D72A4E81C70D62 /* ViewerKeyboardLayout.swift */,
+				83B133F068E71BC6C0846AB2 /* ViewerMessages.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -1125,6 +1132,8 @@
 				10FC54D103A3619CCA72684D /* KeyboardLanguage.swift in Sources */,
 				48F2F9132E6CD2BDB0AD1120 /* ReviewDictation.swift in Sources */,
 				0DADE1058389A582E345ED49 /* ViewerKeyboardLayout.swift in Sources */,
+				6582D4A7E8989B44E1ACF96D /* OverlaySpace.swift in Sources */,
+				A0E2D529A4337C0AB95002AC /* ViewerMessages.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1159,6 +1168,7 @@
 				F5FB39B5D5AA13BFBD4D3CA8 /* ViewerAuth.swift in Sources */,
 				AE9B58B7278BBCC3D6BB6661 /* ConnectionRoute.swift in Sources */,
 				669CF7619AA2633D6810DA85 /* FailureStage.swift in Sources */,
+				11BC83C66367C7750B96BAF0 /* OverlaySpace.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
