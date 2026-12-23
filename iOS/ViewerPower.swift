@@ -4,7 +4,7 @@ import SwiftUI
 /// Nothing here repeats a request.
 @MainActor
 final class ViewerPower: ObservableObject {
-    enum Outcome: Equatable { case asking, requested, confirmed, failed, refused, tooSoon, notSent, stale, viewOnly, noAnswer }
+    enum Outcome: Equatable { case asking, requested, failed, refused, tooSoon, notSent, stale, viewOnly, noAnswer }
 
     struct Report: Equatable {
         let action: PowerAction
@@ -98,11 +98,12 @@ final class ViewerPower: ObservableObject {
         case .state(let id, let state):
             guard let current, current.id == id else { return }
             switch state {
+            // Nothing can confirm a lock, so this is all there is to wait for.
+            case .requested where current.action == .lock: finish(.requested)
             case .requested:
                 show(current.action, .requested)
-                if current.action == .sleep { sleepUntil = .now.advanced(by: sleepLimit) }
-                expect(id, within: current.action == .sleep ? sleepLimit : patience, else: .noAnswer)
-            case .confirmed: finish(.confirmed)
+                sleepUntil = .now.advanced(by: sleepLimit)
+                expect(id, within: sleepLimit, else: .noAnswer)
             case .failed: finish(.failed)
             case .refused: finish(.refused)
             case .tooSoon: finish(.tooSoon)
@@ -146,9 +147,9 @@ final class ViewerPower: ObservableObject {
         hiding = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(10)) } catch { return }
             self?.banner = nil
-            // Someone may unlock the Mac or end View only, so don't keep saying
-            // so. A problem stays until the next request.
-            if outcome == .confirmed || outcome == .viewOnly { self?.report = nil }
+            // The owner may end View only, so don't keep saying so. Anything to
+            // check stays until the next request.
+            if outcome == .viewOnly { self?.report = nil }
         }
     }
 }
@@ -157,13 +158,12 @@ extension ViewerPower.Report {
     var message: String {
         switch (outcome, action) {
         case (.asking, _): String(localized: "Asking the Mac…")
-        case (.requested, .lock): String(localized: "Lock requested")
-        case (.requested, .sleep), (.confirmed, .sleep): String(localized: "Sleep requested")
-        case (.confirmed, .lock): String(localized: "Mac locked")
-        case (.failed, .lock), (.noAnswer, .lock):
-            String(localized: "The Mac didn’t confirm it locked. Check it before you leave.")
+        case (.requested, .lock):
+            String(localized: "Lock requested. FastPort can’t confirm that the Mac locked. Check it before you leave.")
+        case (.requested, .sleep): String(localized: "Sleep requested")
+        case (.failed, .lock): String(localized: "The Mac didn’t confirm it locked. Check it before you leave.")
         case (.failed, .sleep): String(localized: "The Mac stayed awake.")
-        case (.noAnswer, .sleep): String(localized: "The Mac didn’t answer. Check it before you leave.")
+        case (.noAnswer, _): String(localized: "The Mac didn’t answer. Check it before you leave.")
         case (.refused, _): String(localized: "This Mac doesn’t allow that.")
         case (.tooSoon, _): String(localized: "Not sent. Wait a few seconds, then try again.")
         case (.notSent, _): String(localized: "Not sent. The Mac couldn’t be reached in time.")
@@ -173,9 +173,8 @@ extension ViewerPower.Report {
     }
 
     var symbol: String {
-        switch outcome {
-        case .asking, .requested: "clock"
-        case .confirmed: "lock.fill"
+        switch (outcome, action) {
+        case (.asking, _), (.requested, .sleep): "clock"
         default: "exclamationmark.triangle"
         }
     }

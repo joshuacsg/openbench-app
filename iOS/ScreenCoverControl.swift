@@ -38,7 +38,7 @@ final class ScreenCoverModel: ObservableObject {
         case .local: return String(localized: "Restored at the Mac.")
         case .displaysChanged: return String(localized: "The Mac’s displays changed, so its screens are visible again.")
         case .sleep: return String(localized: "The Mac’s screens slept or woke, so the covers came off.")
-        case .session: return String(localized: "The Mac was locked or switched user, so the covers came off.")
+        case .session: return String(localized: "The Mac’s session changed, so the covers came off.")
         case .timeLimit: return String(localized: "The covers reached their one-hour limit and came off.")
         case .turnedOff, .notAllowed: return String(localized: "Screen covers are turned off on the Mac.")
         case .accessibility: return String(localized: "Allow Accessibility for the host first.")

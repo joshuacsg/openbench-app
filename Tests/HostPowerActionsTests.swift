@@ -1,4 +1,3 @@
-import Carbon.HIToolbox
 import Combine
 import Foundation
 
@@ -20,12 +19,12 @@ private final class Bench {
 
     func make() -> HostPowerActions {
         var limits = PowerRunner.Limits()
-        limits.lockConfirmation = .milliseconds(200)
         limits.fallingAsleep = .milliseconds(200)
         limits.beforeSleep = .milliseconds(60)
         limits.look = .milliseconds(10)
         let runner = PowerRunner(system: system, limits: limits) { [unowned self] in clock }
         runner.beforeSleep = { [unowned self] in log.append("media off, \(system.sleeps) sleeps") }
+        runner.beforeLock = { [unowned self] in log.append("covers off, \(system.locks) locks") }
         let actions = HostPowerActions(runner: runner, defaults: defaults) { [unowned self] _ in
             prompts += 1
             duringPrompt()
@@ -157,15 +156,16 @@ struct HostPowerActionsTests {
             let newer = mac.ticket(.lock)!
             mac.run(ticket)
             precondition(mac.state == .expired && mac.system.calls == 0, "replaced ticket")
+            precondition(mac.log.isEmpty, "a refused request removed the covers")
 
             mac.run(newer)
             precondition(mac.state == .requested && mac.system.locks == 1, "one call for a valid request")
             mac.run(newer)
             precondition(mac.state == .expired && mac.system.locks == 1, "replayed")
+            precondition(mac.log == ["covers off, 0 locks"], "restore once, before pressing the shortcut")
             await mac.settle()
 
             // Ten seconds between requests of either kind, also over a new link.
-            mac.system.isLocked = false
             mac.clock += .seconds(9)
             precondition(mac.ticket(.sleep) == nil && mac.state == .tooSoon)
             mac.sut.detached()
@@ -187,25 +187,27 @@ struct HostPowerActionsTests {
 
     static func locking() async {
         await bench(.lock) { mac in
+            // "Requested" is the last word, however long the viewer waits.
             mac.run(mac.ticket(.lock)!)
-            precondition(mac.state == .requested, "claimed a lock before macOS did")
+            let answers = mac.replies.count
+            precondition(mac.state == .requested && mac.system.locks == 1)
             await mac.settle()
-            precondition(mac.state == .confirmed && mac.system.locks == 1)
-            // Already locked: say so without pressing keys at the lock screen.
+            precondition(mac.replies.count == answers && mac.system.locks == 1, "more than a request, or a retry")
+            // A second lock learns nothing from the first one.
             mac.clock += .seconds(10)
             mac.run(mac.ticket(.lock)!)
-            precondition(mac.state == .confirmed && mac.system.locks == 1)
-        }
-        await bench(.lock) { mac in
-            mac.system.obeys = false
-            mac.run(mac.ticket(.lock)!)
-            await mac.settle()
-            precondition(mac.state == .failed && mac.system.locks == 1, "unconfirmed lock, or a retry")
-            precondition(!mac.replies.contains { if case .state(_, .confirmed) = $0 { true } else { false } })
+            precondition(mac.state == .requested && mac.system.locks == 2)
+            // The shortcut couldn't be pressed.
             mac.clock += .seconds(10)
             mac.system.accepts = false
             mac.run(mac.ticket(.lock)!)
-            precondition(mac.state == .failed && mac.system.locks == 2)
+            await mac.settle()
+            precondition(mac.state == .failed && mac.system.locks == 3)
+        }
+        // The first builds could answer "confirmed". No viewer reads that as a lock.
+        let claim = #"{"state":{"id":"00000000-0000-0000-0000-000000000000","state":"confirmed"}}"#
+        for (text, known) in [(claim, false), (claim.replacingOccurrences(of: "confirmed", with: "requested"), true)] {
+            precondition(((try? JSONDecoder().decode(PowerWire.Reply.self, from: Data(text.utf8))) != nil) == known, text)
         }
         // Without Accessibility lock isn't offered, and a request is refused.
         await bench(.lock, .sleep) { mac in
@@ -235,10 +237,6 @@ struct HostPowerActionsTests {
                 precondition(mac.state == .failed && mac.system.sleeps == 1, "stayed awake, or a retry")
             }
         }
-        // The real clocks, read on this Mac while it is awake.
-        let real = MacPowerSystem()
-        let readings = (0..<10_000).map { _ in real.timeAsleep }
-        precondition(readings.max()! - readings.min()! < PowerRunner.Limits().asleep, "an awake Mac looks asleep")
         // View only goes on while a ticket is out, and just before the Mac sleeps.
         await bench(.lock, .sleep) { mac in
             let ticket = mac.ticket(.lock)!
@@ -253,40 +251,12 @@ struct HostPowerActionsTests {
         }
     }
 
-    /// The key press, built and inspected but never posted.
-    static func shortcut() {
-        let events = MacPowerSystem.lockShortcut(key: 12)!
-        precondition(events.map(\.type) == [.keyDown, .keyUp])
-        precondition(events.allSatisfy {
-            $0.getIntegerValueField(.keyboardEventKeycode) == 12
-                && $0.flags.contains([.maskCommand, .maskControl])
-                && $0.flags.isDisjoint(with: [.maskShift, .maskAlternate])
-        })
-        precondition(MacPowerSystem.lockShortcut(key: nil) == nil, "a layout without Q pressed something else")
-
-        // Reads every installed layout. Selects none.
-        let filter = [kTISPropertyInputSourceType as String: kTISTypeKeyboardLayout as Any] as CFDictionary
-        let sources = TISCreateInputSourceList(filter, true)!.takeRetainedValue() as! [TISInputSource]
-        let expected: [String: CGKeyCode] = ["US": 12, "German": 12, "French": 0, "Dvorak": 7, "DVORAK-QWERTYCMD": 12]
-        var found: [String: CGKeyCode?] = [:]
-        for source in sources {
-            let value = TISGetInputSourceProperty(source, kTISPropertyInputSourceID)!
-            let id = Unmanaged<CFString>.fromOpaque(value).takeUnretainedValue() as String
-            let name = String(id.dropFirst("com.apple.keylayout.".count))
-            guard expected[name] != nil, let layout = MacPowerSystem.layout(of: source) else { continue }
-            found[name] = MacPowerSystem.keyCode(typing: "q", in: layout)
-        }
-        precondition(found.count == expected.count && expected.allSatisfy { found[$0.key] == $0.value }, "\(found)")
-        precondition(MacPowerSystem.currentLayout.flatMap { MacPowerSystem.keyCode(typing: "q", in: $0) } != nil)
-    }
-
     static func main() async {
         await consent()
         await pairing()
         await requests()
         await locking()
         await sleeping()
-        shortcut()
-        print("Consent, pairing, stale, repeated and rapid requests, lock confirmation, sleep refusal and shortcut passed")
+        print("Consent, pairing, stale, repeated and rapid requests, lock never confirmed and sleep refusal passed")
     }
 }

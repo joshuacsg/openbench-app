@@ -20302,61 +20302,61 @@
         }
       }
     },
-    "Lock requested" : {
+    "Lock requested. FastPort can’t confirm that the Mac locked. Check it before you leave." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sperren angefordert"
+            "value" : "Sperren angefordert. FastPort kann nicht bestätigen, dass der Mac gesperrt wurde. Prüfe ihn, bevor du gehst."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lock requested"
+            "value" : "Lock requested. FastPort can’t confirm that the Mac locked. Check it before you leave."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bloqueo solicitado"
+            "value" : "Bloqueo solicitado. FastPort no puede confirmar que el Mac se haya bloqueado. Revísalo antes de irte."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verrouillage demandé"
+            "value" : "Verrouillage demandé. FastPort ne peut pas confirmer que le Mac s’est verrouillé. Vérifiez-le avant de partir."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "लॉक करने का अनुरोध किया गया"
+            "value" : "लॉक करने का अनुरोध किया गया। FastPort इसकी पुष्टि नहीं कर सकता कि Mac लॉक हुआ। जाने से पहले उसे देख लें।"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Blocco richiesto"
+            "value" : "Blocco richiesto. FastPort non può confermare che il Mac si sia bloccato. Controllalo prima di andartene."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ロックを要求しました"
+            "value" : "ロックを要求しました。Macがロックされたかどうかは、FastPortでは確認できません。離れる前にMacを確認してください。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bloqueio solicitado"
+            "value" : "Bloqueio solicitado. O FastPort não pode confirmar que o Mac foi bloqueado. Confira antes de sair."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已请求锁定"
+            "value" : "已请求锁定。FastPort 无法确认 Mac 是否已锁定。离开前请检查。"
           }
         }
       }
@@ -20829,65 +20829,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac 按键"
-          }
-        }
-      }
-    },
-    "Mac locked" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac gesperrt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac locked"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac bloqueado"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac verrouillé"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac लॉक हो गया"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac bloccato"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macがロックされました"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac bloqueado"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac 已锁定"
           }
         }
       }
@@ -40598,65 +40539,6 @@
         }
       }
     },
-    "The Mac was locked or switched user, so the covers came off." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Mac wurde gesperrt oder der Benutzer gewechselt. Die Abdeckung wurde entfernt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The Mac was locked or switched user, so the covers came off."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El Mac se bloqueó o cambió de usuario, así que se quitó la cubierta."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le Mac a été verrouillé ou a changé d’utilisateur. Le cache a été retiré."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac लॉक हुआ या यूज़र बदला, इसलिए आवरण हट गया।"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il Mac è stato bloccato o ha cambiato utente, quindi la copertura è stata rimossa."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macがロックされたか、ユーザが切り替わったため、覆いが外れました。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O Mac foi bloqueado ou mudou de usuário, e a cobertura foi removida."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac 已锁定或切换了用户，遮盖已移除。"
-          }
-        }
-      }
-    },
     "The Mac was reached, but no picture arrived." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -41125,6 +41007,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac 的屏幕进入睡眠或被唤醒，遮盖已移除。"
+          }
+        }
+      }
+    },
+    "The Mac’s session changed, so the covers came off." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Sitzung auf dem Mac hat sich geändert. Die Bildschirme sind wieder sichtbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac’s session changed, so the covers came off."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sesión del Mac cambió y las pantallas volvieron a mostrarse."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La session du Mac a changé. Les écrans sont de nouveau visibles."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac का सत्र बदल गया, इसलिए स्क्रीन से कवर हटा दिए गए।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sessione del Mac è cambiata e gli schermi sono di nuovo visibili."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macのセッションが変わったため、画面のカバーを解除しました。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A sessão do Mac mudou e as telas voltaram a ficar visíveis."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 会话已更改，屏幕遮罩已移除。"
           }
         }
       }

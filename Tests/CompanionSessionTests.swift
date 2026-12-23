@@ -538,7 +538,6 @@ private final class CompanionSessionTests {
         let defaults = Foundation.UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         var limits = PowerRunner.Limits()
-        limits.lockConfirmation = .milliseconds(300)
         limits.fallingAsleep = .milliseconds(300)
         limits.beforeSleep = .milliseconds(100)
         let runner = PowerRunner(system: mac, limits: limits) { [unowned self] in .now.advanced(by: powerClock) }
@@ -585,20 +584,24 @@ private final class CompanionSessionTests {
         outcomes = []
         phone.perform(.lock)
         phone.perform(.lock)
-        try await wait("locked") { !phone.busy }
-        try check(outcomes == [.asking, .requested, .confirmed] && mac.locks == 1 && asked == 4,
+        try await wait("the only answer to a lock") { !phone.busy }
+        try check(outcomes == [.asking, .requested] && mac.locks == 1 && asked == 4,
                   "lock \(outcomes), \(mac.locks) calls, \(asked) packets")
+        // It says so everywhere, and nothing looks like a locked Mac.
+        let unproven = "Lock requested. FastPort can’t confirm that the Mac locked. Check it before you leave."
+        try check(phone.report?.message == unproven && phone.banner == unproven && phone.report?.symbol != "lock.fill" &&
+                  UIAccessibility.announcements.last == unproven, "claimed a lock")
         phone.perform(.lock)
         try await wait("pace") { !phone.busy }
         try check(outcomes.last == .tooSoon && mac.locks == 1 && asked == 5, "ignored the pace")
 
-        // The link goes before the Mac can confirm.
-        mac.isLocked = false
+        // The link goes before the Mac can answer.
+        mac.onLock = { [unowned self] in viewer.pause() }
         mac.obeys = false
         powerClock += .seconds(10)
         phone.perform(.lock)
-        try await wait("requested") { outcomes.last == .requested }
-        viewer.pause()
+        try await wait("lost link") { mac.locks == 2 }
+        mac.onLock = {}
         try check(outcomes.last == .noAnswer && !phone.busy && phone.allowed.isEmpty, "lost link \(outcomes)")
         try check(phone.hasSection, "the warning went away with the buttons")
         try await Task.sleep(for: .milliseconds(400))

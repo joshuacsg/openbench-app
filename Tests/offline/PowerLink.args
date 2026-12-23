@@ -5,12 +5,12 @@ Host/VirtualDisplayManager.swift
 Shared/CompanionLink.swift
 Shared/HostIdentity.swift
 Shared/PowerAction.swift
-Shared/PowerLink.swift
+Tests/PowerLinkTrial/PowerLink.swift
 Host/HostCompanion.swift
 Host/MacAudioSource.swift
 Host/MicrophoneOutput.swift
 Host/MacCommands.swift
 Host/PowerRunner.swift
-Host/HostPowerListener.swift
+Tests/PowerLinkTrial/HostPowerListener.swift
 Tests/FakePowerSystem.swift
 Tests/PowerLinkTests.swift

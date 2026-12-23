@@ -31,6 +31,7 @@ enum HostFeatures {
         HostFileTransfers.shared.install(on: companion)
         let power = HostPowerActions(runner: PowerRunner(system: MacPowerSystem()))
         power.follow(pairing: companion.$enabled)
+        power.runner.beforeLock = { screenCover.restore(nil) }
         power.runner.beforeSleep = { [weak companion, weak manager] in
             companion?.stopAudio()
             companion?.stopPhoneMicrophone()

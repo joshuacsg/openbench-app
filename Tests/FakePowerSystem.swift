@@ -3,8 +3,9 @@
 @MainActor
 final class FakePowerSystem: PowerSystem {
     var canLock = true
-    var isLocked = false
-    /// Whether macOS follows the request.
+    /// Runs while the lock is being requested, before any answer.
+    var onLock: () -> Void = {}
+    /// Whether the Mac really goes to sleep. Nobody can tell for a lock.
     var obeys = true
     var accepts = true
     var locks = 0
@@ -21,7 +22,7 @@ final class FakePowerSystem: PowerSystem {
 
     func lock() -> Bool {
         locks += 1
-        if accepts, obeys { isLocked = true }
+        onLock()
         return accepts
     }
 

@@ -166,7 +166,7 @@ private enum ScreenCoverTests {
                 $0.system.tick?()
             }),
             ("sleep or wake", .sleep, { $0.system.interrupted?(.sleep) }),
-            ("lock or user switch", .session, { $0.system.interrupted?(.session) }),
+            ("user session change", .session, { $0.system.interrupted?(.session) }),
             ("one hour", .timeLimit, { $0.time += .seconds(3600); $0.system.tick?() }),
             ("Accessibility removed", .accessibility, { $0.system.canWatchKeys = false; $0.system.tick?() }),
             ("owner's switch", .turnedOff, { $0.cover.allowed = false }),

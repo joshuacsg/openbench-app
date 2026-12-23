@@ -125,9 +125,6 @@ final class MacScreenCovers: ScreenCoverSystem {
             observe(workspace, name) { interrupted(.sleep) }
         }
         observe(workspace, NSWorkspace.sessionDidResignActiveNotification) { interrupted(.session) }
-        observe(DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsLocked")) {
-            interrupted(.session)
-        }
 
         activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep,
                                                          reason: "Screen covers")
