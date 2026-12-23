@@ -37,6 +37,7 @@ A walk is a text file with one step per line. `#` starts a comment.
   reading yes|no                    whether there is one
   on home|app                       which one the next steps look at and touch
   sleep SECONDS
+  STEP {check}                      with what the Mac's remote check window asks for
   guest STEP                        the same on the second device, see simulator-rig.sh up
 
 RIG_SEAT=guest runs a whole walk on the second device.
@@ -82,6 +83,8 @@ def drive(line):
 
 def step(line):
     global seat
+    if "{check}" in line:
+        line = line.replace("{check}", re.search(r"^code (.*)$", mac("state"), re.M)[1])
     name, _, value = line.partition(" ")
     if name == "guest":
         here, seat = seat, run / "guest"

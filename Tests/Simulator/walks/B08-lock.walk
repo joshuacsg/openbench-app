@@ -1,0 +1,36 @@
+# Lock and sleep: absent without the owner's consent, asked once, and never
+# reported as more than a request.
+fresh
+pair
+connect
+tap Got it
+tap Mac companion and connection status
+see Companion connected
+gone Lock Mac
+mac allow lock
+mac allow sleep
+tap Done
+tap Mac companion and connection status
+reach Sleep Mac
+shot B08-buttons
+tap Lock Mac
+see Lock this Mac? FastPort can’t unlock it for you.
+shot B08-question
+# On iOS 26 a tap beside the question closes it.
+at 0.3 0.33
+gone Lock this Mac? FastPort can’t unlock it for you.
+macsees state => locks 0
+tap Lock Mac
+see Lock this Mac? FastPort can’t unlock it for you.
+tap Lock Mac
+macsees state => locks 1
+see Lock requested. FastPort can’t confirm that the Mac locked. Check it before you leave.
+shot B08-result
+tap Sleep Mac
+tap Sleep Mac
+see Not sent. Wait a few seconds, then try again.
+macsees state => sleeps 0
+mac view-only on
+see View only. The Mac’s owner turned off remote input.
+enabled Lock Mac no
+mac view-only off

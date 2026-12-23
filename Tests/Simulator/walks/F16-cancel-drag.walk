@@ -1,0 +1,24 @@
+# A locked drag gets a way out while Finder is in front. The Mac's Escape and
+# release are stand-ins here.
+fresh
+pair
+connect
+tap Got it
+tap More
+tap Controls
+switch Screen as trackpad
+reach Cancel Finder drags (trial)
+switch Cancel Finder drags (trial)
+tap Done
+sleep 1
+mac log clear
+holdat 0.5 0.6
+see Cancel drag
+shot F16-locked
+macnot log => escape
+tap Cancel drag
+see Cancel sent. Check the Mac.
+macsees log => escape
+macsees log => release drag
+gone Cancel drag
+shot F16-sent

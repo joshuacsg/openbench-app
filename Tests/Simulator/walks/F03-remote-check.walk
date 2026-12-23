@@ -1,0 +1,42 @@
+# The whole remote check as a person does it: read a code from the live picture,
+# tap a target in it, type a word. Then one with a code nobody can see.
+fresh
+pair
+connect
+tap Got it
+tap Mac companion and connection status
+reach Remote check
+tap Remote check
+see Open Remote check in FastPort Host on your Mac first.
+mac check open
+gone Open Remote check in FastPort Host on your Mac first.
+tap Run remote check
+see Which code does the test window show?
+shot F03-code
+tap {check}
+see Tap the round target in the picture above.
+sleep 1
+at 0.5 0.328
+see Type the word shown in the test window.
+shot F03-word
+tap Word
+type {check}
+tap Send
+macsees state => code done(passed: true)
+reach Picture and paired link passed
+shot F03-passed
+see Mouse and keyboard control
+# The tap and the word went to the test window only.
+macnot input => MouseButton
+macnot input => Key
+swipe down
+swipe down
+swipe down
+tap Run remote check
+see Which code does the test window show?
+tap I can’t see a code
+macsees state => code done(passed: false)
+shot F03-failed
+tap BackButton
+tap Done
+click 0.5 0.6 => 1

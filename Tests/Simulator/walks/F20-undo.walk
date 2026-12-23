@@ -1,0 +1,31 @@
+# Copy to Mac offers the way back once, and never over something newer.
+fresh
+mac allow undo
+pair
+connect
+tap Got it
+mac copy written at the Mac
+tap Send to Mac
+tap Type or dictate
+see space
+type from the phone
+tap Copy to Mac
+see Copied to Mac
+macsees paste => from the phone
+shot F20-offer
+tap Undo
+see Previous clipboard restored.
+macsees paste => written at the Mac
+gone Copied to Mac
+tap Send to Mac
+tap Type or dictate
+see space
+type a second time
+tap Copy to Mac
+see Copied to Mac
+macsees paste => a second time
+mac copy something newer
+tap Undo
+see Something newer was copied on the Mac, so nothing was changed.
+macsees paste => something newer
+shot F20-newer
