@@ -82,6 +82,12 @@ final class Driver: XCTestCase {
             // `try` is for one that asks a question first.
             let rows = app.switches.matching(NSPredicate(format: "label == %@", value))
             guard let row = rows.allElementsBoundByIndex.last(where: { $0.isHittable }) else { return "FAILED no switch: \(value)" }
+            // A tap on a list that still scrolls only stops it.
+            var place = CGRect.null
+            for _ in 0..<20 where row.frame != place {
+                place = row.frame
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
             let before = row.value as? String
             let control = row.switches.firstMatch
             if control.exists { control.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap() }

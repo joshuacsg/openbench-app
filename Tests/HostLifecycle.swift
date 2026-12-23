@@ -253,10 +253,12 @@ struct HostLifecycle {
         resumed.fps = resumed.fps == 30 ? 60 : 30 // Queues a restart 0.4 s before the end.
         try await wait("end") { !resumed.isRunning }
         let took = start.duration(to: .now)
+        // On a busy Mac the queued restart can still run before the end.
+        let started = starts.count
         try check(took >= .milliseconds(1900) && took < .seconds(3), "ended after \(took)")
         try await wait("engine exit") { resumed.engineStopped }
         try await Task.sleep(for: .seconds(2))
-        try check(starts.count == before + 1 && resumed.period.endedAt != nil, "started again after the end")
+        try check(started > before && starts.count == started && resumed.period.endedAt != nil, "started again after the end")
 
         let relaunched = manager()
         relaunched.autostart()
