@@ -125,7 +125,7 @@ final class Driver: XCTestCase {
             let screen = app.frame.insetBy(dx: 0, dy: 44)
             for turn in 0..<14 {
                 if let element = find(value, within: turn == 0 ? 1 : 0), element.isHittable, element.frame.maxY < screen.maxY { problems = []; return "ok" }
-                scroller.swipeUp(velocity: .slow)
+                scrollUp()
             }
             return "FAILED never reached: \(value)"
         case "swipe":
@@ -159,6 +159,18 @@ final class Driver: XCTestCase {
         default: return "FAILED unknown command \(name)"
         }
         return "ok"
+    }
+
+    /// A swipe would start on the keyboard, which leaves little room on a small phone.
+    private func scrollUp() {
+        let keyboard = app.keyboards.firstMatch
+        guard keyboard.exists, keyboard.frame.minY > 200, keyboard.frame.minY < app.frame.maxY else {
+            scroller.swipeUp(velocity: .slow)
+            return
+        }
+        let edge = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: app.frame.midX, dy: keyboard.frame.minY))
+        // The bar with suggestions or passwords sits on top of its frame.
+        edge.withOffset(.init(dx: 0, dy: -70)).press(forDuration: 0.05, thenDragTo: edge.withOffset(.init(dx: 0, dy: -210)))
     }
 
     private var scroller: XCUIElement {

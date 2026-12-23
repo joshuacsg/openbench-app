@@ -3,6 +3,7 @@ see Pair Mac
 tap Pair Mac
 tap Pairing code
 type {code}
+reach Review Mac
 tap Review Mac
 see Code recognized
 tap Mac name (optional)
