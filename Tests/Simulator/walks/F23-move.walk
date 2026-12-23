@@ -5,12 +5,24 @@ fresh
 pair
 connect
 tap Got it
+# The phone looks at one part of the screen.
+tap More
+see Fewer controls
+drag 0.9 0.16 0.05 0.16
+sleep 1
+tap Overview and zoom
+tap 100%
+tap 300%
+see 300%
+tap Close
+shot F23-region
 guest pair
 guest connect
 guest see Got it
 guest tap Got it
 guest tap Mac companion and connection status
 guest see In use on FastPort Rig
+guest gone Fit
 guest shot F23-asks
 
 # Yes: the iPad has it, and the phone stops acting on the Mac.
@@ -25,6 +37,9 @@ shot F23-moved
 guest gone In use on FastPort Rig
 guest shot F23-arrived
 guest tap Done
+# The iPad opens at that part too. Fit is only there while zoomed.
+guest see Fit
+guest shot F23-same-region
 click 0.5 0.6 => 0
 guest click 0.5 0.6 => 1
 
