@@ -15,15 +15,12 @@ export TMPDIR="$work"
 
 files=(Host/HostCompanion.swift iOS/ViewerCompanion.swift iOS/CommandPalette.swift
        iOS/ViewerAudio.swift Shared/CompanionLink.swift Tests/CompanionSessionTests.swift)
-# Sources the session needs that are newer than build 29.
-newer=(Shared/HostIdentity.swift Shared/ScreenCoverMessage.swift Shared/MicrophoneSetupMessage.swift
-       iOS/AudioDesk.swift iOS/ScreenCoverControl.swift iOS/MicrophoneSetupNote.swift
-       Host/ScreenCover.swift Host/ScreenCoverFeature.swift Host/MicrophoneSetup.swift)
+source Scripts/companion-fixture.sh
 snapshot() { # commit folder
     mkdir -p "$2"
     local present=("${files[@]}")
     local file
-    for file in "${newer[@]}"; do
+    for file in "${companion_newer[@]}"; do
         if git cat-file -e "$1:$file" 2>/dev/null; then present+=("$file"); fi
     done
     git archive "$1" "${present[@]}" | tar -x -C "$2"
@@ -32,22 +29,13 @@ build() { # source-root output [flags]
     local root=$1 out=$2
     shift 2
     local source="$out.swift"
-    {
-        echo 'import Combine'
-        sed -e '/^import AppKit$/d' -e '/^import ApplicationServices$/d' \
-            -e 's/on: CompanionLink.port/on: .any/' "$root/Host/HostCompanion.swift"
-        echo
-        sed -e 's/^#if os(iOS)$/#if COMPANION_SESSION_TEST/' -e '/^import SwiftUI$/d' \
-            -e 's/port: CompanionLink.port/port: Loopback.port/' "$root/iOS/ViewerCompanion.swift"
-        echo
-    } | sed -e 's/CompanionKey/MemoryKey/g' -e 's/UserDefaults/MemoryDefaults/g' \
-            -e 's/CompanionLink.parameters/Loopback.parameters/g' > "$source"
+    write_companion_fixture "$root" "$source"
     # Each version brings its own fakes, everything above its private test code.
     sed '/^private extension HostCompanion {$/,$d' "$root/Tests/CompanionSessionTests.swift" >> "$source"
     cat Tests/CompanionCompat.swift >> "$source"
     local shared=("$root/Shared/CompanionLink.swift")
     local file
-    for file in "${newer[@]}"; do
+    for file in "${companion_newer[@]}"; do
         if [[ -f "$root/$file" ]]; then shared+=("$root/$file"); fi
     done
     swiftc -swift-version 5 -suppress-warnings -target "$(uname -m)-apple-macosx14.0" \

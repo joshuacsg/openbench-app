@@ -41,5 +41,8 @@ enum HostFeatures {
             companion?.removeTemporaryDisplay()
         }
         companion.register(power)
+        let handoff = HostHandoff(companion: companion)
+        handoff.forget(whenRevoked: companion.$enabled)
+        companion.register(handoff)
     }
 }

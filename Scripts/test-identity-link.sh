@@ -19,17 +19,8 @@ trap cleanup EXIT
 # As in test-companion-session.sh: production sources with an in-memory key,
 # an ephemeral loopback port, and that test's device fakes.
 session="$work/Session.swift"
-{
-    echo 'import Combine'
-    sed -e '/^import AppKit$/d' -e '/^import ApplicationServices$/d' \
-        -e 's/on: CompanionLink.port/on: .any/' Host/HostCompanion.swift
-    sed -e 's/^#if os(iOS)$/#if COMPANION_SESSION_TEST/' -e '/^import SwiftUI$/d' \
-        -e 's/port: CompanionLink.port/port: Loopback.port/' iOS/ViewerCompanion.swift
-} | sed -e 's/CompanionKey/MemoryKey/g' -e 's/UserDefaults/MemoryDefaults/g' \
-        -e 's/CompanionLink.parameters/Loopback.parameters/g' > "$session"
-grep -Fq 'NWListener(using: parameters, on: .any)' "$session"
-grep -Fq 'NWConnection(host: .init(address), port: Loopback.port,' "$session"
-if grep -En 'Companion(Link\.(port|parameters)|Key)|UserDefaults' "$session"; then exit 1; fi
+source Scripts/companion-fixture.sh
+write_companion_fixture . "$session"
 # Keep the device fakes and link observations, leaving out each feature's
 # fixtures. StreamSession needs the production InputManager.
 grep -Fxq '// End of shared fixtures for Scripts/test-identity-link.sh' Tests/CompanionSessionTests.swift
@@ -38,8 +29,7 @@ sed '/^\/\/ End of shared fixtures for Scripts\/test-identity-link.sh$/,$d' Test
 cat Tests/IdentityLinkTests.swift >> "$session"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     -module-cache-path "$work/cache" -parse-as-library -D COMPANION_SESSION_TEST "$session" \
-    iOS/{CommandPalette,ViewerAudio,AudioDesk,ScreenCoverControl,MicrophoneSetupNote}.swift Host/{ScreenCover,ScreenCoverFeature,MicrophoneSetup}.swift \
-    Shared/{CompanionLink,HostIdentity,ConnectionRoute,ViewerAuth,PictureFreshness,ScreenCoverMessage,MicrophoneSetupMessage}.swift \
+    "${companion_sources[@]}" Shared/{ConnectionRoute,ViewerAuth,PictureFreshness}.swift \
     Shared/{StreamSession,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
     -o "$work/check"
 

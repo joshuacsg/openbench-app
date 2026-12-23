@@ -30,9 +30,14 @@ do not collide:
 - Optional host capabilities: implement `HostFeature`, register it in
   `Host/HostFeatures.swift`, and send with `ViewerCompanion.send(_:to:)`.
   Never add a `CompanionMessage` case. Older hosts close the link on one.
-  The Mac may send only after `attached`, which waits for the viewer's hello,
-  because build 29 viewers close the link on any feature packet.
-  `Scripts/test-companion-compat.sh` checks both directions.
+  On the active link the Mac may send only after `attached`, which waits for
+  the viewer's hello. Build 29 viewers close the link on any feature packet.
+  The only exception is a separate busy link. Send the legacy `busy` issue
+  first so older viewers stop. A paired viewer can then get one identity
+  answer to its attach request. Only a matching stream can request a handoff.
+  Never expose regular controls or feature pushes on a waiting link.
+  Check both versions with `Scripts/test-companion-compat.sh` and the busy
+  paths with `Scripts/test-identity-link.sh` and `Scripts/test-handoff.sh`.
 
 `docs/specs/` has one spec per backlog ID. `Scripts/spec-matrix.py` rebuilds
 the status table from the spec headers.

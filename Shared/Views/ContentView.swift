@@ -904,9 +904,39 @@ struct StreamView: View {
             // An open draft stays. Sending it is refused, with the reason.
         }
         session.hostBlocksInput = blocked
-        external.monitorSession.hostBlocksInput = blocked
         // Losing the companion link says nothing about the Mac's setting.
         if blocked || companion.ready { ViewOnlyBanner.announce(blocked) }
+    }
+
+    /// The Mac cut this device's companion off itself. Its pointer and keyboard
+    /// stop here, because the engine takes them from every viewer.
+    private func applyMoved(_ away: Bool) {
+        if away {
+            releaseInput()
+            showKeys = false
+            showKeyboard = false
+            showCommands = false
+        }
+        session.movedAway = away
+    }
+
+    private func openHandedOver(_ view: HandoffView) {
+        guard session.availableDisplays.contains(where: { $0.id == view.display }) else {
+            companion.show(String(localized: "The view couldn’t be kept."))
+            return
+        }
+        // This iPad is a trackpad. The monitor shows the whole display.
+        if monitorDrivesInput { external.selectMonitorDisplay(view.display); return }
+        handedOver = view
+        if selectedDisplayID == view.display { placeHandedOver() } else { selectDisplay(view.display, remember: false) }
+    }
+
+    private func placeHandedOver() {
+        guard let view = handedOver, view.display == selectedDisplayID, session.videoReady else { return }
+        handedOver = nil
+        let place = view.placement(fitted: fittedSize(scale: 1), picture: pictureSize)
+        viewportScale = place.scale
+        viewportOffset = minimapOffset(for: place.offset, scale: place.scale)
     }
 
     @discardableResult
@@ -943,6 +973,9 @@ struct StreamView: View {
     @StateObject private var dictation = DictationHistory.shared()
     @StateObject private var reviewed = ViewerReviewedInput()
     @StateObject private var clipboardUndo = ViewerClipboardUndo()
+    @StateObject private var handoff = ViewerHandoff(name: UIDevice.current.name)
+    /// The view another device handed over, until its display's picture is here.
+    @State private var handedOver: HandoffView?
     @State private var transferFailed = false
     @State private var transferID: UUID?
     @State private var pendingPasteItems: [PastePreviewItem] = []
@@ -1007,7 +1040,7 @@ struct StreamView: View {
                                   check: RemoteCheckSource(session: session, mac: host.name,
                                                            displayID: selectedDisplayID ?? (session.availableDisplays.count == 1
                                                                ? session.availableDisplays.first?.id : nil)),
-                                  files: macFiles, metered: session.isExpensivePath)
+                                  files: macFiles, metered: session.isExpensivePath, handoff: handoff)
             }
             .sheet(isPresented: $macFiles.fetching, onDismiss: macFiles.fetcher.close) {
                 FileFetchView(fetcher: macFiles.fetcher, mac: host.displayName, metered: session.isExpensivePath,
@@ -1038,6 +1071,11 @@ struct StreamView: View {
                 }
             }
             .onChange(of: companion.viewOnly) { _, blocked in applyViewOnly(blocked) }
+            .onChange(of: handoff.movedTo != nil) { _, away in applyMoved(away) }
+            .overlay(alignment: .top) { HandoffPrompt(handoff: handoff).padding(.top, topInset + 8) }
+            .overlay(alignment: .bottom) {
+                if pillSession.videoReady { HandoffMoved(handoff: handoff).padding(.bottom, 12) }
+            }
             .onChange(of: session.hostProvedPairing) { _, proved in
                 // The proof can be what finds this Mac's key.
                 if proved, companion.state == .unpaired, viewerPhase == .active { connectCompanion() }
@@ -1270,6 +1308,7 @@ struct StreamView: View {
                 choosingDisplay = false
                 companion.pictureReturned()
                 restoreSpot()
+                placeHandedOver()
             }
         }
         .onChange(of: pillSession.state) { _, state in
@@ -1399,6 +1438,17 @@ struct StreamView: View {
             let preferences = $profile
             reviewed.use(companion)
             clipboardUndo.use(companion)
+            handoff.use(companion)
+            handoff.hasPicture = { [weak session, weak external] in
+                guard let session else { return false }
+                return external?.showsCurrentPicture(primary: session) ?? session.pictureCurrent
+            }
+            handoff.currentView = {
+                guard let id = selectedDisplayID, session.videoReady else { return nil }
+                return HandoffView(display: id, zoomed: fittedSize(scale: viewportScale), offset: viewportOffset,
+                                   picture: pictureSize)
+            }
+            handoff.open = { openHandedOver($0) }
             session.onPong = { [weak reviewed] _ in reviewed?.hostReplied() }
             macFiles.connect(companion, key: ViewerProfile.key(for: host))
             menuSearch.connect(companion)
@@ -1428,6 +1478,7 @@ struct StreamView: View {
             cancelAttachmentSend()
             cancelInput()
             guide.begin = nil
+            handoff.release()
             session.onViewerInput = nil
             companion.clipboard.receive = nil
             inputLease.stop()
@@ -2242,7 +2293,7 @@ struct StreamView: View {
 
 #if canImport(UIKit)
     private func actionButton(_ item: ViewerToolbarItem) -> some View {
-        toolbarButton(item).disabled(companion.viewOnly && item.actsOnMac)
+        toolbarButton(item).disabled((companion.viewOnly || session.movedAway) && item.actsOnMac)
     }
 
     @ViewBuilder private func toolbarButton(_ item: ViewerToolbarItem) -> some View {

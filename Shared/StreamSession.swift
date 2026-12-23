@@ -87,6 +87,7 @@ public final class StreamSession: ObservableObject {
     /// call sites. Controls on screen follow this. Sending asks `admitInput()`.
     public var acceptsNewInput: Bool {
         guard videoReady, !hostBlocksInput else { return false }
+        guard !movedAway else { return false }
         guard pictureCurrent, inputHold == nil else { return false }
         return true
     }
@@ -125,7 +126,14 @@ public final class StreamSession: ObservableObject {
     let facts = ConnectionFacts()
 
     /// The Mac's owner turned off remote input.
-    @Published var hostBlocksInput = false
+    @Published var hostBlocksInput = false {
+        didSet { if hostBlocksInput { cancelClipboardTransfer() } }
+    }
+    /// The person moved the session to another device. This keeps their choice on
+    /// this screen. The engine itself doesn't know about it.
+    @Published var movedAway = false {
+        didSet { if movedAway { cancelClipboardTransfer() } }
+    }
     /// The Mac proved it holds the pairing key on this very connection.
     @Published private(set) var hostProvedPairing = false
     private var pixelProof: ViewerProof?
@@ -1375,7 +1383,8 @@ public final class StreamSession: ObservableObject {
 
     public func sendClipboardBlob(_ blob: ClipboardBlobData, onComplete: ((Bool) -> Void)? = nil) {
         // A paused session still carries files for the picture on a monitor.
-        guard attachment == nil, !isBackgrounded, state == .connected, identity.allowsInput, !hostBlocksInput,
+        guard attachment == nil, !isBackgrounded, state == .connected, identity.allowsInput,
+              !hostBlocksInput, !movedAway,
               isDecodePaused || admitInput(),
               !blob.data.isEmpty, blob.data.count <= ClipboardBlobData.maxBytes,
               blob.filename.utf8.count + blob.uti.utf8.count <= 64 * 1024 - 30,
@@ -1402,7 +1411,8 @@ public final class StreamSession: ObservableObject {
                     // Both endpoints of one flux-host process share a leaf. Don't
                     // send the file to a replacement process after a host restart.
                     guard Self.peerFingerprint(on: connection) == fingerprint,
-                          self.connectedPeerFingerprint == fingerprint, self.identity.allowsInput else {
+                          self.connectedPeerFingerprint == fingerprint, self.identity.allowsInput,
+                          !self.hostBlocksInput, !self.movedAway else {
                         self.finishAttachment(connection, success: false)
                         return
                     }

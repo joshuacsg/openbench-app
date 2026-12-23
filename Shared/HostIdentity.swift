@@ -91,6 +91,11 @@ struct HostIdentityAnswer: Codable, Equatable, Sendable {
     static let feature = "host-identity"
     var fingerprint: String
     var matches: Bool
+    /// The attached device, if it can be asked to hand over. See Handoff.
+    var holder: String?
+    /// Nobody is attached, but the Mac keeps the place for a few seconds,
+    /// maybe for this very device.
+    var kept: Bool?
 }
 
 /// Addresses that verified at least once. They keep requiring it, even when

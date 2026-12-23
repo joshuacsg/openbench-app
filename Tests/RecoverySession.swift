@@ -9,12 +9,14 @@ private enum RecoveryTests {
         try await StreamSession().exerciseDecoderReplacement()
         try await StreamSession().exerciseHoldAcrossReconnect()
         try await StreamSession().exerciseMonitorHold()
+        try await StreamSession().exerciseMonitorFollowsViewer()
         try await StreamSession().exerciseAttachmentLifecycle()
         try await StreamSession().exerciseIdentityGate()
         try await StreamSession().exerciseBothGates()
         try await StreamSession().exerciseFailureRecords()
         try await StreamSession().exerciseCompanionRecords()
         try await StreamSession().exerciseRemoteCheck()
+        try await StreamSession().exerciseMovedAway()
         print("StreamSession recovery checks passed")
     }
 }
@@ -50,8 +52,16 @@ private extension StreamSession {
     func exerciseBothGates() async throws {
         persistsStreamSettings = false
         let ours = String(repeating: "a", count: 64)
-        let up = ControlMessage.mouseButton(button: 0, pressed: false).toJSON()!
-        func releases() -> Int { sentPackets.filter { $0.dropFirst() == up }.count }
+        // The order of "button" and "pressed" is not part of the wire format.
+        struct Button: Decodable { let button: Int; let pressed: Bool }
+        func releases() -> Int {
+            sentPackets.filter { packet in
+                guard packet.first == Self.typeControl,
+                      let body = try? JSONDecoder().decode([String: Button].self, from: packet.dropFirst()),
+                      body.count == 1, let event = body["MouseButton"] else { return false }
+                return event.button == 0 && !event.pressed
+            }.count
+        }
         requiresIdentity = { _ in true }
         connect(host: "127.0.0.1", port: 9000)
         try await present(ours)
@@ -87,6 +97,33 @@ private extension StreamSession {
         precondition(releases() == 1 && acceptsNewInput, "\(releases())")
         disconnect()
         print("Passed both gates together: each holds alone, and owed releases wait for the certificate")
+    }
+
+    /// The person moved the session to another device. Nothing new leaves this
+    /// one, however good its picture is, and what it held is let go of.
+    func exerciseMovedAway() async throws {
+        persistsStreamSettings = false
+        let ours = String(repeating: "a", count: 64)
+        requiresIdentity = { _ in true }
+        connect(host: "127.0.0.1", port: 9000)
+        try await present(ours)
+        identify(.verified, for: ours)
+        precondition(sendViewerInput(.mouseButton(button: 0, pressed: true)))
+        movedAway = true
+        sentPackets = []
+        precondition(!acceptsNewInput && !admitInput())
+        for message in [ControlMessage.mouseMove(x: 9, y: 9, absolute: true), .mouseButton(button: 1, pressed: true),
+                        .keyEvent(key: "a", modifiers: 0, pressed: true), .textInput(text: "secret"),
+                        .clipboardSync(text: "secret"), .executePasteShortcut, .mouseScroll(dx: 1, dy: 1)] {
+            precondition(!sendViewerInput(message), "\(message) left a device that handed over")
+        }
+        precondition(sentPackets.isEmpty)
+        precondition(sendViewerInput(.mouseButton(button: 0, pressed: false)) && sentPackets.count >= 1, "a button stayed down")
+        movedAway = false
+        try await showCurrentPicture()
+        precondition(acceptsNewInput && sendViewerInput(.textInput(text: "back")))
+        disconnect()
+        print("Passed moved away: new input stays here and the held button is released")
     }
 
     /// Every way a person's input can leave this device.
@@ -255,6 +292,58 @@ private extension StreamSession {
         controller.monitorSceneDidDisconnect()
         disconnect()
         print("Passed a monitor's hold that outlives an outage and ends when the person closes")
+    }
+
+    /// The monitor's session lives as long as the app. A viewer that handed over
+    /// or was blocked by its Mac must not leave that behind for the next one.
+    func exerciseMonitorFollowsViewer() async throws {
+        persistsStreamSettings = false
+        let controller = ExternalDisplayController.shared, monitor = controller.monitorSession
+        func wait(_ what: String, _ condition: () -> Bool) async throws {
+            for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(50)) }
+            precondition(condition(), what)
+        }
+        func open(_ viewer: StreamSession) async throws {
+            viewer.persistsStreamSettings = false
+            viewer.connect(host: "127.0.0.1", port: 9000)
+            controller.attachPrimary(viewer, hostName: "Mac", endpoint: viewer.lastEndpoint!, penPort: 9001)
+            viewer.handleState(.ready, on: viewer.pixelConnection!)
+            try await wait("The monitor did not dial") { monitor.state == .connecting }
+            monitor.handleState(.ready, on: monitor.pixelConnection!)
+            monitor.rttMs = 1 // Traffic, so the monitor counts as live.
+            try await wait("The iPad is not the trackpad") { controller.inputTargetsMonitor }
+            // What the viewer does once the monitor takes over.
+            viewer.isDecodePaused = true
+        }
+        controller.iPadMode = .trackpad
+        controller.monitorSceneDidConnect(foreground: true)
+        try await open(self)
+        precondition(!controller.showsCurrentPicture(primary: self), "no picture anywhere yet")
+        try await monitor.showCurrentPicture()
+        precondition(!pictureCurrent && controller.showsCurrentPicture(primary: self),
+                     "A trackpad iPad can never take the companion")
+        try await wait("The monitor takes no input") { monitor.acceptsNewInput }
+
+        movedAway = true
+        precondition(!monitor.acceptsNewInput && !controller.inputSession(primary: self).admitInput(), "moved away")
+        movedAway = false
+        precondition(monitor.acceptsNewInput)
+        hostBlocksInput = true
+        precondition(!monitor.acceptsNewInput, "view only")
+        movedAway = true
+
+        // The person closes this viewer and opens another one.
+        controller.detachPrimary(self)
+        disconnect()
+        let next = StreamSession()
+        try await open(next)
+        try await monitor.showCurrentPicture()
+        precondition(!monitor.movedAway && !monitor.hostBlocksInput, "The last viewer's reasons outlived it")
+        try await wait("The monitor stayed closed for the next viewer") { monitor.acceptsNewInput }
+        controller.detachPrimary(next)
+        controller.monitorSceneDidDisconnect()
+        next.disconnect()
+        print("Passed the monitor following its viewer: moved away, View only, and nothing left for the next one")
     }
 
     func showTestPicture() {
@@ -561,7 +650,17 @@ private extension StreamSession {
         let blob = ClipboardBlobData(kind: .file, uti: "public.data", filename: "a", data: Data([42]))
         sendClipboardBlob(blob) { result.append($0) }
         precondition(result.count == 6 && result.last == false && attachment == nil)
-        print("Passed attachment cancellation, timeout, stale completions, background and teardown")
+        let moving = makeTransfer()
+        movedAway = true
+        finishAttachment(moving, success: true)
+        precondition(result.count == 7 && result.last == false && attachment == nil)
+        movedAway = false
+        let viewing = makeTransfer()
+        hostBlocksInput = true
+        finishAttachment(viewing, success: true)
+        precondition(result.count == 8 && result.last == false && attachment == nil)
+        hostBlocksInput = false
+        print("Passed attachment cancellation, timeout, stale completions, background, move, view only and teardown")
     }
 
     var lastReceiveTime: TimeInterval {

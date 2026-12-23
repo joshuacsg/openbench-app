@@ -81,6 +81,29 @@ final class HostFeatureReply {
     fileprivate func retire() { link = nil }
 }
 
+/// The feature that decides which paired viewer has the one link. `HostCompanion`
+/// asks it about viewers that aren't attached. See HostHandoff.
+@MainActor
+protocol SessionDoor: HostFeature {
+    /// False while the place is kept for a viewer whose link just broke.
+    var isOpen: Bool { get }
+    /// Nobody is attached, but the place is spoken for during a few seconds.
+    var isKept: Bool { get }
+    /// The attached device, if it can be asked to hand over.
+    var holder: String? { get }
+    func entered()
+    func left()
+    /// Stream stopped or pairing was revoked.
+    func closed()
+    /// A packet for this feature from a viewer that isn't attached.
+    func knock(_ payload: Data, from link: CompanionLink)
+    /// Whether this viewer is waiting for an answer, so its link stays open.
+    func keeps(_ link: CompanionLink) -> Bool
+    func lost(_ link: CompanionLink)
+    /// It reached the current stream. True only once, after an approval.
+    func arrived(_ link: CompanionLink) -> Bool
+}
+
 /// What a person can stop from the Mac's menu.
 enum MediaShare: String, Encodable { case listening, microphone }
 
@@ -112,6 +135,11 @@ final class HostCompanion: ObservableObject {
     func feature<Feature: HostFeature>(_ type: Feature.Type) -> Feature? {
         features.lazy.compactMap { $0.feature as? Feature }.first
     }
+
+    private var door: (any SessionDoor)? { features.lazy.compactMap { $0.feature as? any SessionDoor }.first }
+    /// What a device's proof is bound to. Nil unless a viewer is attached.
+    var sessionSecret: Data? { attachment.attached ? link?.sessionSecret : nil }
+    var streamFingerprint: String? { attachment.fingerprint }
 
     private func attachFeatures() {
         guard replies.isEmpty else { return } // A repeated hello keeps running features.
@@ -291,6 +319,7 @@ final class HostCompanion: ObservableObject {
         pending = [:]
         for attempt in attempts { attempt.close() }
         disconnect()
+        door?.closed()
         attachment = StreamAttachment()
     }
 
@@ -331,11 +360,12 @@ final class HostCompanion: ObservableObject {
         pending[id] = candidate
         candidate.onReady = { [weak self, weak candidate] in
             guard let self, let candidate, self.pending.removeValue(forKey: id) === candidate else { return }
-            guard self.link == nil else {
+            guard self.link == nil, self.door?.isOpen != false else {
                 candidate.send(.issue(.busy))
                 self.answerIdentity(of: candidate)
                 return
             }
+            self.door?.entered()
             self.link = candidate
             self.attachment.pause()
             candidate.onMessage = { [weak self] message in self?.receive(message) }
@@ -344,25 +374,65 @@ final class HostCompanion: ObservableObject {
         candidate.onClose = { [weak self, weak candidate] in
             guard let self, let candidate else { return }
             self.pending[id] = nil
-            if self.link === candidate { self.disconnect() }
+            if self.link === candidate { self.disconnect() } else { self.door?.lost(candidate) }
         }
         candidate.start()
     }
 
+    /// The attached viewer agreed to hand over, and this one has reached the
+    /// current stream. Nothing more is read from the old link, whatever its own
+    /// screen shows. It stays open for a moment so that its notice gets out.
+    private func replaceViewer(with candidate: CompanionLink) {
+        if let old = link {
+            old.onMessage = nil
+            old.onClose = nil
+            Task { try? await Task.sleep(for: .milliseconds(1200)); old.close() }
+        }
+        suspend()
+        let certificate = attachment.fingerprint
+        attachment = StreamAttachment()
+        if let certificate { attachment.setCertificate(certificate) }
+        attachment.pause()
+        lastResize = nil
+        lastMenu = nil
+        link = candidate
+        candidate.onMessage = { [weak self] message in self?.receive(message) }
+        beginUpdates()
+    }
+
     /// A second viewer gets no controls, but it needs to know whether the
     /// certificate it sees is this Mac's. `busy` went first, so a viewer that
-    /// predates the answer has hung up. One answer, then close.
+    /// predates the answer has hung up. One answer, then close, unless it asks
+    /// the attached viewer to hand over.
     private func answerIdentity(of candidate: CompanionLink) {
+        var answered = false
         candidate.onMessage = { [weak self, weak candidate] message in
-            guard case .attach(let asked) = message, let candidate,
-                  let current = self?.attachment.fingerprint,
-                  let payload = try? JSONEncoder().encode(
-                    HostIdentityAnswer(fingerprint: current, matches: asked == current)) else { return }
-            candidate.onMessage = nil
+            guard let self, let candidate else { return }
+            if case .feature(let name, let payload) = message, answered, let door = self.door, name == type(of: door).name {
+                door.knock(payload, from: candidate)
+                return
+            }
+            guard case .attach(let asked) = message, let current = self.attachment.fingerprint else { return }
+            if answered {
+                guard asked == current, self.door?.arrived(candidate) == true else { return }
+                self.replaceViewer(with: candidate)
+                self.receive(message)
+                return
+            }
+            let matches = asked == current
+            guard let payload = try? JSONEncoder().encode(HostIdentityAnswer(
+                fingerprint: current, matches: matches, holder: matches ? self.door?.holder : nil,
+                kept: matches && self.door?.isKept == true ? true : nil)) else { return }
+            // A viewer on the wrong stream gets only the identity verdict.
+            // It cannot continue into a move or learn the other device's name.
+            if matches { answered = true } else { candidate.onMessage = nil }
             candidate.send(.feature(name: HostIdentityAnswer.feature, payload: payload))
         }
         // Also what keeps the candidate alive until its notice has been sent.
-        Task { try? await Task.sleep(for: .milliseconds(1200)); candidate.close() }
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1200))
+            if self?.door?.keeps(candidate) != true, self?.link !== candidate { candidate.close() }
+        }
     }
 
     private func beginUpdates() {
@@ -402,6 +472,7 @@ final class HostCompanion: ObservableObject {
         lastResize = nil
         lastMenu = nil
         suspend()
+        if old != nil { door?.left() }
     }
 
     private func receive(_ message: CompanionMessage) {
