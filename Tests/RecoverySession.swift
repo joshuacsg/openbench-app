@@ -72,7 +72,7 @@ private extension StreamSession {
 
         // Picture first, then the certificate.
         try await waitForHold()
-        fail(pixelConnection!, "Stream stopped responding")
+        fail(pixelConnection!, ConnectionFacts.stoppedResponding)
         retryNow()
         try await present(ours)
         try await Task.sleep(for: .milliseconds(120))
@@ -89,7 +89,7 @@ private extension StreamSession {
         // The other way round. A good picture must not open an unconfirmed Mac.
         sendViewerInput(.mouseMove(x: 1, y: 1, absolute: true))
         precondition(sendViewerInput(.mouseButton(button: 0, pressed: true)))
-        fail(pixelConnection!, "Stream stopped responding")
+        fail(pixelConnection!, ConnectionFacts.stoppedResponding)
         retryNow()
         try await present(ours)
         try await Task.sleep(for: .milliseconds(120))
@@ -194,7 +194,7 @@ private extension StreamSession {
         precondition(identity.viewOnly)
 
         // Lost, moved, and closed again: watching one address is no permission for the next.
-        fail(pixelConnection!, "Stream stopped responding")
+        fail(pixelConnection!, ConnectionFacts.stoppedResponding)
         precondition(retryDate != nil && asked.isEmpty)
         try await settle("no move") { pixelConnection?.endpoint == second }
         precondition(asked == [first] && attempts == [1] && !identity.viewOnly && !videoReady && pressEverything() == 0)
@@ -205,7 +205,7 @@ private extension StreamSession {
 
         // 20 times another device answers: nothing is dialed, and it keeps asking.
         answer = { _ in nil }
-        fail(pixelConnection!, "Stream stopped responding")
+        fail(pixelConnection!, ConnectionFacts.stoppedResponding)
         asked = []
         for round in 1...20 {
             retryNow()
@@ -223,7 +223,7 @@ private extension StreamSession {
             try await present(ours)
             identify(.verified, for: ours)
             answer = { _ in second }
-            fail(pixelConnection!, "Stream stopped responding")
+            fail(pixelConnection!, ConnectionFacts.stoppedResponding)
             release = nil
             retryNow()
             try await settle("no question") { release != nil }
@@ -442,7 +442,7 @@ private extension StreamSession {
         ready(monitor)
         precondition(monitor.inputHold == .waiting)
 
-        fail(pixelConnection!, "Stream stopped responding")
+        fail(pixelConnection!, ConnectionFacts.stoppedResponding)
         try await wait("The monitor did not stand down") { monitor.state == .disconnected }
         precondition(monitor.inputHold == .waiting, "The outage ended the monitor's hold")
         precondition(!controller.cursorOnMonitor && controller.inputSession(primary: self) === self,

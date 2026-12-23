@@ -25,6 +25,8 @@ if grep -nE 'InputManager|sendControl|sendViewerInput|Stylus|ControlMessage|CGEv
    grep -nE 'StreamSession' Shared/RemoteCheck.swift iOS/RemoteCheck{Model,View}.swift Host/RemoteCheck*.swift; then
     exit 1
 fi
+# The card shows a failure's text as it is. A bare literal would stay in English.
+if grep -nE 'fail\([^,]+, "|\.failed\("' Shared/StreamSession.swift; then exit 1; fi
 cat Tests/RecoverySession.swift >> "$work/Session.swift"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     -module-cache-path "$work/cache" -parse-as-library \

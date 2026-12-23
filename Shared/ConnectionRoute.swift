@@ -93,7 +93,14 @@ struct ConnectionRoute: Codable, Hashable, Sendable {
 /// raw state, which still has the route and the typed error.
 @MainActor
 final class ConnectionFacts: ObservableObject {
-    /// Why the session itself refused a Mac. The support report recognizes these.
+    /// The session's own reasons for a failure. The card shows them, and the
+    /// support report recognizes them in any language.
+    nonisolated static let timedOut = String(localized: "Connection timed out")
+    nonisolated static let noTrafficAfterResume = String(localized: "No traffic after resume")
+    nonisolated static let stoppedResponding = String(localized: "Stream stopped responding")
+    nonisolated static let cancelled = String(localized: "Connection cancelled")
+    nonisolated static let ended = String(localized: "Stream ended")
+    nonisolated static let trustPending = String(localized: "Trust decision still pending")
     nonisolated static let wrongMac = String(localized: "This isn’t your paired Mac.")
     nonisolated static let unprovenMac = String(localized: "This Mac couldn’t prove it’s the one you paired.")
     nonisolated static let pairingRequired = String(localized: "This Mac only accepts paired viewers. Pair this device in FastPort Host, then connect again.")

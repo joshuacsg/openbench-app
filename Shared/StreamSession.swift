@@ -941,7 +941,7 @@ public final class StreamSession: ObservableObject {
                 self.retryAttempt += 1
                 self.scheduleRetry(after: 8)
                 // The card gives its reasons only for a failed session.
-                if self.state == .connecting { self.state = .failed("Stream stopped responding") }
+                if self.state == .connecting { self.state = .failed(ConnectionFacts.stoppedResponding) }
                 return
             }
             if route != endpoint { self.follow(route) }
@@ -1018,19 +1018,19 @@ public final class StreamSession: ObservableObject {
         guard conn === pixelConnection, !isBackgrounded, !awaitingTrust else { return }
         switch state {
         case .connecting:
-            if now - dialStarted >= 15 { fail(conn, "Connection timed out") }
+            if now - dialStarted >= 15 { fail(conn, ConnectionFacts.timedOut) }
         case .connected:
             let last = pipeline.withLock { $0.lastReceiveTime }
             if let probe = foregroundProbe {
                 if last < probe {
-                    if now - probe >= 3 { fail(conn, "No traffic after resume") }
+                    if now - probe >= 3 { fail(conn, ConnectionFacts.noTrafficAfterResume) }
                     return
                 }
                 foregroundProbe = nil
             }
             // Four missed ping intervals. Leave the monitor controller's
             // shorter single-viewer rejection check in charge first.
-            if now - last >= 8 { fail(conn, "Stream stopped responding") }
+            if now - last >= 8 { fail(conn, ConnectionFacts.stoppedResponding) }
         default:
             break
         }
@@ -1112,7 +1112,7 @@ public final class StreamSession: ObservableObject {
         case .ready:
             guard state == .connecting else { return }
             guard !awaitingTrust else {
-                fail(conn, "Trust decision still pending", retry: false)
+                fail(conn, ConnectionFacts.trustPending, retry: false)
                 return
             }
             if hasBecomeReady {
@@ -1155,7 +1155,7 @@ public final class StreamSession: ObservableObject {
             fail(conn, error: error)
         case .cancelled:
             // Locally cancelled connections have already been detached.
-            fail(conn, "Connection cancelled")
+            fail(conn, ConnectionFacts.cancelled)
         default:
             break
         }
@@ -1196,7 +1196,7 @@ public final class StreamSession: ObservableObject {
         // old connection is dying. Silence means that, not an impostor.
         if verdict == .mismatch, !identity.allowsInput,
            ProcessInfo.processInfo.systemUptime - pipeline.withLock({ $0.lastReceiveTime }) >= 3 {
-            fail(conn, "Stream stopped responding")
+            fail(conn, ConnectionFacts.stoppedResponding)
             return
         }
         var next = identity
@@ -1684,7 +1684,7 @@ public final class StreamSession: ObservableObject {
             }
             guard let data, !data.isEmpty else {
                 guard complete else { return true }
-                Task { @MainActor [weak self] in self?.fail(conn, "Stream ended") }
+                Task { @MainActor [weak self] in self?.fail(conn, ConnectionFacts.ended) }
                 return false
             }
             state.consume(data)

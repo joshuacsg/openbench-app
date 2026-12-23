@@ -10,15 +10,15 @@ enum FailureReason: Codable, Equatable, Sendable {
     case tls(Int32), posix(Int32), dns(Int32)
     case unknown
 
-    /// `message` is only compared with the app's own fixed wording.
+    /// `message` is only compared with the session's own reasons.
     init(message: String, error: NWError?) {
         switch message {
-        case "Connection timed out": self = .timedOut
-        case "No traffic after resume": self = .noTrafficAfterResume
-        case "Stream stopped responding": self = .stoppedResponding
-        case "Connection cancelled": self = .cancelled
-        case "Stream ended": self = .ended
-        case "Trust decision still pending": self = .trustPending
+        case ConnectionFacts.timedOut: self = .timedOut
+        case ConnectionFacts.noTrafficAfterResume: self = .noTrafficAfterResume
+        case ConnectionFacts.stoppedResponding: self = .stoppedResponding
+        case ConnectionFacts.cancelled: self = .cancelled
+        case ConnectionFacts.ended: self = .ended
+        case ConnectionFacts.trustPending: self = .trustPending
         case ConnectionFacts.wrongMac: self = .wrongMac
         case ConnectionFacts.unprovenMac: self = .unprovenMac
         case ConnectionFacts.pairingRequired: self = .pairingRequired

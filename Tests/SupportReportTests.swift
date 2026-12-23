@@ -48,11 +48,23 @@ private enum SupportReportTests {
             precondition(lines.contains { $0.id == .reason && $0.text == "Reason code: \(code)" })
         }
 
-        // The session's own refusals, whatever language their wording is in.
-        for (message, code) in [(ConnectionFacts.wrongMac, "wrong-mac"), (ConnectionFacts.unprovenMac, "unproven-mac"),
-                                (ConnectionFacts.pairingRequired, "pairing-required")] {
+        // The session's own reasons, whatever language their wording is in. The
+        // card shows the same text, so each needs a translation.
+        let own: [(String, FailureStage, String)] = [
+            (ConnectionFacts.timedOut, .network, "timed-out"),
+            (ConnectionFacts.noTrafficAfterResume, .connection, "no-traffic-after-resume"),
+            (ConnectionFacts.stoppedResponding, .connection, "stopped-responding"),
+            (ConnectionFacts.cancelled, .connection, "cancelled"), (ConnectionFacts.ended, .connection, "ended"),
+            (ConnectionFacts.trustPending, .identity, "trust-pending"),
+            (ConnectionFacts.wrongMac, .identity, "wrong-mac"), (ConnectionFacts.unprovenMac, .identity, "unproven-mac"),
+            (ConnectionFacts.pairingRequired, .identity, "pairing-required"),
+        ]
+        for (message, stage, code) in own {
             let reason = FailureReason(message: message, error: .tls(-9807))
-            precondition(reason.code == code && reason.stage == .identity, "\(reason)")
+            precondition(reason.code == code && reason.stage == stage, "\(reason) \(reason.stage)")
+            for (language, bundle) in languages where language != "en" {
+                precondition(bundle.localizedString(forKey: message, value: nil, table: nil) != message, "\(language): \(message)")
+            }
         }
 
         // System text never becomes part of a reason, whatever it holds.
