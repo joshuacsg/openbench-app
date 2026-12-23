@@ -8,6 +8,8 @@ struct CompanionSettings: View {
     let request: AdaptiveRequest?
     let monitorAttached: Bool
     let identity: HostIdentity
+    /// The Mac asked for a proof on this connection, so it checks devices too.
+    var checksDevices = false
     var sharingEndsAt: Date? = nil
     var power: ViewerPower? = nil
     let check: RemoteCheckSource
@@ -44,7 +46,11 @@ struct CompanionSettings: View {
                             .font(.callout).foregroundStyle(.orange)
                     }
                 } footer: {
-                    Text("Verification confirms that you reached the Mac you paired. It doesn’t make streaming over the public internet safe, and the Mac doesn’t check this device.")
+                    if checksDevices {
+                        Text("Verification confirms that you reached the Mac you paired. This Mac also accepts only paired devices. Neither makes streaming over the public internet safe.")
+                    } else {
+                        Text("Verification confirms that you reached the Mac you paired. It doesn’t make streaming over the public internet safe, and the Mac doesn’t check this device.")
+                    }
                 }
                 if companion.state != .unpaired && companion.state != .missingCertificate { remoteCheck }
                 if companion.ready {
@@ -199,19 +205,8 @@ struct CompanionSettings: View {
                 Toggle("Point to dialogs on other displays", isOn: $profile.pointToDialogs)
             }
             if displays.count > 1 {
-                Menu {
-                    Button("Next display") { companion.moveWindow(to: nil) }
-                    ForEach(displays) { display in
-                        Button {
-                            companion.moveWindow(to: display.id)
-                        } label: {
-                            Text(display.name.isEmpty ? "Display \(display.id)" : "\(display.name) · \(display.width) × \(display.height)")
-                        }
-                    }
-                } label: {
-                    Label("Move focused window", systemImage: "macwindow.on.rectangle")
-                }
-                .disabled(!companion.status.accessibility || companion.status.bundleID.isEmpty || companion.viewOnly)
+                WindowMenu(displays: displays, move: companion.moveWindow).equatable()
+                    .disabled(!companion.status.accessibility || companion.status.bundleID.isEmpty || companion.viewOnly)
             }
         } header: {
             Text("Mac apps")
@@ -266,6 +261,28 @@ struct CompanionSettings: View {
             if companion.status.supportsMicrophone {
                 Text("Select FastPort Microphone in a Mac app or temporarily use it as the default. Other apps with microphone access can listen. Returning to the background stops sharing.")
             }
+        }
+    }
+}
+
+/// Equatable, because the live picture redraws this sheet, and rebuilding an
+/// open menu loses the tap on its item.
+private struct WindowMenu: View, Equatable {
+    let displays: [DisplayInfo]
+    let move: (UInt32?) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.displays == rhs.displays }
+
+    var body: some View {
+        Menu {
+            Button("Next display") { move(nil) }
+            ForEach(displays) { display in
+                Button { move(display.id) } label: {
+                    Text(display.name.isEmpty ? "Display \(display.id)" : "\(display.name) · \(display.width) × \(display.height)")
+                }
+            }
+        } label: {
+            Label("Move focused window", systemImage: "macwindow.on.rectangle")
         }
     }
 }

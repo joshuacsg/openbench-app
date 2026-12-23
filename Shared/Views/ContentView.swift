@@ -595,7 +595,7 @@ private struct ConnectionFeedback: View {
                 Text(detail).font(.callout).foregroundStyle(.secondary)
             }
 #if os(iOS)
-            if case .failed = session.state { SupportReportPrompt() }
+            if explainsFailure { SupportReportPrompt() }
 #endif
             if phase == .retrying { routes }
             if let date = session.retryDate {
@@ -630,6 +630,15 @@ private struct ConnectionFeedback: View {
             }
         }
     }
+
+#if os(iOS)
+    /// Also during the next attempt. The first pauses are too short to read
+    /// the reason, and a Mac that doesn't answer takes 15 s each time.
+    private var explainsFailure: Bool {
+        if case .failed = session.state { return true }
+        return session.state == .connecting && session.retryAttempt > 0
+    }
+#endif
 
     @ViewBuilder private var buttons: some View {
         switch phase {
@@ -1056,7 +1065,8 @@ struct StreamView: View {
             .sheet(isPresented: $showCompanion) {
                 CompanionSettings(companion: companion, profile: $profile, name: host.displayName,
                                   displays: session.availableDisplays, request: adaptiveRequest,
-                                  monitorAttached: monitorAttached, identity: session.identity, sharingEndsAt: sharingEnd.endsAt,
+                                  monitorAttached: monitorAttached, identity: session.identity,
+                                  checksDevices: session.hostProvedPairing, sharingEndsAt: sharingEnd.endsAt,
                                   power: power,
                                   check: RemoteCheckSource(session: session, mac: host.name,
                                                            displayID: selectedDisplayID ?? (session.availableDisplays.count == 1

@@ -35,6 +35,37 @@ extension ViewerRoutes.Problem {
     }
 }
 
+extension ViewerRoutes.Problem {
+    /// The address the person tried, when the problem is about one.
+    var address: String? {
+        switch self {
+        case .unreachable(let address), .mismatch(let address): address
+        default: nil
+        }
+    }
+}
+
+/// The stream behind the sheet redraws it many times a second. Rebuilding an
+/// open menu loses the tap on its item.
+private struct RouteMenu: View, Equatable {
+    let address: String
+    let checking: Bool
+    let use: () -> Void
+    let remove: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.address == rhs.address && lhs.checking == rhs.checking }
+
+    var body: some View {
+        Menu {
+            Button("Use this address", action: use).disabled(checking)
+            Button("Remove address", role: .destructive, action: remove)
+        } label: {
+            Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44)
+        }
+        .accessibilityLabel("Actions for \(address)")
+    }
+}
+
 /// The approved addresses, in the Mac companion sheet.
 struct ViewerNetworks: View {
     @ObservedObject var routes: ViewerRoutes
@@ -46,7 +77,13 @@ struct ViewerNetworks: View {
         if let current = routes.current {
             Section {
                 if let mac = routes.mac {
-                    ForEach(mac.routes) { row($0, inUse: $0.address == current) }
+                    ForEach(mac.routes) { route in
+                        row(route, inUse: route.address == current)
+                        // Next to the row that was tapped. The end of the
+                        // section can be off screen.
+                        if routes.checking == route.address { progress(route.address) }
+                        else if let problem = routes.problem, problem.address == route.address { warning(problem) }
+                    }
                 } else {
                     LabeledContent(current) { Text("In use") }
                 }
@@ -56,15 +93,12 @@ struct ViewerNetworks: View {
                         Button("Verify and add") { verify(address) }.disabled(routes.checking != nil)
                     }
                 }
-                if let address = routes.checking {
-                    HStack { ProgressView(); Text("Checking \(address)…") }
+                if let address = routes.checking, !isListed(address) {
+                    progress(address)
                 } else if (routes.mac?.routes.count ?? 1) < PairedMac.maximumRoutes {
-                    Button("Add address…") { input = ""; adding = true }
+                    Button("Add address…") { input = ""; adding = true }.disabled(routes.checking != nil)
                 }
-                if let problem = routes.problem {
-                    Label(problem.text, systemImage: "exclamationmark.triangle")
-                        .font(.callout).foregroundStyle(.orange)
-                }
+                if let problem = routes.problem, !isListed(problem.address) { warning(problem) }
                 if let mac = routes.mac {
                     Toggle("Switch automatically", isOn: Binding(get: { mac.automatic },
                                                                  set: { routes.setAutomatic($0) }))
@@ -88,6 +122,19 @@ struct ViewerNetworks: View {
                 Text("Enter this Mac’s address on another network, such as its VPN address.")
             }
         }
+    }
+
+    private func isListed(_ address: String?) -> Bool {
+        routes.mac?.routes.contains { $0.address == address } ?? false
+    }
+
+    private func progress(_ address: String) -> some View {
+        HStack { ProgressView(); Text("Checking \(address)…") }
+    }
+
+    private func warning(_ problem: ViewerRoutes.Problem) -> some View {
+        Label(problem.text, systemImage: "exclamationmark.triangle")
+            .font(.callout).foregroundStyle(.orange)
     }
 
     private func verify(_ address: String) {
@@ -128,13 +175,9 @@ struct ViewerNetworks: View {
             HStack {
                 details.accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
-                Menu {
-                    Button("Use this address") { use(route.address) }.disabled(routes.checking != nil)
-                    Button("Remove address", role: .destructive) { routes.remove(route.address) }
-                } label: {
-                    Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44)
-                }
-                .accessibilityLabel("Actions for \(route.address)")
+                RouteMenu(address: route.address, checking: routes.checking != nil,
+                          use: { use(route.address) }, remove: { routes.remove(route.address) })
+                    .equatable()
             }
         }
     }

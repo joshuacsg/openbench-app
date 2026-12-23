@@ -82,6 +82,41 @@ struct MinimapLayout {
 import SwiftUI
 import UIKit
 
+/// Equatable, because each new picture redraws the overview, and rebuilding an
+/// open menu loses the tap on its item.
+private struct ZoomMenu: View, Equatable {
+    let scale: CGFloat
+    /// The action keeps the visible center, so it depends on these.
+    let bounds: CGSize
+    let canvas: CGSize
+    let choose: (CGFloat) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.scale == rhs.scale && lhs.bounds == rhs.bounds && lhs.canvas == rhs.canvas
+    }
+
+    var body: some View {
+        Menu {
+            Button("Fit") { choose(1) }
+            ForEach([CGFloat(1.5), 2, 3, 4, 5, 6], id: \.self) { scale in
+                Button { choose(scale) } label: {
+                    Text(scale, format: .percent)
+                }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text(scale, format: .percent.precision(.fractionLength(0)))
+                    .font(.caption.monospacedDigit())
+                Image(systemName: "chevron.down").font(.caption2)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+    }
+}
+
 struct MinimapView: View {
     let thumbnail: UIImage?
     let viewportScale: CGFloat
@@ -145,25 +180,9 @@ struct MinimapView: View {
                         preview(size: layout.picture)
                         HStack(spacing: 5) {
                             zoom
-                            Menu {
-                                Button("Fit") { onZoomChanged(1) }
-                                ForEach([CGFloat(1.5), 2, 3, 4, 5, 6], id: \.self) { scale in
-                                    Button { onZoomChanged(scale) } label: {
-                                        Text(scale, format: .percent)
-                                    }
-                                }
-                            } label: {
-                                HStack(spacing: 3) {
-                                    Text(viewportScale, format: .percent.precision(.fractionLength(0)))
-                                        .font(.caption.monospacedDigit())
-                                    Image(systemName: "chevron.down").font(.caption2)
-                                }
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Rectangle())
-                            }
-                            .fixedSize(horizontal: true, vertical: false)
+                            ZoomMenu(scale: viewportScale, bounds: viewBounds, canvas: canvasSize, choose: onZoomChanged)
+                                .equatable()
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                         .frame(height: 44)
                         .padding(.horizontal, 10)

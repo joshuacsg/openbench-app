@@ -73826,6 +73826,65 @@
         }
       }
     },
+    "Verification confirms that you reached the Mac you paired. This Mac also accepts only paired devices. Neither makes streaming over the public internet safe." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Verifizierung bestätigt, dass du den gekoppelten Mac erreicht hast. Dieser Mac akzeptiert außerdem nur gekoppelte Geräte. Das Streaming über das öffentliche Internet wird dadurch nicht sicher."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verification confirms that you reached the Mac you paired. This Mac also accepts only paired devices. Neither makes streaming over the public internet safe."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La verificación confirma que has llegado al Mac que enlazaste. Este Mac, además, solo acepta dispositivos enlazados. Nada de esto hace segura la transmisión por la internet pública."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vérification confirme que vous avez atteint le Mac jumelé. De plus, ce Mac n’accepte que les appareils jumelés. Cela ne sécurise pas la diffusion sur l’internet public."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सत्यापन पुष्टि करता है कि आप अपने पेयर किए हुए Mac तक पहुँचे हैं। यह Mac केवल पेयर किए हुए डिवाइस स्वीकार करता है। इससे सार्वजनिक इंटरनेट पर स्ट्रीमिंग सुरक्षित नहीं होती।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La verifica conferma che hai raggiunto il Mac abbinato. Inoltre, questo Mac accetta solo dispositivi abbinati. Questo non rende sicura la trasmissione su internet pubblico."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この確認は、ペアリングしたMacに接続したことを示します。このMacはペアリング済みのデバイスだけを受け付けます。公共のインターネット経由の配信が安全になるわけではありません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A verificação confirma que você chegou ao Mac emparelhado. Além disso, este Mac aceita apenas dispositivos emparelhados. Isso não torna segura a transmissão pela internet pública."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "验证可确认你连接到了已配对的 Mac。此 Mac 也只接受已配对的设备。这些都不会让公共互联网上的串流变得安全。"
+          }
+        }
+      }
+    },
     "Verified %@" : {
       "extractionState" : "manual",
       "localizations" : {
