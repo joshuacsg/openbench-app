@@ -24,11 +24,10 @@ enum PowerWire {
     }
 
     enum State: String, Codable, Equatable, Sendable {
-        /// The Mac was told to. That is not proof that it did.
+        /// The Mac was told to. That is not proof that it did. For a lock nothing
+        /// better follows, because macOS has no supported way to confirm one.
         case requested
-        /// macOS reports that the screen is locked.
-        case confirmed
-        /// The lock was not confirmed in time, or the Mac stayed awake.
+        /// The lock couldn't be requested, or the Mac stayed awake.
         case failed
         // Nothing was done:
         case refused, tooSoon, expired

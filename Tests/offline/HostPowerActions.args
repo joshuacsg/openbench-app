@@ -12,6 +12,5 @@ Host/MacCommands.swift
 Host/LocalOwner.swift
 Host/PowerRunner.swift
 Host/HostPowerActions.swift
-Host/MacPowerSystem.swift
 Tests/FakePowerSystem.swift
 Tests/HostPowerActionsTests.swift

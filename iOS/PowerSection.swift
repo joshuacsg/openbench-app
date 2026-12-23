@@ -77,7 +77,7 @@ private struct PowerNotice: ViewModifier {
                 if power.slept {
                     notice(String(localized: "The Mac was asked to sleep."), "moon.zzz")
                 } else if let banner = power.banner, !sheet {
-                    notice(banner, power.report?.symbol ?? "lock.fill")
+                    notice(banner, power.report?.symbol ?? "exclamationmark.triangle")
                         // The companion's own notices sit in the same place.
                         .padding(.bottom, companion.notice == nil && !companion.viewOnly ? 0 : 64)
                 }
