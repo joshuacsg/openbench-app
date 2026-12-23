@@ -72,6 +72,8 @@ final class MicrophoneSetup: ObservableObject {
     @Published private(set) var refusedPackage = false
     private(set) var package: MicrophonePackage?
     private(set) var driver: URL
+    /// The writer that also carries the viewer's audio. A second one would not
+    /// know that the microphone is in use.
     private let output: MicrophoneOutput
     private let started: Date
     private let resources: URL?
@@ -81,9 +83,9 @@ final class MicrophoneSetup: ObservableObject {
     var state: MicrophoneSetupState { facts.state }
 
     init(driver: URL = MicrophoneSetup.driver, resources: URL? = Bundle.main.resourceURL,
-         output: MicrophoneOutput? = nil, started: Date = MicrophoneSetup.systemStart(),
+         output: MicrophoneOutput, started: Date = MicrophoneSetup.systemStart(),
          open: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }) {
-        (self.driver, self.resources, self.output, self.started, self.open) = (driver, resources, output ?? MicrophoneOutput(), started, open)
+        (self.driver, self.resources, self.output, self.started, self.open) = (driver, resources, output, started, open)
         refresh()
     }
 
@@ -104,6 +106,7 @@ final class MicrophoneSetup: ObservableObject {
     }
 
     /// Opens and closes one silent session. The Mac's selected input stays as it is.
+    /// Does nothing while a viewer uses the microphone, whatever the button shows.
     func test() {
         refresh()
         guard facts.loaded, let status = output.probe() else { return }
@@ -134,7 +137,7 @@ final class MicrophoneSetup: ObservableObject {
 @MainActor
 final class MicrophoneSetupFeature: HostFeature {
     static let name = MicrophoneSetupStatus.name
-    private let setup: MicrophoneSetup
+    let setup: MicrophoneSetup
     private let available: (Bool) -> Void
     private let interval: Duration
     private var watching: Task<Void, Never>?
@@ -142,6 +145,14 @@ final class MicrophoneSetupFeature: HostFeature {
     /// `available` updates the capability the viewer's switch depends on.
     init(setup: MicrophoneSetup, interval: Duration = .seconds(3), available: @escaping (Bool) -> Void) {
         (self.setup, self.interval, self.available) = (setup, interval, available)
+    }
+
+    /// The host's own wiring: one writer for the viewer and the test.
+    convenience init(companion: HostCompanion, driver: URL = MicrophoneSetup.driver,
+                     resources: URL? = Bundle.main.resourceURL) {
+        self.init(setup: MicrophoneSetup(driver: driver, resources: resources, output: companion.output)) { [weak companion] in
+            companion?.setMicrophoneAvailable($0)
+        }
     }
 
     func attached(_ reply: HostFeatureReply) {

@@ -3,24 +3,37 @@ import Foundation
 @main
 struct SharingSummaryTests {
     static func main() throws {
-        // All 32 combinations of the five optional states.
-        for bits in 0..<32 {
+        // All 512 combinations of the nine optional states.
+        for bits in 0..<512 {
             var state = SharingState(streaming: true, viewers: .connected(1))
             state.attached = bits & 1 != 0
             state.listening = bits & 2 != 0
             state.microphone = bits & 4 != 0
             state.clipboard = bits & 8 != 0
             state.display = bits & 16 != 0
+            state.cover = bits & 32 != 0
+            state.fileToMac = bits & 64 != 0
+            state.fileFromMac = bits & 128 != 0
+            state.job = bits & 256 != 0
             var rows: [SharingState.Row] = [.screen, state.attached ? .paired : .unverified]
             if state.listening { rows.append(.item(.audio)) }
             if state.microphone { rows.append(.item(.microphone)) }
             if state.clipboard { rows.append(.item(.clipboard)) }
             if state.display { rows.append(.item(.display)) }
+            if state.cover { rows.append(.item(.cover)) }
+            if state.fileToMac { rows.append(.item(.fileToMac)) }
+            if state.fileFromMac { rows.append(.item(.fileFromMac)) }
+            if state.job { rows.append(.item(.job)) }
             precondition(state.rows == rows, "combination \(bits)")
+            // The summary lists the same items, except a job nobody could ask for.
+            let listed = state.rows.compactMap { if case .item(let item) = $0 { item } else { nil } }
+            precondition(state.used == [.screen] + listed.filter { $0 != .job || state.attached }, "summary \(bits)")
         }
         precondition(SharingState().rows.isEmpty)
         precondition(SharingState(streaming: true).rows == [.screen], "nobody connected, nobody to verify")
         precondition(SharingState(stopping: true).rows == [.screen], "an engine that hasn't exited stays listed")
+        precondition(SharingState(job: true).rows.isEmpty && SharingState(stopping: true, job: true).rows == [.screen],
+                     "a job outlives the stream, but nobody can reach it")
 
         // One attachment never vouches for a second viewer.
         for (viewers, attached, unverified) in [
@@ -73,6 +86,15 @@ struct SharingSummaryTests {
         next.clear()
         precondition(next.data == nil && SharingLog(saved: nil).last == nil && SharingLog(saved: Data("x".utf8)).last == nil)
 
+        // What an earlier version saved still reads, and the new kinds survive too.
+        let old = SharingLog(saved: Data(#"{"endedAt":0,"items":{"screen":"normal","display":"check"}}"#.utf8))
+        precondition(old.last?.items == [.screen: .normal, .display: .check] && !old.unexpected)
+        var full = SharingLog()
+        precondition(full.observe(SharingState(streaming: true, viewers: .connected(1), attached: true, cover: true,
+                                               fileToMac: true, fileFromMac: true, job: true)))
+        let kinds: [SharingItem] = [.screen, .cover, .fileToMac, .fileFromMac, .job]
+        precondition(SharingLog(saved: full.data).unchecked == kinds)
+
         // A Stop stays visible until it worked.
         var stops = SharingStops()
         let start = ContinuousClock.now
@@ -94,6 +116,6 @@ struct SharingSummaryTests {
         stops.settle(SharingState(streaming: true, display: true))
         precondition(stops.phase(.screen, now: start) == .none, "the new run took over the old stop")
         precondition(stops.phase(.display, now: start) == .stopping, "only the screen's stop ends with a new run")
-        print("Sharing summary passed (32 combinations, saved keys, crash and stop states)")
+        print("Sharing summary passed (512 combinations, saved keys, crash and stop states)")
     }
 }

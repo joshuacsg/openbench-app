@@ -135,7 +135,12 @@ final class MicrophoneOutput {
     func stop() { active = false }
     var previousInputRestored: Bool? { starts.last == true ? !active : nil }
     let isDefaultInput = false
-    func probe() -> OSStatus? { noErr }
+    var probes = 0
+    func probe() -> OSStatus? {
+        guard !active else { return nil }
+        probes += 1
+        return noErr
+    }
 }
 
 enum MacAudioStop: String, Codable {
@@ -359,7 +364,7 @@ private final class CompanionSessionTests {
         host.register(HostViewOnly(engine: engine, companion: host))
         host.register(cover)
         try installDriver()
-        let setup = MicrophoneSetup(driver: driver, resources: nil, output: MicrophoneOutput(), open: { _ in })
+        let setup = MicrophoneSetup(driver: driver, resources: nil, output: host.output, open: { _ in })
         host.register(MicrophoneSetupFeature(setup: setup, interval: .milliseconds(100)) { [host] in host.setMicrophoneAvailable($0) })
         let audioStop = AudioStopFeature()
         host.register(audioStop)
@@ -1736,6 +1741,9 @@ private final class CompanionSessionTests {
                   host.sink.starts.last == true && viewer.status.quiet == viewer.status.supportsQuiet &&
                   host.source.quiet == viewer.status.quiet && KeyClicks.shared.isMuted, "audio controls")
         try check(AudioDesk.shared.active == [.listening, .microphone], "audio in use without a claim")
+        let probes = host.sink.probes
+        host.feature(MicrophoneSetupFeature.self)?.setup.test()
+        try check(host.sink.probes == probes && host.sink.active, "tested the driver over the viewer's session")
     }
 
     func checkSilent() throws {

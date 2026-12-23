@@ -59,6 +59,7 @@ actor FileOutbox {
     init(now: @escaping @Sendable () -> Date = { Date() }) { self.now = now }
 
     var busy: Bool { outgoing != nil }
+    var sending: UUID? { outgoing?.id }
 
     /// Metadata only. The file's contents are not opened until the viewer confirms.
     func offer(_ url: URL) -> Result<FileOffer, FileRefusal> {
@@ -110,6 +111,9 @@ actor FileOutbox {
         offered = nil
         return [.aborted(id: offer.id, reason: reason)]
     }
+
+    /// A file that was sent meanwhile, and the next offer, are not what the owner stopped.
+    func stop(_ id: UUID) -> [FileFetchReply] { outgoing?.id == id ? abort(.stopped) : [] }
 
     func cancel(_ id: UUID) {
         if outgoing?.id == id || offered?.id == id { _ = abort(.stopped) }
@@ -180,6 +184,7 @@ final class FileFetchFeature: ObservableObject, HostFeature {
         /// A file the owner already shared, such as a job's output.
         case shared(owner: UUID, HostFeatureReply)
         case withdraw(owner: UUID?, FileRefusal)
+        case stop(UUID)
         case leave(FileRefusal)
     }
 
@@ -187,6 +192,8 @@ final class FileFetchFeature: ObservableObject, HostFeature {
     @Published private(set) var finderAllowed: Bool
     @Published private(set) var askingPermission = false
     @Published private(set) var note: String?
+    /// The transfer whose bytes are leaving. An offer only names a file.
+    @Published private(set) var sending: UUID?
 
     /// Checks a shared file again and returns it only while sharing is still on.
     var sharedFile: ((UUID) -> Result<URL, FileRefusal>)?
@@ -210,7 +217,10 @@ final class FileFetchFeature: ObservableObject, HostFeature {
         let (stream, continuation) = AsyncStream<Event>.makeStream()
         events = continuation
         Task { [weak self] in
-            for await event in stream { await self?.process(event) }
+            for await event in stream {
+                await self?.process(event)
+                await self?.follow()
+            }
         }
     }
 
@@ -273,6 +283,16 @@ final class FileFetchFeature: ObservableObject, HostFeature {
 
     func pairingEnded() { allowFinder(false) }
 
+    /// From the Mac's menu. Ends this file, keeps the permissions and tells the viewer.
+    func stopTransfer() {
+        if let sending { events.yield(.stop(sending)) }
+    }
+
+    private func follow() async {
+        let current = await outbox.sending
+        if current != sending { sending = current }
+    }
+
     private func process(_ event: Event) async {
         switch event {
         case .request(let request, let reply):
@@ -284,6 +304,8 @@ final class FileFetchFeature: ObservableObject, HostFeature {
         case .withdraw(let owner, let reason):
             guard self.owner == owner else { return }
             send(await outbox.abort(reason), to: reply)
+        case .stop(let id):
+            send(await outbox.stop(id), to: reply)
         case .leave(let reason):
             send(await outbox.abort(reason), to: reply)
         }

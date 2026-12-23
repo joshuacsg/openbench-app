@@ -10,7 +10,12 @@ private final class FakeHAL: MicrophoneHAL {
         var refuses = false
         var commands: [UInt8] = []
         var selections = 0
+        /// One session at a time, as in Microphone/Driver.c.
+        var owner: Data?
+        var refused = 0
     }
+    /// Runs on the main actor while a session is being opened.
+    let opening = OSAllocatedUnfairLock<(@MainActor @Sendable () -> Void)?>(initialState: nil)
     let state = OSAllocatedUnfairLock(initialState: State())
     func microphone() -> UInt32? { state.withLock { $0.loaded ? 20 : nil } }
     func resolve(_ uid: String) -> UInt32? { 10 }
@@ -19,9 +24,19 @@ private final class FakeHAL: MicrophoneHAL {
     func defaultInput() -> UInt32? { 10 }
     func select(_ device: UInt32) -> OSStatus { state.withLock { $0.selections += 1 }; return noErr }
     func write(_ packet: Data, to device: UInt32) -> OSStatus {
-        state.withLock {
-            $0.commands.append(packet.first ?? 0)
-            return $0.refuses ? kAudioHardwareIllegalOperationError : noErr
+        let command = packet.first ?? 0
+        if command == 1, let hook = opening.withLock({ hook in defer { hook = nil }; return hook }) {
+            MainActor.assumeIsolated { hook() }
+        }
+        return state.withLock {
+            $0.commands.append(command)
+            let token = packet.dropFirst().prefix(16)
+            guard !$0.refuses, command == 1 ? $0.owner == nil : $0.owner == Data(token) else {
+                $0.refused += 1
+                return kAudioHardwareIllegalOperationError
+            }
+            if command == 1 { $0.owner = Data(token) } else if command == 3 { $0.owner = nil }
+            return noErr
         }
     }
 }
@@ -42,10 +57,11 @@ private enum MicrophoneSetupTests {
         defer { try? files.removeItem(at: work) }
         states()
         try guided(work)
+        try await oneWriter(work)
         signatures()
         try await packages(work)
         viewer()
-        print("Microphone setup passed (every state, silent test, signature checks, viewer text)")
+        print("Microphone setup passed (every state, silent test, one writer, signature checks, viewer text)")
     }
 
     /// Every combination of file, version, load and test result gives one state.
@@ -119,6 +135,49 @@ private enum MicrophoneSetupTests {
         after.refresh()
         check(after.state == .missing && opened.isEmpty, "removed")
         check(MicrophoneSetup.systemStart() < Date() && MicrophoneSetup.systemStart() > .distantPast, "system start")
+    }
+
+    /// Wired as in the app. The viewer's session starts through the same writer.
+    static func oneWriter(_ work: URL) async throws {
+        let hal = FakeHAL()
+        hal.state.withLock { $0.loaded = true }
+        let driver = work.appendingPathComponent("FastPortMicrophone.driver")
+        try install("1.0", at: driver)
+        let displays = VirtualDisplayManager(isEnabled: false, preset: .p1080, hiDPI: false, isSupported: false) { _, _ in
+            throw VirtualDisplayError.unsupported
+        }
+        let companion = HostCompanion(displays: displays, output: MicrophoneOutput(hal: hal))
+        companion.register(MicrophoneSetupFeature(companion: companion, driver: driver, resources: nil))
+        let setup = companion.feature(MicrophoneSetupFeature.self)!.setup
+        func sent() -> [UInt8] { hal.state.withLock { let sent = $0.commands; $0.commands = []; return sent } }
+        setup.test()
+        check(setup.state == .ready && sent() == [1, 3], "test before the viewer")
+
+        // The panel's button still reads the old status here. The writer knows better.
+        try companion.output.start(useAsDefault: false)
+        let owner = hal.state.withLock { $0.owner }
+        check(!companion.status.microphone && owner != nil && sent() == [1], "viewer's session")
+        for _ in 0..<3 { setup.test() }
+        check(sent().isEmpty && setup.state == .ready, "tested over the viewer's session: \(setup.state)")
+        companion.output.push(Data(count: 480))
+        for _ in 0..<200 where hal.state.withLock({ $0.commands.isEmpty }) { try await Task.sleep(for: .milliseconds(5)) }
+        check(sent() == [2] && hal.state.withLock { $0.owner == owner && $0.refused == 0 }, "the viewer lost its session")
+
+        // A test that arrives while the viewer's session is still opening.
+        companion.output.stop()
+        check(sent() == [3], "viewer stopped")
+        let asked = OSAllocatedUnfairLock(initialState: false)
+        hal.opening.withLock { $0 = { setup.test(); asked.withLock { $0 = true } } }
+        try companion.output.start(useAsDefault: false)
+        check(asked.withLock { $0 } && sent() == [1] && setup.state == .ready, "the test got in first")
+        check(hal.state.withLock { $0.owner != nil && $0.refused == 0 }, "the viewer was refused")
+
+        // Free again, and a test never holds on to the driver.
+        companion.output.stop()
+        setup.test()
+        try companion.output.start(useAsDefault: false)
+        check(sent() == [3, 1, 3, 1] && hal.state.withLock { $0.owner != nil && $0.refused == 0 && $0.selections == 0 }, "after the viewer")
+        companion.output.stop()
     }
 
     static func signatures() {

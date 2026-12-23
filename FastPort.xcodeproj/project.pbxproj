@@ -250,6 +250,7 @@
 		B9BB7C6C7E140D9BFFF04A66 /* RouteProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 801E6C7D6AD06FC17B721D66 /* RouteProbe.swift */; };
 		67F3EBC11B2A15406B2D9622 /* ViewerNetworks.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13CE5DD5EBE0281D7E34025 /* ViewerNetworks.swift */; };
 		10A4FA67B20F652580EE1CBD /* ViewerRoutes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B81BDD829F91412E6D00F47D /* ViewerRoutes.swift */; };
+		C285CB1171722768D9BA225D /* HostFileTransfers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50F419E6F55BE03B6D8526EB /* HostFileTransfers.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -502,6 +503,7 @@
 		801E6C7D6AD06FC17B721D66 /* RouteProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/RouteProbe.swift"; sourceTree = SOURCE_ROOT; };
 		D13CE5DD5EBE0281D7E34025 /* ViewerNetworks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerNetworks.swift"; sourceTree = SOURCE_ROOT; };
 		B81BDD829F91412E6D00F47D /* ViewerRoutes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerRoutes.swift"; sourceTree = SOURCE_ROOT; };
+		50F419E6F55BE03B6D8526EB /* HostFileTransfers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostFileTransfers.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -749,6 +751,7 @@
 				A5E9087D1C686AB81926409B /* PowerRunner.swift */,
 				64D72693A4B708784CC6C4A8 /* HostHandoff.swift */,
 				6ACD4E08EE4555E989C1A003 /* SessionOwner.swift */,
+				50F419E6F55BE03B6D8526EB /* HostFileTransfers.swift */,
 			);
 			path = Host;
 			sourceTree = "<group>";
@@ -1217,6 +1220,7 @@
 				91AF67CE64B9971B0B43EEE1 /* SessionOwner.swift in Sources */,
 				0E2561E9CDD8B6A5573DCBB0 /* DeviceIdentity.swift in Sources */,
 				89C8CD60C0D63846209FBDB2 /* Handoff.swift in Sources */,
+				C285CB1171722768D9BA225D /* HostFileTransfers.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

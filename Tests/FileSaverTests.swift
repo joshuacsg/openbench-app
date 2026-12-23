@@ -20,7 +20,7 @@ private enum FileSaverTests {
         try await metered()
         try await checking()
         try await laterReason()
-        print("File saver passed (folder withdrawn, changed and unusable, metered retry)")
+        print("File saver passed (stopped on the Mac, folder withdrawn, changed and unusable, metered retry)")
     }
 
     static func saver() throws -> FileSaver {
@@ -78,6 +78,14 @@ private enum FileSaverTests {
             try check(saver.canRetry(saver.entries[2]) && saver.retry(saver.entries[2].id, metered: false), "retry")
             try await offered(2)
         }
+        // Stop in the Mac's menu ends the rest of the files too, with the folder still on.
+        let stopped = try saver()
+        try await three(stopped)
+        try answer(stopped, .receipt(id: offers[0], state: .notSaved, name: nil, reason: .stopped))
+        try await settle()
+        try check(stopped.entries.allSatisfy { $0.state == .failed(.stopped) } && offers.count == 1, "kept sending after the Mac's Stop")
+        try check(stopped.retry(stopped.entries[1].id, metered: false), "retry after the Mac's Stop")
+        try await offered(2)
         // The same folder announced again changes nothing.
         let saver = try saver()
         try await three(saver)

@@ -260,8 +260,10 @@ final class FileSaver: ObservableObject {
         case .notSaved:
             set(id, .failed(reason))
             // The Mac withdrew or lost the folder. The next offer could reach a different one.
-            // While input is blocked, it would get no answer at all.
-            if sending, reason == .off || reason == .folder || reason == .blocked { failWaiting(reason) }
+            // Stop covers the queue. View only leaves further sends without a reply.
+            if sending, reason == .off || reason == .folder || reason == .blocked || reason == .stopped {
+                failWaiting(reason)
+            }
             announce?(String(localized: "\(entry.name) was not saved."))
         case .unknown:
             set(id, .unknown)
