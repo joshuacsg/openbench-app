@@ -3,6 +3,7 @@
 #
 #   Scripts/simulator-rig.sh build [engine|app|driver|mac]...   (default: all)
 #   Scripts/simulator-rig.sh up "iPhone 17"      start everything on that device type
+#   Scripts/simulator-rig.sh up "iPhone 17" "iPad (A16)"  with a guest, a second viewer
 #   Scripts/simulator-rig.py walk Tests/Simulator/walks/*.walk
 #   Scripts/simulator-rig.sh renew [app|mac|driver]  use a new build in the running rig
 #   Scripts/simulator-rig.sh down                stop, and delete the simulator
@@ -12,10 +13,12 @@
 # the patched flux-host that streams drawn pictures and logs input. A copy of
 # the app gets its own ports and Bonjour name, so it can't find or reach a
 # FastPort Host that is running here, and the build fails if any real one is
-# left. The simulator is new and is removed again. No other one is used.
+# left. It is also signed with the App Group that B05 needs and the projects
+# don't have yet. The simulators are new and are removed again. No other one is
+# used.
 #
 # Env: RIG_HOME (default ~/Library/Caches/FastPortRig), FLUX_ROOT as in
-# build-patched-engine.sh.
+# build-patched-engine.sh, RIG_NO_GROUP=1 to build without that App Group.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repo=$PWD
@@ -72,9 +75,11 @@ if b"port: NWEndpoint.Port = 19003" not in (copy / "Shared/CompanionLink.swift")
     sys.exit("The companion port was not replaced.")
 PY
     # Signed to run locally, because the pairing key needs the Keychain.
+    local rights="$rig/app/Extensions/AppGroup.entitlements"
+    [[ -z "${RIG_NO_GROUP:-}" ]] || rights=
     nice xcodebuild -project "$rig/app/FastPort.xcodeproj" -scheme FastPort -configuration Debug \
         -destination 'generic/platform=iOS Simulator' -derivedDataPath "$rig/derived" ARCHS=arm64 \
-        CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= build \
+        CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= CODE_SIGN_ENTITLEMENTS="$rights" build \
         > "$rig/app.log" 2>&1 || { grep -E "error:|BUILD" "$rig/app.log" | head -20; exit 1; }
 }
 
@@ -126,15 +131,22 @@ SWIFT
         "$ax" "$session" -o "$rig/demo-mac" 2> "$rig/mac.log" || { grep error: "$rig/mac.log" | head -30; exit 1; }
 }
 
+# One folder per simulator: the first, and its guest if there is one.
+seats() {
+    local seat
+    for seat in "$rig/run" "$rig/run/guest"; do [[ ! -f "$seat/device" ]] || echo "$seat"; done
+}
+
 down() {
     [[ -f "$rig/run/pids" ]] && while read -r pid; do kill "$pid" 2>/dev/null || true; done < "$rig/run/pids"
     pkill -f "^$rig/demo-mac " 2>/dev/null || true
     pkill -f "^$engine stream " 2>/dev/null || true
-    if [[ -f "$rig/run/device" ]]; then
-        local device; device=$(<"$rig/run/device")
+    local seat device
+    for seat in $(seats); do
+        device=$(<"$seat/device")
         xcrun simctl shutdown "$device" 2>/dev/null || true
         xcrun simctl delete "$device" 2>/dev/null || true
-    fi
+    done
     [[ -d "$rig/run/shots" ]] && { mkdir -p "$rig/shots"; cp -R "$rig/run/shots/." "$rig/shots/"; }
     rm -rf "$rig/run"
 }
@@ -148,52 +160,62 @@ start_mac() {
 }
 
 start_driver() {
-    local device; device=$(<"$rig/run/device")
+    local seat="$1" device; device=$(<"$seat/device")
     pkill -f "xcodebuild test-without-building .*id=$device" 2>/dev/null || true
-    rm -rf "$rig/run/"{in,out,count,ready,result.xcresult}
-    mkdir -p "$rig/run/"{in,out}
-    TEST_RUNNER_RIG_DIR="$rig/run" nohup xcodebuild test-without-building \
+    rm -rf "$seat/"{in,out,count,ready,result.xcresult}
+    mkdir -p "$seat/"{in,out}
+    TEST_RUNNER_RIG_DIR="$seat" nohup xcodebuild test-without-building \
         -xctestrun "$(ls "$rig"/driver/derived/Build/Products/*.xctestrun)" -destination "id=$device" \
-        -resultBundlePath "$rig/run/result.xcresult" > "$rig/run/driver.log" 2>&1 < /dev/null &
+        -resultBundlePath "$seat/result.xcresult" > "$seat/driver.log" 2>&1 < /dev/null &
     echo $! >> "$rig/run/pids"
     for _ in {1..600}; do
-        [[ -f "$rig/run/ready" ]] && return
+        [[ -f "$seat/ready" ]] && return
         sleep 0.2
     done
-    tail -20 "$rig/run/driver.log"
+    tail -20 "$seat/driver.log"
     exit 1
 }
 
 install_app() {
-    local device; device=$(<"$rig/run/device")
+    local device; device=$(<"$1/device")
     xcrun simctl install "$device" "$rig/derived/Build/Products/Debug-iphonesimulator/FastPort.app"
     for service in camera microphone photos; do xcrun simctl privacy "$device" grant "$service" com.joshiee.fastport; done
 }
 
 # As after a first download, with a Mac that has never been paired.
 fresh() {
-    local device; device=$(<"$rig/run/device")
-    xcrun simctl uninstall "$device" com.joshiee.fastport
-    xcrun simctl keychain "$device" reset
+    local seat device
+    for seat in $(seats); do
+        device=$(<"$seat/device")
+        xcrun simctl uninstall "$device" com.joshiee.fastport
+        xcrun simctl keychain "$device" reset
+    done
     start_mac
-    install_app
+    for seat in $(seats); do install_app "$seat"; done
     for _ in {1..100}; do grep -q '^pairing code' "$rig/run/mac.log" 2>/dev/null && return; sleep 0.1; done
     exit 1
 }
 
 up() {
-    local type="${1:-iPhone 17}"
+    local type="${1:-iPhone 17}" guest="${2:-}"
     down
-    mkdir -p "$rig/run/"{in,out,shots,mac}
-    local device
-    device=$(xcrun simctl create "FastPort Rig" "$type")
-    echo "$device" > "$rig/run/device"
+    mkdir -p "$rig/run/"{shots,mac}
+    xcrun simctl create "FastPort Rig" "$type" > "$rig/run/device"
+    if [[ -n "$guest" ]]; then
+        mkdir -p "$rig/run/guest"
+        ln -s ../shots "$rig/run/guest/shots"
+        xcrun simctl create "FastPort Rig guest" "$guest" > "$rig/run/guest/device"
+    fi
     start_mac
-    xcrun simctl boot "$device"
-    xcrun simctl bootstatus "$device" > /dev/null
-    install_app
-    start_driver
-    echo "ready: $type $device"
+    local seat device
+    for seat in $(seats); do
+        device=$(<"$seat/device")
+        xcrun simctl boot "$device"
+        xcrun simctl bootstatus "$device" > /dev/null
+        install_app "$seat"
+        start_driver "$seat"
+        echo "ready: $device"
+    done
 }
 
 case "${1:-}" in
@@ -201,13 +223,18 @@ case "${1:-}" in
         shift
         [[ $# -gt 0 ]] || set -- engine app driver mac
         for part in "$@"; do "build_$part"; echo "built $part"; done ;;
-    up) up "${2:-}" ;;
+    up) up "${2:-}" "${3:-}" ;;
     renew)
         # Put a new build into the running rig.
         for part in "${@:2}"; do
-            case "$part" in mac) start_mac ;; app) install_app ;; driver) start_driver ;; *) echo "renew app, mac or driver" >&2; exit 2 ;; esac
+            case "$part" in
+                mac) start_mac ;;
+                app) for seat in $(seats); do install_app "$seat"; done ;;
+                driver) for seat in $(seats); do start_driver "$seat"; done ;;
+                *) echo "renew app, mac or driver" >&2; exit 2 ;;
+            esac
         done ;;
     fresh) fresh ;;
     down) down ;;
-    *) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    *) awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; exit 2 ;;
 esac

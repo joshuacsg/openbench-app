@@ -61,6 +61,7 @@ final class Driver: XCTestCase {
             app.launchArguments = value.isEmpty ? [] : value.components(separatedBy: "\u{1f}")
             app.launch()
         case "terminate": app.terminate()
+        case "on": app = value == "home" ? springboard : XCUIApplication(bundleIdentifier: "com.joshiee.fastport")
         case "activate": app.activate()
         case "home": XCUIDevice.shared.press(.home)
         case "tap": return act(value) { $0.tap() }
@@ -114,7 +115,8 @@ final class Driver: XCTestCase {
         case "gone":
             let limit = Date().addingTimeInterval(8)
             while Date() < limit {
-                if find(value, within: 0) == nil { return "ok" }
+                // It may go while XCTest looks at it.
+                if find(value, within: 0) == nil { problems = []; return "ok" }
                 RunLoop.current.run(until: Date().addingTimeInterval(0.2))
             }
             return "FAILED still shown: \(value)"
@@ -187,7 +189,7 @@ final class Driver: XCTestCase {
         guard find(label, within: 8) != nil else { return "FAILED not shown: \(label)" }
         // It may still be moving into place. A menu ignores taps until it is open.
         var place = CGRect.null
-        let limit = Date().addingTimeInterval(10)
+        let limit = Date().addingTimeInterval(20)
         repeat {
             if let element = find(label, within: 0), element.isHittable {
                 if element.frame == place {

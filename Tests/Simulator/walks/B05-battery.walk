@@ -1,0 +1,75 @@
+# The Mac's last battery reading on a real Home Screen widget: a new one, a
+# newer one, an old one, and none after the setting or the pairing has gone.
+fresh
+mac battery 64 charging
+pair
+connect
+tap Got it
+tap More
+tap Controls
+reach Show Mac battery on Home Screen
+switch Show Mac battery on Home Screen
+shot B05-setting
+tap Done
+sleep 2
+widget
+see Battery 64%
+shot B05-charging
+on app
+activate
+macsees state => connected true
+sleep 1
+mac battery 41
+sleep 3
+home
+on home
+see Battery 41%
+gone Battery 64%
+# iOS asks the widget again after a change of text size. The reading is about
+# 29 minutes old by then, and the widget has to change its words by itself.
+aged 1740
+textsize extra-large
+sleep 3
+see Battery 41%
+sleep 60
+see Last seen
+gone Battery 41%
+shot B05-old
+textsize large
+on app
+activate
+macsees state => connected true
+sleep 1
+tap Controls
+reach Show Mac battery on Home Screen
+switch Show Mac battery on Home Screen
+reading no
+tap Done
+home
+on home
+gone Last seen
+shot B05-off
+on app
+activate
+macsees state => connected true
+sleep 1
+tap Controls
+reach Show Mac battery on Home Screen
+switch Show Mac battery on Home Screen
+tap Done
+sleep 3
+home
+on home
+see Battery 41%
+on app
+activate
+macsees state => connected true
+sleep 1
+tap Mac companion and connection status
+reach Forget pairing
+reading yes
+tap Forget pairing
+see Forget this pairing?
+tap Forget pairing
+sleep 1
+reading no

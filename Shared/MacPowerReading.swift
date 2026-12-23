@@ -31,11 +31,24 @@ struct MacPowerReading: Codable, Equatable, Sendable {
         guard power.valid, elapsed >= -60, elapsed < Self.expiresAfter else { return .expired }
         return elapsed < Self.staleAfter ? .current : .lastSeen
     }
+
+    /// When what a widget says about this reading changes by itself.
+    func changes(after now: Date) -> [Date] {
+        [Self.staleAfter, Self.expiresAfter].map { date.addingTimeInterval($0) }.filter { $0 > now }
+    }
 }
 
 /// One file in a folder the app and its widget share. The Mac's name and
 /// address are never stored with it.
 struct MacPowerStore {
+    static let widget = "FastPort.QuickLaunch"
+
+    /// nil until the app and its widget are signed with this App Group.
+    static var shared: MacPowerStore? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.joshiee.fastport")
+            .map(MacPowerStore.init)
+    }
+
     let folder: URL
     private var file: URL { folder.appendingPathComponent("mac-power.json") }
 
@@ -54,6 +67,11 @@ struct MacPowerStore {
               let reading = try? JSONDecoder().decode(MacPowerReading.self, from: data),
               reading.age(at: now) != .expired else { return nil }
         return reading
+    }
+
+    /// There is a reading, but not while the device is locked.
+    var locked: Bool {
+        FileManager.default.fileExists(atPath: file.path) && (try? Data(contentsOf: file)) == nil
     }
 
     func clear() { try? FileManager.default.removeItem(at: file) }

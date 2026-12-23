@@ -93,6 +93,7 @@ final class ViewerPrivacy: ObservableObject {
             if let setting {
                 UserDefaults.standard.set(setting, forKey: Self.key)
                 SavedHostShortcuts.updateAppShortcutParameters()
+                if setting { MacBattery.shared.clear() }
             }
         } catch {
             guard context === auth else { return }
@@ -137,6 +138,7 @@ private struct ProtectedViewer: View {
             if next == .background {
                 attempted = false
                 privacy.lock()
+                MacBattery.shared.left()
             }
         }
         .overlay {

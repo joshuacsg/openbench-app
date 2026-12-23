@@ -398,6 +398,9 @@ final class ViewerCompanion: ObservableObject {
         let account = CompanionKey.viewerAccount(address: address)
         forgetCopies(account) // Needs the key that goes next.
         ViewReferenceStore.shared.forget(address: address, name: macName)
+        #if os(iOS)
+        MacBattery.shared.forget(address: address, name: macName)
+        #endif
         if CompanionKey.remove(account: account) {
             verifiedHosts.remove(account)
             stop()

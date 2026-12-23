@@ -13,7 +13,8 @@ struct ViewerWidgets: WidgetBundle {
 }
 
 private struct LaunchEntry: TimelineEntry {
-    let date = Date()
+    var date = Date()
+    var reading: MacPowerReading?
 }
 
 private struct LaunchProvider: TimelineProvider {
@@ -23,15 +24,20 @@ private struct LaunchProvider: TimelineProvider {
         completion(LaunchEntry())
     }
 
+    // The app reloads this when it leaves the screen. No network is used here.
     func getTimeline(in context: Context, completion: @escaping (Timeline<LaunchEntry>) -> Void) {
-        completion(Timeline(entries: [LaunchEntry()], policy: .never))
+        let now = Date()
+        let store = context.family == .systemSmall ? MacPowerStore.shared : nil
+        let reading = store?.read(now: now)
+        completion(Timeline(entries: ([now] + (reading?.changes(after: now) ?? [])).map { LaunchEntry(date: $0, reading: reading) },
+                            policy: store?.locked == true ? .after(now.addingTimeInterval(15 * 60)) : .never))
     }
 }
 
 private struct QuickLaunchWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "FastPort.QuickLaunch", provider: LaunchProvider()) { _ in
-            LaunchView()
+        StaticConfiguration(kind: MacPowerStore.widget, provider: LaunchProvider()) { entry in
+            LaunchView(entry: entry)
                 .containerBackground(.fill.tertiary, for: .widget)
         }
         .configurationDisplayName("FastPort")
@@ -41,6 +47,7 @@ private struct QuickLaunchWidget: Widget {
 }
 
 private struct LaunchView: View {
+    let entry: LaunchEntry
     @Environment(\.widgetFamily) private var family
 
     // Accessory widgets use the system's default app launch. No host,
@@ -66,6 +73,7 @@ private struct LaunchView: View {
                 Label("FastPort", systemImage: "desktopcomputer")
                     .font(.subheadline.bold())
                     .widgetAccentable()
+                if let reading = entry.reading { MacPowerLine(reading: reading, now: entry.date) }
                 Spacer(minLength: 0)
                 Button(intent: OpenViewerIntent(.lastHost)) {
                     Label("Last Host", systemImage: "arrow.uturn.left")
@@ -84,6 +92,32 @@ private struct LaunchView: View {
             .lineLimit(1)
             .minimumScaleFactor(0.75)
         }
+    }
+}
+
+/// Always with its time, because it is never live. It doesn't name the Mac.
+private struct MacPowerLine: View {
+    let reading: MacPowerReading
+    let now: Date
+
+    var body: some View {
+        let time = reading.date.formatted(date: .omitted, time: .shortened)
+        HStack(spacing: 3) {
+            switch reading.age(at: now) {
+            case .current:
+                if let battery = reading.power.battery {
+                    if reading.power.charging { Image(systemName: "bolt.fill").accessibilityLabel("Charging") }
+                    Text("Battery \(battery)% · \(time)")
+                } else if reading.power.adapter {
+                    Text("Power adapter · \(time)")
+                }
+            case .lastSeen: Text("Last seen \(time)")
+            case .expired: EmptyView()
+            }
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .privacySensitive()
     }
 }
 

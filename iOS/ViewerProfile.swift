@@ -21,6 +21,7 @@ struct ViewerProfile: Equatable {
     var matchMacLayout = true
     var correctDrafts = false
     var capitalizeDrafts = false
+    var showBattery = false
     /// The iOS keyboard that opens first. nil is the one used last.
     var keyboardLanguage: String?
 
@@ -61,6 +62,7 @@ struct ViewerProfile: Equatable {
         profile.matchMacLayout = values["matchMacLayout"] as? Bool ?? true
         profile.correctDrafts = values["correctDrafts"] as? Bool ?? false
         profile.capitalizeDrafts = values["capitalizeDrafts"] as? Bool ?? false
+        profile.showBattery = values["showBattery"] as? Bool ?? false
         if let language = values["keyboardLanguage"] as? String, (1...40).contains(language.utf8.count) {
             profile.keyboardLanguage = language
         }
@@ -79,7 +81,7 @@ struct ViewerProfile: Equatable {
                       "autoResize": autoResize, "startAdaptive": startAdaptive,
                       "pointToDialogs": pointToDialogs, "oneHand": oneHand.saved,
                       "matchMacLayout": matchMacLayout, "correctDrafts": correctDrafts,
-                      "capitalizeDrafts": capitalizeDrafts] as [String: Any]
+                      "capitalizeDrafts": capitalizeDrafts, "showBattery": showBattery] as [String: Any]
         values["keyboardLanguage"] = keyboardLanguage
         // An untouched toolbar follows later changes to the default order.
         if toolbar != ToolbarLayout() {
@@ -121,6 +123,8 @@ struct ViewerPreferences: View {
     @Binding var watchPreviewEnabled: Bool
     var assist: InputAssist?
     @ObservedObject var macLayout: ViewerKeyboardLayout
+    /// Whether this Mac can report its battery. nil if the widget can't show it.
+    var battery: Bool?
     @AppStorage("watch.controls") private var watchEnabled = false
     @AppStorage(ToolbarMode.key) private var toolbarMode = ToolbarMode.all
     @Environment(\.dismiss) private var dismiss
@@ -173,6 +177,7 @@ struct ViewerPreferences: View {
                 } footer: {
                     Text("Tap Look on your Watch for one snapshot of this display. Permission ends when you leave the app, change displays or disconnect.")
                 }
+                if let battery { MacBatterySection(offered: battery, on: $profile.showBattery) }
                 Section {
                     Picker("Toolbar", selection: Binding(
                         get: { toolbarMode == .essential ? .essential : .all },

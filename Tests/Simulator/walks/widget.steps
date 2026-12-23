@@ -1,0 +1,15 @@
+home
+sleep 1
+on home
+holdat 0.5 0.6
+tap Edit
+tap Add Widget
+sleep 1
+tap Search Widgets
+type FastPort
+sleep 2
+at 0.3 0.29
+sleep 1
+tap Add Widget
+sleep 1
+tap Done

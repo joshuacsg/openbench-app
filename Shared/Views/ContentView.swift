@@ -185,6 +185,7 @@ struct HostPickerView: View {
                                 if CompanionKey.remove(account: account) { VerifiedHosts.shared.remove(account) }
                             }
                             ViewReferenceStore.shared.forget(address: host.host, name: host.name)
+                            MacBattery.shared.forget(address: host.host, name: host.name)
                             #endif
                             saved.remove(host)
                         } label: {
@@ -1316,13 +1317,16 @@ struct StreamView: View {
                                   allowed: session.identity.allowsInput && !companion.viewOnly) { profile.trackpad = true })
         .sheet(isPresented: $showControls) {
             ViewerPreferences(hostName: host.displayName, profile: $profile,
-                              watchPreviewEnabled: $watchPreviewEnabled, assist: assist, macLayout: macLayout)
+                              watchPreviewEnabled: $watchPreviewEnabled, assist: assist, macLayout: macLayout,
+                              battery: MacBattery.shared.store == nil ? nil : companion.canReportPower)
         }
         .onChange(of: presentingControls) { _, presenting in
             if presenting { cancelInput() }
         }
         .onChange(of: profile) { _, value in value.save(ViewerProfile.key(for: host)) }
         .onChange(of: profile.matchMacLayout, initial: true) { _, matches in macLayout.enabled = matches }
+        .modifier(MacBatteryLink(companion: companion, mac: .init(address: session.remoteHostIP ?? "", name: host.name),
+                                 wanted: profile.showBattery))
         .onChange(of: watchRegistration, initial: true) { _, _ in registerWatch() }
         .onChange(of: watchEnabled) { _, enabled in
             if !enabled { watchPreviewEnabled = false }

@@ -22,6 +22,7 @@ A walk is a text file with one step per line. `#` starts a comment.
   fresh                             remove the app and all it saved, restart the demo Mac
   pair                              launch, and pair with the demo Mac
   connect                           open the picture of the paired Mac
+  widget                            add the small widget to the Home Screen, and stay there
   pasteboard TEXT                   put text on the simulator's clipboard
   copied TEXT                       the app copied something that contains TEXT
   notcopied TEXT                    what the app copied doesn't contain TEXT
@@ -32,12 +33,19 @@ A walk is a text file with one step per line. `#` starts a comment.
   keyboards LANGUAGE...             enable these, for example `en_US de_DE`, before `launch`
   library screenshot|photo          put a picture into the simulator's photo library
   click X Y => COUNT                tap there, and expect that many clicks on the Mac
+  aged SECONDS                      move the widget's Mac reading back in time
+  reading yes|no                    whether there is one
+  on home|app                       which one the next steps look at and touch
   sleep SECONDS
+  guest STEP                        the same on the second device, see simulator-rig.sh up
+
+RIG_SEAT=guest runs a whole walk on the second device.
 """
 import json, os, pathlib, re, shlex, socket, subprocess, sys, time, uuid
 
 rig = pathlib.Path(os.environ.get("RIG_HOME", pathlib.Path.home() / "Library/Caches/FastPortRig"))
 run = rig / "run"
+seat = run / os.environ.get("RIG_SEAT", "")  # The device that steps go to.
 
 
 class Failed(Exception):
@@ -54,16 +62,16 @@ def mac(line):
 
 
 def drive(line):
-    counter = run / "count"
+    counter = seat / "count"
     number = int(counter.read_text()) + 1 if counter.exists() else 1
     counter.write_text(str(number))
-    part = run / "part"
+    part = seat / "part"
     part.write_text(line)
-    part.rename(run / "in" / str(number))
-    answer, limit = run / "out" / str(number), time.time() + 120
+    part.rename(seat / "in" / str(number))
+    answer, limit = seat / "out" / str(number), time.time() + 120
     while not answer.exists():
         # A crash of the app can take the test runner with it.
-        if time.time() > limit or "TEST EXECUTE FAILED" in (run / "driver.log").read_text(errors="replace")[-2000:]:
+        if time.time() > limit or "TEST EXECUTE FAILED" in (seat / "driver.log").read_text(errors="replace")[-2000:]:
             raise Failed("the driver is gone, perhaps with the app. Run Scripts/simulator-rig.sh renew driver")
         time.sleep(0.02)
     text = answer.read_text()
@@ -73,7 +81,14 @@ def drive(line):
 
 
 def step(line):
+    global seat
     name, _, value = line.partition(" ")
+    if name == "guest":
+        here, seat = seat, run / "guest"
+        try:
+            return step(value)
+        finally:
+            seat = here
     if name == "mac":
         answer = mac(value)
         if answer.startswith("unknown"):
@@ -121,21 +136,21 @@ def step(line):
     if name == "launch":
         return drive("launch " + "\x1f".join(shlex.split(value)) if value else "launch")
     if name == "pasteboard":
-        device = (run / "device").read_text().strip()
+        device = (seat / "device").read_text().strip()
         subprocess.run(["xcrun", "simctl", "pbcopy", device], input=value.encode(), check=True)
         return "ok"
     if name in ("copied", "notcopied"):
-        device = (run / "device").read_text().strip()
+        device = (seat / "device").read_text().strip()
         text = subprocess.run(["xcrun", "simctl", "pbpaste", device], capture_output=True, check=True).stdout.decode()
         if (value in text) != (name == "copied"):
             raise Failed(f"the simulator's clipboard holds {text!r}")
         return "ok"
     if name == "textsize":
-        device = (run / "device").read_text().strip()
+        device = (seat / "device").read_text().strip()
         subprocess.run(["xcrun", "simctl", "ui", device, "content_size", value], check=True)
         return "ok"
     if name == "forget":
-        device = (run / "device").read_text().strip()
+        device = (seat / "device").read_text().strip()
         settings = str(container() / "Library/Preferences/com.joshiee.fastport")
         for key in value.split():
             # Deleting a value that was never written fails. Gone is what counts.
@@ -153,7 +168,7 @@ def step(line):
             for number, text in enumerate(value.split(" | "), 1)]}))
         return "ok"
     if name == "keyboards":
-        device = (run / "device").read_text().strip()
+        device = (seat / "device").read_text().strip()
         layouts = {"de_DE": "QWERTZ-German", "fr_FR": "AZERTY-French"}
         write = ["xcrun", "simctl", "spawn", device, "defaults", "write", "-g"]
         subprocess.run([*write, "AppleKeyboards", "-array",
@@ -162,23 +177,38 @@ def step(line):
         subprocess.run([*write, "AppleKeyboardsExpanded", "-int", "1"], check=True)
         return "ok"
     if name == "library":
-        device, file = (run / "device").read_text().strip(), run / f"{value}.png"
+        device, file = (seat / "device").read_text().strip(), run / f"{value}.png"
         mac(f"image {value} {file}")
         subprocess.run(["xcrun", "simctl", "addmedia", device, str(file)], check=True)
+        return "ok"
+    if name in ("aged", "reading"):
+        device = (seat / "device").read_text().strip()
+        shared = subprocess.run(["xcrun", "simctl", "get_app_container", device, "com.joshiee.fastport", "groups"],
+                                capture_output=True, check=True, text=True).stdout.split("\t")[-1].strip()
+        file = pathlib.Path(shared) / "mac-power.json"
+        if name == "reading":
+            if file.exists() != (value == "yes"):
+                raise Failed(f"the reading exists: {file.exists()}")
+            return "ok"
+        reading = json.loads(file.read_text())
+        reading["date"] -= float(value)
+        file.write_text(json.dumps(reading))
         return "ok"
     if name == "fresh":
         subprocess.run([pathlib.Path(__file__).with_suffix(".sh"), "fresh"], check=True)
         drive("rotate portrait")
+        if (run / "guest").exists():
+            step("guest rotate portrait")
         return "ok"
-    if name in ("pair", "connect"):
-        for inner in (rig_steps(name)):
+    if name in ("pair", "connect", "widget"):
+        for inner in rig_steps(name):
             step(inner)
         return "ok"
     return drive(line)
 
 
 def container():
-    device = (run / "device").read_text().strip()
+    device = (seat / "device").read_text().strip()
     return pathlib.Path(subprocess.run(["xcrun", "simctl", "get_app_container", device, "com.joshiee.fastport", "data"],
                                        capture_output=True, check=True, text=True).stdout.strip())
 
@@ -204,10 +234,11 @@ def walk(path):
                 slow.append(f"{line} {took:.0f} s")
         except (Failed, OSError, subprocess.CalledProcessError) as error:
             shot = f"failed-{path.stem}"
-            try:
-                drive(f"shot {shot}")
-            except Failed:
-                pass
+            for take in (f"shot {shot}", f"guest shot {shot}-guest")[:2 if (run / "guest").exists() else 1]:
+                try:
+                    step(take)
+                except Failed:
+                    pass
             print(f"FAILED {path.stem}:{number}: {line}\n  {error}\n  {run}/shots/{shot}.png", flush=True)
             return False
     print(f"passed {path.stem} ({time.time() - started:.0f} s{', slow: ' + ', '.join(slow) if slow else ''})", flush=True)
