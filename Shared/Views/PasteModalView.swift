@@ -1,111 +1,6 @@
 #if canImport(UIKit)
 import SwiftUI
-import Speech
 import AVFoundation
-
-/// Deliberately local. No partial transcript or audio is forwarded to the Mac.
-@MainActor
-private final class ReviewDictation: ObservableObject {
-    @Published var draft = ""
-    @Published private(set) var listening = false
-    @Published private(set) var requesting = false
-    @Published private(set) var warning: String?
-    @Published private(set) var usedVoice = false
-
-    private let audio = AVAudioEngine()
-    private var hasTap = false
-    private var ownsAudioSession = false
-    private var task: SFSpeechRecognitionTask?
-    private var request: SFSpeechAudioBufferRecognitionRequest?
-    private var generation = UUID()
-
-    func start(locale: Locale) async {
-        guard !requesting && !listening else { return }
-        warning = nil
-        guard let recognizer = SFSpeechRecognizer(locale: locale),
-              recognizer.supportsOnDeviceRecognition, recognizer.isAvailable else {
-            warning = String(localized: "On-device dictation is unavailable for this language. Try another language or type your draft.")
-            return
-        }
-        let current = UUID()
-        generation = current
-        requesting = true
-        let permission = await withCheckedContinuation { continuation in
-            SFSpeechRecognizer.requestAuthorization { status in continuation.resume(returning: status) }
-        }
-        guard generation == current else { return }
-        guard permission == .authorized, await AVAudioApplication.requestRecordPermission() else {
-            requesting = false
-            warning = String(localized: "Allow Microphone and Speech Recognition in Settings to dictate.")
-            return
-        }
-        guard current == generation, !Task.isCancelled else { return }
-        requesting = false
-        guard AudioDesk.shared.claim(.dictation, by: self, stop: { [weak self] in self?.stop() }) else {
-            warning = String(localized: "Stop recording before you dictate.")
-            return
-        }
-        do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.record, mode: .measurement)
-            try session.setActive(true)
-            ownsAudioSession = true
-            let pending = SFSpeechAudioBufferRecognitionRequest()
-            pending.requiresOnDeviceRecognition = true
-            pending.shouldReportPartialResults = true
-            pending.addsPunctuation = true
-            request = pending
-            let input = audio.inputNode
-            let format = input.outputFormat(forBus: 0)
-            guard format.sampleRate > 0, format.channelCount > 0 else { throw CocoaError(.featureUnsupported) }
-            input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-                pending.append(buffer)
-            }
-            hasTap = true
-            audio.prepare()
-            try audio.start()
-            listening = true
-            let prefix = draft.isEmpty || draft.last?.isWhitespace == true ? draft : draft + " "
-            task = recognizer.recognitionTask(with: pending) { [weak self] result, error in
-                let words = result?.bestTranscription.formattedString
-                let finished = result?.isFinal == true
-                Task { @MainActor in
-                    guard let self, self.generation == current else { return }
-                    if let words, !words.isEmpty {
-                        self.draft = prefix + words
-                        self.usedVoice = true
-                    }
-                    if error != nil || finished {
-                        self.stop()
-                        if error != nil {
-                            self.warning = String(localized: "Dictation stopped. Review your draft or try again.")
-                        }
-                    }
-                }
-            }
-        } catch {
-            stop()
-            warning = String(localized: "Couldn’t start the microphone. Check your audio input and try again.")
-        }
-    }
-
-    func stop() {
-        generation = UUID()
-        if hasTap { audio.inputNode.removeTap(onBus: 0); hasTap = false }
-        audio.stop()
-        request?.endAudio()
-        task?.cancel()
-        task = nil
-        request = nil
-        if ownsAudioSession {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            ownsAudioSession = false
-        }
-        AudioDesk.shared.release(.dictation, by: self)
-        listening = false
-        requesting = false
-    }
-}
 
 struct PasteModalView: View {
     let destination: String
@@ -119,6 +14,8 @@ struct PasteModalView: View {
     @ObservedObject var history: DictationHistory
     @ObservedObject var companion: ViewerCompanion
     @ObservedObject var reviewed: ViewerReviewedInput
+    /// Its correction, capitals and keyboard language apply to the draft.
+    let typing: ViewerProfile
     /// The older path. The Mac neither checks the destination nor confirms the
     /// text. Returns whether it was sent. If not, the draft stays.
     let onSend: (String) -> Bool
@@ -127,11 +24,12 @@ struct PasteModalView: View {
     @State private var copyFailed = false
     @StateObject private var voice = ReviewDictation()
     @AppStorage("dictation.locale") private var language = Locale.current.identifier
+    @AppStorage("dictation.locale.second") private var secondLanguage = ""
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var minimumDraftHeight: CGFloat = 72
-    @FocusState private var isFocused: Bool
+    @State private var isFocused = false
     @State private var didLoad = false
     @State private var confirmNewlines = false
     @State private var appendReturn = false
@@ -141,12 +39,7 @@ struct PasteModalView: View {
     @State private var outcome: String?
     @State private var preparedPath = ViewerReviewedInput.Path.unchecked
 
-    private static let languages = SFSpeechRecognizer.supportedLocales().sorted {
-        label($0).localizedCaseInsensitiveCompare(label($1)) == .orderedAscending
-    }
-    private static func label(_ locale: Locale) -> String {
-        Locale.current.localizedString(forIdentifier: locale.identifier) ?? locale.identifier
-    }
+    private var languages: DictationLanguages { DictationLanguages(first: language, second: secondLanguage) }
 
     var body: some View {
         NavigationStack {
@@ -166,14 +59,10 @@ struct PasteModalView: View {
                 }
                 .font(.subheadline)
                 target
-                TextEditor(text: $voice.draft)
-                    .focused($isFocused)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .scrollContentBackground(.hidden)
+                DraftEditor(text: $voice.draft, focused: $isFocused, language: typing.keyboardLanguage,
+                            corrects: typing.correctDrafts, capitalizes: typing.capitalizeDrafts)
                     .padding(8)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 14))
-                    .accessibilityLabel("Draft")
                     .disabled(voice.listening)
                     .frame(minHeight: stacked ? minimumDraftHeight : 72)
                 row {
@@ -181,7 +70,11 @@ struct PasteModalView: View {
                         if voice.listening { voice.stop() }
                         else {
                             isFocused = false
-                            Task { await voice.start(locale: Locale(identifier: language)) }
+                            let start = languages.resuming(voice.locale)
+                            Task {
+                                await voice.start(locale: start)
+                                if let second = languages.other { voice.check(second) }
+                            }
                         }
                     } label: {
                         Label(voice.listening ? "Stop" : "Dictate", systemImage: voice.listening ? "stop.fill" : "mic.fill")
@@ -190,15 +83,14 @@ struct PasteModalView: View {
                     .tint(voice.listening ? .red : .accentColor)
                     .disabled(voice.requesting)
                     if !stacked { Spacer() }
-                    Menu {
-                        ForEach(Self.languages, id: \.identifier) { locale in
-                            Button(Self.label(locale)) { language = locale.identifier }
-                        }
-                    } label: {
-                        Label(Self.label(Locale(identifier: language)), systemImage: "globe").lineLimit(stacked ? nil : 1)
+                    if voice.listening, let second = languages.other, !voice.unavailable.contains(second) {
+                        DictationLanguageSwitch(voice: voice, languages: languages, stacked: stacked)
+                    } else {
+                        DictationLanguageMenu(first: $language, second: $secondLanguage, stacked: stacked)
+                            .disabled(voice.listening || voice.requesting)
                     }
-                    .disabled(voice.listening || voice.requesting)
                 }
+                DictationIndicator(voice: voice, languages: languages)
                 if session.inputHold != nil {
                     PictureHoldNotice(session: session, resume: resume)
                 } else {
@@ -299,6 +191,7 @@ struct PasteModalView: View {
                 if !reviewed.sending, let summary = pending.item?.state.summary { announce(summary) }
             }
             .onDisappear { voice.stop(); reviewed.cancelUnchecked() }
+            .onChange(of: secondLanguage) { if let second = languages.other { voice.check(second) } }
             .onChange(of: voice.draft) { refused = false }
             .onChange(of: session.inputHold) { refused = false }
         }

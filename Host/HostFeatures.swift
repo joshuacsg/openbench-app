@@ -18,6 +18,7 @@ enum HostFeatures {
         let commands = MacCommands()
         companion.register(FocusDisplayFeature { commands.focusedDisplay() })
         companion.register(HostPower())
+        companion.register(KeyboardLayoutSource())
         companion.register(HostSharingDeadline(period: manager.period))
         companion.register(InputLeaseHost())
         companion.register(ReviewedInputFeature.live())

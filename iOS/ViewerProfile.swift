@@ -18,6 +18,11 @@ struct ViewerProfile: Equatable {
     var autoResize = false
     var startAdaptive = false
     var pointToDialogs = true
+    var matchMacLayout = true
+    var correctDrafts = false
+    var capitalizeDrafts = false
+    /// The iOS keyboard that opens first. nil is the one used last.
+    var keyboardLanguage: String?
 
     /// Without a viewer shape to follow there is nothing to match automatically.
     var resizesItself: Bool { autoResize && followViewport }
@@ -53,6 +58,12 @@ struct ViewerProfile: Equatable {
         profile.autoResize = values["autoResize"] as? Bool ?? false
         profile.startAdaptive = values["startAdaptive"] as? Bool ?? false
         profile.pointToDialogs = values["pointToDialogs"] as? Bool ?? true
+        profile.matchMacLayout = values["matchMacLayout"] as? Bool ?? true
+        profile.correctDrafts = values["correctDrafts"] as? Bool ?? false
+        profile.capitalizeDrafts = values["capitalizeDrafts"] as? Bool ?? false
+        if let language = values["keyboardLanguage"] as? String, (1...40).contains(language.utf8.count) {
+            profile.keyboardLanguage = language
+        }
         profile.toolbar = ToolbarLayout(shown: values["toolbarShown"], hidden: values["toolbarHidden"])
         profile.oneHand = OneHandPreferences(values["oneHand"] as? [String: Any] ?? [:])
         return profile
@@ -66,7 +77,10 @@ struct ViewerProfile: Equatable {
                       "followViewport": followViewport, "displaySize": displaySize,
                       "keysHeight": Double(keysHeight),
                       "autoResize": autoResize, "startAdaptive": startAdaptive,
-                      "pointToDialogs": pointToDialogs, "oneHand": oneHand.saved] as [String: Any]
+                      "pointToDialogs": pointToDialogs, "oneHand": oneHand.saved,
+                      "matchMacLayout": matchMacLayout, "correctDrafts": correctDrafts,
+                      "capitalizeDrafts": capitalizeDrafts] as [String: Any]
+        values["keyboardLanguage"] = keyboardLanguage
         // An untouched toolbar follows later changes to the default order.
         if toolbar != ToolbarLayout() {
             values["toolbarShown"] = toolbar.saved.shown
@@ -106,6 +120,7 @@ struct ViewerPreferences: View {
     @Binding var profile: ViewerProfile
     @Binding var watchPreviewEnabled: Bool
     var assist: InputAssist?
+    @ObservedObject var macLayout: ViewerKeyboardLayout
     @AppStorage("watch.controls") private var watchEnabled = false
     @AppStorage(ToolbarMode.key) private var toolbarMode = ToolbarMode.all
     @Environment(\.dismiss) private var dismiss
@@ -139,9 +154,14 @@ struct ViewerPreferences: View {
                     Button("Use standard speed") { profile.trackingSpeed = 1 }
                         .disabled(profile.trackingSpeed == 1)
                 }
-                Section("Keyboard and clipboard") {
+                Section {
                     Toggle("Key clicks", isOn: $profile.keyClicks)
                     Toggle("Receive copied text from Mac", isOn: $profile.receiveClipboard)
+                    TypingPreferences(profile: $profile, macLayout: macLayout)
+                } header: {
+                    Text("Keyboard and clipboard")
+                } footer: {
+                    TypingPreferencesNote(macLayout: macLayout)
                 }
                 Section {
                     Toggle("Allow Apple Watch controls", isOn: $watchEnabled)

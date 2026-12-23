@@ -43,6 +43,7 @@ final class Rig: ObservableObject {
     let cursor = StreamCursorState()
     let assist = InputAssist()
     let companion = ViewerCompanion()
+    let macLayout = ViewerKeyboardLayout()
     var log: [ControlMessage] = []
     var pen: [UInt8] = []
 
@@ -66,6 +67,25 @@ final class Rig: ObservableObject {
     func show(_ state: String) async {
         profile.oneHand.thumbEdge = state.contains("right") ? .right : .left
         switch state {
+        case "azerty", "qwertz":
+            // Use fixed reports so the simulator never changes the Mac's layout.
+            let codes: [[UInt16]] = [
+                [12, 13, 14, 15, 17, 16, 32, 34, 31, 35, 33, 30],
+                [0, 1, 2, 3, 5, 4, 38, 40, 37, 41, 39],
+                [6, 7, 8, 9, 11, 45, 46, 43, 47, 44]
+            ]
+            let rows = state == "azerty" ? ["azertyuiop", "qsdfghjklm", "wxcvbn"] : ["qwertzuiopü", "asdfghjklöä", "yxcvbnm"]
+            let report = MacKeyboardLayout(id: state, name: state.uppercased(), inputMethod: false,
+                                           keys: zip(codes, rows).flatMap { codes, row in
+                zip(codes, row).map { code, key in
+                    let letter = String(key)
+                    return MacKeyboardLayout.Key(code: code, plain: letter, shifted: letter.uppercased(),
+                                                 command: letter, commandShifted: letter.uppercased(), control: letter)
+                }
+            })
+            macLayout.receive(try? JSONEncoder().encode(report))
+            profile.oneHand.thumbEdge = .off
+            keys = true
         case "left", "right": break
         case "armed-left", "armed-right":
             assist.toggleSecondary()
@@ -118,7 +138,8 @@ private struct RigView: View {
             Color(white: 0.08).ignoresSafeArea()
             ViewerWorkspace(profile: $rig.profile, showKeys: rig.keys, systemKeyboard: false, session: session,
                             input: rig.input, surfaces: rig.surfaces, cursor: rig.cursor,
-                            scale: $rig.zoom, offset: $rig.offset, assist: rig.assist,
+                            macLayout: rig.macLayout.active, scale: $rig.zoom, offset: $rig.offset,
+                            toolbarReserve: 0, displayArea: .constant(.zero), assist: rig.assist,
                             displayID: rig.displayID, companion: rig.companion) {
                 ZStack {
                     SyntheticDesktop(canvas: session.canvasSize).scaleEffect(rig.zoom).offset(x: rig.offset.x, y: rig.offset.y)
@@ -146,12 +167,13 @@ private struct RigView: View {
         }
         .sheet(isPresented: Binding(get: { rig.sheet == "controls" }, set: { if !$0 { rig.sheet = nil } })) {
             ViewerPreferences(hostName: "Synthetic Mac", profile: $rig.profile, watchPreviewEnabled: .constant(false),
-                              assist: rig.assist)
+                              assist: rig.assist, macLayout: rig.macLayout)
         }
         .overlay(alignment: .top) {
             if rig.sheet == "shortcuts" {
                 ViewerCommandBar(hostKey: "rig", bundleID: "", appName: "", menuPaths: [], connected: true,
-                                 input: rig.input, isPresented: $palette, refresh: {}, runMenu: { _, _ in })
+                                 input: rig.input, session: session, resume: {},
+                                 isPresented: $palette, refresh: {}, runMenu: { _, _ in })
                     .onAppear { palette = true }
             }
         }

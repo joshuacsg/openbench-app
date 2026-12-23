@@ -977,6 +977,7 @@ struct StreamView: View {
     @State private var draftResumed = false
     @StateObject private var dictation = DictationHistory.shared()
     @StateObject private var reviewed = ViewerReviewedInput()
+    @StateObject private var macLayout = ViewerKeyboardLayout()
     @StateObject private var clipboardUndo = ViewerClipboardUndo()
     @StateObject private var handoff = ViewerHandoff(name: UIDevice.current.name)
     /// The view another device handed over, until its display's picture is here.
@@ -1178,6 +1179,7 @@ struct StreamView: View {
                 ViewerWorkspace(profile: workspaceProfile, showKeys: showKeys && !viewOnly,
                                 systemKeyboard: showKeyboard && !viewOnly,
                                 session: session, input: inputManager, surfaces: inputSurfaces, cursor: cursor,
+                                macLayout: macLayout.active,
                                 scale: $viewportScale, offset: $viewportOffset,
                                 toolbarReserve: toolbarMode.reserve(compactWidth: hSizeClass == .compact,
                                                                     collapsed: compactChrome),
@@ -1296,12 +1298,13 @@ struct StreamView: View {
                                   allowed: session.identity.allowsInput && !companion.viewOnly) { profile.trackpad = true })
         .sheet(isPresented: $showControls) {
             ViewerPreferences(hostName: host.displayName, profile: $profile,
-                              watchPreviewEnabled: $watchPreviewEnabled, assist: assist)
+                              watchPreviewEnabled: $watchPreviewEnabled, assist: assist, macLayout: macLayout)
         }
         .onChange(of: presentingControls) { _, presenting in
             if presenting { cancelInput() }
         }
         .onChange(of: profile) { _, value in value.save(ViewerProfile.key(for: host)) }
+        .onChange(of: profile.matchMacLayout, initial: true) { _, matches in macLayout.enabled = matches }
         .onChange(of: watchRegistration, initial: true) { _, _ in registerWatch() }
         .onChange(of: watchEnabled) { _, enabled in
             if !enabled { watchPreviewEnabled = false }
@@ -1462,6 +1465,7 @@ struct StreamView: View {
                                    picture: pictureSize)
             }
             handoff.open = { openHandedOver($0) }
+            macLayout.use(companion, input: inputManager)
             session.onPong = { [weak reviewed] _ in reviewed?.hostReplied() }
             macFiles.connect(companion, key: ViewerProfile.key(for: host))
             menuSearch.connect(companion)
@@ -1502,6 +1506,7 @@ struct StreamView: View {
             session.onPong = nil
             reviewed.sessionEnded()
             macFiles.disconnect(companion)
+            macLayout.ended()
             CompanionBridge.shared.removeSession(watchSessionID)
             external.detachPrimary(session)
             session.isDecodePaused = false
@@ -2093,7 +2098,7 @@ struct StreamView: View {
         PasteModalView(destination: host.displayName, initialText: draftText,
                        connected: canTransfer, session: inputSession, resume: resumeHeld,
                        resumed: draftResumed, history: dictation,
-                       companion: companion, reviewed: reviewed) { text in
+                       companion: companion, reviewed: reviewed, typing: profile) { text in
             inputSession.sendViewerInput(.textInput(text: text))
         }
 #else
@@ -2685,6 +2690,7 @@ struct InputCaptureViewRepresentable: UIViewRepresentable {
         view.followPointer = profile.followPointer
         view.trackingSpeed = profile.trackingSpeed
         view.keyClicksEnabled = profile.keyClicks
+        view.keyboardLanguage = profile.keyboardLanguage
         view.inputManager = inputManager
         view.canvasSize = canvasSize
         view.showKeyboard = showKeyboard

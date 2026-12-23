@@ -300,6 +300,11 @@ final class ShortcutRunner {
         case .menu(let path, let bundle):
             runMenu(path, bundle)
         case .keys(_, let steps):
+            // Never send part of a sequence the Mac's layout can't finish.
+            guard steps.allSatisfy({ input.canSend($0.key, modifiers: $0.modifiers) }) else {
+                input.onUnavailableShortcut?()
+                return
+            }
             // Never suspend between down and up. InputManager owns release retries.
             // A refused step or another destination ends the sequence for good.
             // The rest must not reach the Mac once input is allowed again.

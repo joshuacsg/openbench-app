@@ -73,13 +73,15 @@ final class ViewReferenceStore {
 @MainActor
 final class InputManager {
     var events: [String] = []
-    func keyDown(_ key: String, modifiers: UInt16) { events.append("down \(modifiers) \(key)") }
+    var onUnavailableShortcut: (() -> Void)?
+    func canSend(_ key: String, modifiers: UInt16) -> Bool { true }
+    func keyDown(_ key: String, modifiers: UInt16) -> Bool { events.append("down \(modifiers) \(key)"); return true }
     func keyUp(_ key: String, modifiers: UInt16) { events.append("up \(modifiers) \(key)") }
     let routeID: UUID? = UUID()
     func tapKey(_ key: String, modifiers: UInt16) -> Bool {
-        keyDown(key, modifiers: modifiers)
+        let sent = keyDown(key, modifiers: modifiers)
         keyUp(key, modifiers: modifiers)
-        return true
+        return sent
     }
 }
 
@@ -385,6 +387,7 @@ private final class CompanionSessionTests {
         try await files()
         try await copyText()
         try await undoCopy()
+        try await keyboardLayout()
         try await actions()
         try await adaptive()
         try await viewOnly()
@@ -448,6 +451,45 @@ private final class CompanionSessionTests {
         // Hand the next test the display and counts it expects.
         try await startWorkspace()
         (displays.sizes, displays.restores) = (sizes, restores)
+    }
+
+    /// The Mac's layout over the real link: on attach and on change, also in View
+    /// only, and to nobody else.
+    func keyboardLayout() async throws {
+        func layout(_ name: String, _ top: String) -> MacKeyboardLayout {
+            let codes: [UInt16] = [12, 13, 14, 15, 17, 16, 32, 34, 31, 35, 0, 1, 2, 3, 5, 4, 38, 40, 37, 6, 7, 8, 9]
+            let keys = zip(codes, top + "sdfghjklmwxcv").map { code, letter in
+                let plain = String(letter), shifted = letter.uppercased()
+                return MacKeyboardLayout.Key(code: code, plain: plain, shifted: shifted, command: plain,
+                                             commandShifted: shifted, control: plain)
+            }
+            return MacKeyboardLayout(id: name, name: name, inputMethod: false, keys: keys)
+        }
+        var current = layout("French", "azertyuiop"), changed: (@MainActor () -> Void)?
+        host.register(KeyboardLayoutSource(read: { current }, observe: { changed = $0; return { changed = nil } }))
+        var phone: [KeyboardLayoutMap?] = [], detached = 0
+        viewer.onFeature(MacKeyboardLayout.feature) { payload in
+            if let payload { phone.append(KeyboardLayoutMap(payload: payload)) } else { detached += 1 }
+        }
+        defer { viewer.onFeature(MacKeyboardLayout.feature, nil) }
+        viewer.pause()
+        try await wait("paused host") { !host.connected }
+        try check(changed == nil && phone.isEmpty, "watching without a viewer that knows about it")
+        host.blocksControl = true
+        try await attach()
+        try await wait("first layout") { phone.count == 1 }
+        try check(phone[0]?.name == "French" && phone[0]?.chord("a", modifiers: 8)?.key == "q", "wrong first layout")
+        current = layout("Swapped", "qwertzuiop")
+        changed?()
+        changed?()
+        try await wait("changed layout") { phone.count == 2 }
+        try check(phone[1]?.chord("z", modifiers: 8)?.key == "y", "wrong changed layout")
+        host.blocksControl = false
+        let before = detached
+        viewer.pause()
+        try await wait("paused host") { !host.connected }
+        try check(changed == nil && phone.count == 2 && detached == before + 1, "still watching after the viewer left")
+        try await attach()
     }
 
     /// The Mac's end time over the real link: nothing before the viewer asks.

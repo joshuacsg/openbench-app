@@ -217,7 +217,8 @@ struct TouchInputRoute {
 
     func releaseKey(_ name: String, modifiers: UInt16) {
         guard let manager, manager.routeID == id else {
-            send(.keyEvent(key: name, modifiers: modifiers, pressed: false))
+            let sent = manager.map { $0.sentKey(name, modifiers: modifiers) } ?? (name, modifiers)
+            if let sent { send(.keyEvent(key: sent.key, modifiers: sent.modifiers, pressed: false)) }
             return
         }
         manager.keyUp(name, modifiers: modifiers)
@@ -1603,6 +1604,15 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     /// Keep the system's selected input mode across remote keyboard openings.
     /// No hostname, typed text or other personal data goes into this identifier.
     public override var textInputContextIdentifier: String? { "FastPort.RemoteKeyboard" }
+
+    /// The keyboard to open first. nil leaves that to the identifier above.
+    public var keyboardLanguage: String? {
+        didSet { if keyboardLanguage != oldValue, isFirstResponder { reloadInputViews() } }
+    }
+    public override var textInputMode: UITextInputMode? {
+        KeyboardLanguage.mode(for: keyboardLanguage) ?? super.textInputMode
+    }
+
     public var keyboardAppearance: UIKeyboardAppearance = .dark
     public var autocorrectionType: UITextAutocorrectionType = .no
     public var autocapitalizationType: UITextAutocapitalizationType = .none
@@ -1802,7 +1812,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
                 // ⌘C from a Magic Keyboard works end-to-end now.
                 let bits = Self.modifierBits(key.modifierFlags)
                 heldKeys[key.keyCode] = (route, name, bits)
-                inputManager?.keyDown(name, modifiers: bits)
+                inputManager?.keyDown(name, modifiers: bits, typed: key.characters)
             }
         }
         // Don't call super — we consume the events.

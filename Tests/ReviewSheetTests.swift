@@ -3,6 +3,14 @@
 // for its private actions, and notes the live sheet in `ReviewSheetTests.sheet`.
 import UIKit
 
+/// The sheet only reads typing preferences. No saved host or keyboard is needed.
+struct ViewerProfile {
+    var matchMacLayout = true
+    var correctDrafts = false
+    var capitalizeDrafts = false
+    var keyboardLanguage: String?
+}
+
 /// Stand-ins for the stream and the paired link. Answers arrive when a test says so.
 @MainActor
 final class StreamSession: ObservableObject {
@@ -136,7 +144,8 @@ enum ReviewSheetTests {
         sent = []
         screen.content = AnyView(PasteModalView(
             destination: "Mac", initialText: draft, connected: true, session: StreamSession(), resume: {},
-            history: history, companion: companion, reviewed: reviewed, onSend: { sent.append($0); return true }
+            history: history, companion: companion, reviewed: reviewed, typing: ViewerProfile(),
+            onSend: { sent.append($0); return true }
         ).id(UUID()))
         let before = companion.questions.count
         settle("The sheet did not open") { companion.questions.count == before + 1 && sheet?.draft == draft }

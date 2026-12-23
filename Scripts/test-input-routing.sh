@@ -19,6 +19,7 @@ catalyst() {
 } > "$work/Representable.swift"
 grep -q 'static func dismantleUIView' "$work/Representable.swift"
 catalyst Shared/{InputManager,DragCancel,ServiceBrowser,CompanionLink,HostIdentity,ScreenCoverMessage,MicrophoneSetupMessage}.swift \
+    Shared/KeyboardLayoutMap.swift iOS/{KeyboardLanguage,ViewerKeyboardLayout}.swift \
     iOS/{ViewerAudio,ViewerCompanion,ViewerProfile,ToolbarLayout,ToolbarMode,ToolbarEditor,KeyClicks,TouchInputManager,PointerNudge,OneHandControls}.swift \
     iOS/{AudioDesk,ScreenCoverControl,MicrophoneSetupNote,ViewReference}.swift \
     "$work/Representable.swift" Tests/InputRoutingTests.swift -o "$work/InputRouting"
@@ -32,6 +33,7 @@ sed -e 's/^    var body: some View {$/&\
 [[ $(grep -c 'ReviewSheetTests' "$work/ReviewSheet.swift") == 2 ]]
 cat Tests/ReviewSheetTests.swift >> "$work/ReviewSheet.swift"
 catalyst Shared/{InputManager,CompanionLink,HostIdentity,ReviewedInputWire,PendingSubmission,DictationHistory}.swift \
+    Shared/{DictationSegments,KeyboardLayoutMap}.swift iOS/{ReviewDictation,DictationLanguages,DraftEditor,KeyboardLanguage,ViewerKeyboardLayout}.swift \
     Shared/Views/DictationHistoryView.swift iOS/{AudioDesk,ViewerReviewedInput}.swift \
     "$work/ReviewSheet.swift" -o "$work/ReviewSheet"
 "$work/ReviewSheet"
