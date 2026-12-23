@@ -142,7 +142,7 @@ private final class HandoffTests {
         try await olderViewer()
         try await stopping()
         try check(KnownDevices(defaults: defaults).contains(pad.identity.id), "device not recorded")
-        host.revoke()
+        try await revokeDuringMove()
         try check(!KnownDevices(defaults: defaults).contains(pad.identity.id), "device survived a revoked pairing")
     }
 
@@ -607,5 +607,24 @@ private final class HandoffTests {
         Loopback.port = host.boundPort
         attach(pad)
         try await wait("pad first") { owns(pad, phone) }
+    }
+
+    /// Even a viewer that hasn't read its final notice loses its connection
+    /// immediately when the owner removes the pairing.
+    func revokeDuringMove() async throws {
+        attach(phone)
+        try await wait("phone waits") { phone.handoff.phase == .elsewhere(pad.name) }
+        phone.handoff.ask()
+        try await wait("pad asked") { pad.handoff.prompt != nil }
+        guard let previous = host.peer, let unread = pad.companion.channel else {
+            throw Failure(description: "missing outgoing viewer")
+        }
+        unread.onMessage = { _ in }
+        pad.handoff.answer(true)
+        try await wait("phone takes over") { phone.companion.ready && desk.owner.controller == phone.identity.id }
+        try check(previous.ready && host.peer !== previous, "outgoing viewer already gone")
+        host.revoke()
+        try check(!previous.ready && !host.isListening, "a departing viewer survived revocation")
+        try await wait("both gone") { phone.companion.channel == nil && pad.companion.channel == nil }
     }
 }

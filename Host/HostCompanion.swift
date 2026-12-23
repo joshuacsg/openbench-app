@@ -124,7 +124,10 @@ final class HostCompanion: ObservableObject {
     private let displays: VirtualDisplayManager
     private var key: CompanionKey?
     private var listener: NWListener?
+    /// Keep busy viewers here until they leave or become the attached viewer.
+    /// Stop and Revoke must reach them even while a handoff is being decided.
     private var pending: [UUID: CompanionLink] = [:]
+    private var departing: [UUID: CompanionLink] = [:]
     private var link: CompanionLink?
     let clipboard = CompanionClipboard()
 
@@ -288,7 +291,7 @@ final class HostCompanion: ObservableObject {
     }
 
     var keyPresence: KeyPresence { CompanionKey.presence(account: Self.keyAccount) }
-    var isListening: Bool { listener != nil || link != nil || !pending.isEmpty }
+    var isListening: Bool { listener != nil || link != nil || !pending.isEmpty || !departing.isEmpty }
 
     /// Called for each subprocess launch. An intentional display restart keeps
     /// the authenticated viewer and temporary screen, but stops audio at once.
@@ -334,6 +337,9 @@ final class HostCompanion: ObservableObject {
         let attempts = pending.values
         pending = [:]
         for attempt in attempts { attempt.close() }
+        let leaving = departing.values
+        departing = [:]
+        for previous in leaving { previous.close() }
         disconnect()
         door?.closed()
         attachment = StreamAttachment()
@@ -375,12 +381,13 @@ final class HostCompanion: ObservableObject {
         let candidate = CompanionLink(connection)
         pending[id] = candidate
         candidate.onReady = { [weak self, weak candidate] in
-            guard let self, let candidate, self.pending.removeValue(forKey: id) === candidate else { return }
+            guard let self, let candidate, self.pending[id] === candidate else { return }
             guard self.link == nil, self.door?.isOpen != false else {
                 candidate.send(.issue(.busy))
-                self.answerIdentity(of: candidate)
+                self.answerIdentity(of: candidate, id: id)
                 return
             }
+            self.pending[id] = nil
             self.door?.entered()
             self.link = candidate
             self.attachment.pause()
@@ -400,9 +407,14 @@ final class HostCompanion: ObservableObject {
     /// screen shows. It stays open for a moment so that its notice gets out.
     private func replaceViewer(with candidate: CompanionLink) {
         if let old = link {
+            let id = UUID()
+            departing[id] = old
             old.onMessage = nil
-            old.onClose = nil
-            Task { try? await Task.sleep(for: .milliseconds(1200)); old.close() }
+            old.onClose = { [weak self] in self?.departing[id] = nil }
+            Task { [weak old] in
+                try? await Task.sleep(for: .milliseconds(1200))
+                old?.close()
+            }
         }
         suspend()
         let certificate = attachment.fingerprint
@@ -420,10 +432,10 @@ final class HostCompanion: ObservableObject {
     /// certificate it sees is this Mac's. `busy` went first, so a viewer that
     /// predates the answer has hung up. One answer, then close, unless it asks
     /// the attached viewer to hand over.
-    private func answerIdentity(of candidate: CompanionLink) {
+    private func answerIdentity(of candidate: CompanionLink, id: UUID) {
         var answered = false
         candidate.onMessage = { [weak self, weak candidate] message in
-            guard let self, let candidate else { return }
+            guard let self, let candidate, self.pending[id] === candidate else { return }
             if case .feature(let name, let payload) = message, answered, let door = self.door, name == type(of: door).name {
                 door.knock(payload, from: candidate)
                 return
@@ -431,6 +443,7 @@ final class HostCompanion: ObservableObject {
             guard case .attach(let asked) = message, let current = self.attachment.fingerprint else { return }
             if answered {
                 guard asked == current, self.door?.arrived(candidate) == true else { return }
+                self.pending[id] = nil
                 self.replaceViewer(with: candidate)
                 self.receive(message)
                 return
@@ -444,10 +457,10 @@ final class HostCompanion: ObservableObject {
             if matches { answered = true } else { candidate.onMessage = nil }
             candidate.send(.feature(name: HostIdentityAnswer.feature, payload: payload))
         }
-        // Also what keeps the candidate alive until its notice has been sent.
-        Task { [weak self] in
+        Task { [weak self, weak candidate] in
             try? await Task.sleep(for: .milliseconds(1200))
-            if self?.door?.keeps(candidate) != true, self?.link !== candidate { candidate.close() }
+            guard let self, let candidate, self.pending[id] === candidate else { return }
+            if self.door?.keeps(candidate) != true { candidate.close() }
         }
     }
 

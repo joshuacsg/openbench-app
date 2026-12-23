@@ -701,11 +701,17 @@ private final class CompanionSessionTests {
               MemoryKey(value: old.key).save(account: account) else { throw Failure(description: "pairing") }
         try await start()
         try await attach()
-        let busy = ViewerCompanion()
-        busy.attach(address: Loopback.address, fingerprint: fingerprint)
-        try await wait("busy viewer") { busy.state == .busy }
-        busy.stop()
-        busy.attach(address: Loopback.address, fingerprint: fingerprint)
+        // Keep an actual second TLS connection open, like a viewer deciding
+        // whether to request a handoff. Its .busy packet proves it is already
+        // at the Mac when sharing ends.
+        let busy = try rawLink()
+        defer { busy.close() }
+        var refusedAsBusy = false, closed = false
+        busy.onMessage = { if $0 == .issue(.busy) { refusedAsBusy = true } }
+        busy.onClose = { closed = true }
+        busy.start()
+        try await wait("busy viewer") { refusedAsBusy }
+        try check(!closed, "busy connection closed before Stop")
 
         guard let powerActions else { throw Failure(description: "power test order") }
         for action in PowerAction.allCases { await powerActions.allow(action) }
@@ -717,9 +723,8 @@ private final class CompanionSessionTests {
         try check(!host.isListening, "listener survived")
         try check(host.revoke() && host.keyPresence == .absent, "key survived")
         try check(powerActions.consents.isEmpty, "a lost device kept lock or sleep")
-        try await wait("both links closed") { viewer.state == .offline && busy.channel == nil }
+        try await wait("both links closed") { viewer.state == .offline && closed }
         try check(began.duration(to: .now) < .seconds(1), "links closed late")
-        busy.stop()
 
         func refused(_ count: Int) async throws {
             for attempt in 0..<count {
