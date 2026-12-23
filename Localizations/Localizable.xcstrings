@@ -1713,6 +1713,65 @@
         }
       }
     },
+    "A temporary display no longer resizes when you rotate. Use the button on the picture, or tap the connection status for Resize automatically." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein temporäres Display ändert beim Drehen nicht mehr seine Größe. Verwende die Taste auf dem Bild oder tippe für „Automatisch anpassen“ auf den Verbindungsstatus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A temporary display no longer resizes when you rotate. Use the button on the picture, or tap the connection status for Resize automatically."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La pantalla temporal ya no cambia de tamaño al girar. Usa el botón sobre la imagen o toca el estado de la conexión para activar Redimensionar automáticamente."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un écran temporaire ne change plus de taille lorsque vous pivotez l’appareil. Utilisez le bouton sur l’image ou touchez l’état de la connexion pour activer Redimensionner automatiquement."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "घुमाने पर अस्थायी डिस्प्ले का आकार अब नहीं बदलता। तस्वीर पर दिया बटन इस्तेमाल करें या “अपने-आप आकार बदलें” के लिए कनेक्शन स्थिति पर टैप करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uno schermo temporaneo non cambia più dimensioni quando ruoti il dispositivo. Usa il pulsante sull’immagine o tocca lo stato della connessione per Ridimensiona automaticamente."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デバイスを回転しても、一時ディスプレイのサイズは変わらなくなりました。画面上のボタンを使うか、接続状況をタップして「自動でサイズを変更」をオンにします。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uma tela temporária não muda mais de tamanho quando você gira o dispositivo. Use o botão sobre a imagem ou toque no status da conexão para ativar Redimensionar automaticamente."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旋转设备时，临时显示器不再改变大小。请使用画面上的按钮，或轻点连接状态打开“自动调整大小”。"
+          }
+        }
+      }
+    },
     "Accepts this copy of FastPort Host" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2893,6 +2952,65 @@
         }
       }
     },
+    "After a failed connection, tap Prepare report… to see which step failed. Nothing is sent until you copy or share it. It is also in Settings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe nach einer fehlgeschlagenen Verbindung auf „Bericht vorbereiten …“, um den fehlgeschlagenen Schritt zu sehen. Nichts wird gesendet, bis du den Bericht kopierst oder teilst. Du findest ihn auch in den Einstellungen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After a failed connection, tap Prepare report… to see which step failed. Nothing is sent until you copy or share it. It is also in Settings."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si falla la conexión, toca «Preparar informe…» para ver en qué paso falló. No se envía nada hasta que lo copies o lo compartas. También está en Ajustes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Après un échec de connexion, touchez « Préparer un rapport… » pour voir l’étape en cause. Rien n’est envoyé tant que vous ne le copiez ou ne le partagez pas. Il se trouve aussi dans Réglages."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कनेक्शन विफल होने पर “रिपोर्ट तैयार करें…” पर टैप करके देखें कि कौन-सा चरण विफल हुआ। जब तक आप इसे कॉपी या शेयर नहीं करते, कुछ नहीं भेजा जाता। यह सेटिंग्ज़ में भी है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dopo una connessione non riuscita, tocca “Prepara rapporto…” per vedere quale passaggio non è riuscito. Non viene inviato nulla finché non lo copi o lo condividi. Lo trovi anche in Impostazioni."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続に失敗したら「レポートを準備…」をタップすると、失敗した段階を確認できます。コピーまたは共有するまで何も送信されません。「設定」からも開けます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Após uma falha de conexão, toque em “Preparar relatório…” para ver qual etapa falhou. Nada é enviado até você copiar ou compartilhar. Ele também está em Ajustes."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接失败后，轻点“准备报告…”可查看哪一步失败。在你拷贝或共享之前，不会发送任何内容。也可在“设置”中找到。"
+          }
+        }
+      }
+    },
     "Aim precisely" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3420,6 +3538,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "若要使用此功能，请在“系统设置”中允许 FastPort Host 访问剪贴板。"
+          }
+        }
+      }
+    },
+    "Allow each action in FastPort Host, then tap the connection status to request it. Check that the Mac locked. FastPort can’t confirm it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erlaube jede Aktion einzeln in FastPort Host. Tippe dann auf den Verbindungsstatus, um sie anzufordern. Prüfe selbst, ob der Mac gesperrt ist. FastPort kann das nicht bestätigen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow each action in FastPort Host, then tap the connection status to request it. Check that the Mac locked. FastPort can’t confirm it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite cada acción en FastPort Host y toca el estado de la conexión para solicitarla. Comprueba si el Mac se ha bloqueado. FastPort no puede confirmarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autorisez chaque action dans FastPort Host, puis touchez l’état de la connexion pour la demander. Vérifiez que le Mac est verrouillé. FastPort ne peut pas le confirmer."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort Host में हर क्रिया की अलग से अनुमति दें। अनुरोध करने के लिए कनेक्शन की स्थिति पर टैप करें। जाँच लें कि Mac लॉक हुआ है। FastPort इसकी पुष्टि नहीं कर सकता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consenti le singole azioni in FastPort Host e tocca lo stato della connessione per richiederle. Verifica che il Mac sia bloccato. FastPort non può confermarlo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort Hostで各操作を許可し、接続状況をタップしてリクエストします。MacがロックされたかどうかはFastPortでは確認できないため、ご自身で確かめてください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permita cada ação no FastPort Host e toque no estado da conexão para solicitá-la. Verifique se o Mac foi bloqueado. O FastPort não consegue confirmar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先在 FastPort Host 中分别允许各项操作，再轻点连接状态发出请求。请自行检查 Mac 是否已锁定，FastPort 无法确认。"
           }
         }
       }
@@ -5843,6 +6020,65 @@
         }
       }
     },
+    "Before you leave, test the picture and the paired link. Open Remote check… in FastPort Host, then tap the connection status here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teste das Bild und die Kopplungsverbindung, bevor du gehst. Öffne in FastPort Host „Fernzugriffstest …“ und tippe dann hier auf den Verbindungsstatus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before you leave, test the picture and the paired link. Open Remote check… in FastPort Host, then tap the connection status here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antes de salir, prueba la imagen y el enlace del asistente. Abre «Prueba remota…» en FastPort Host y toca aquí el estado de la conexión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avant de partir, testez l’image et la liaison jumelée. Ouvrez « Test à distance… » dans FastPort Host, puis touchez ici l’état de la connexion."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "निकलने से पहले तस्वीर और पेयर किए गए लिंक को जाँच लें। FastPort Host में “रिमोट जाँच…” खोलें, फिर यहाँ कनेक्शन स्थिति पर टैप करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prima di partire, prova l’immagine e il collegamento abbinato. Apri “Verifica remota…” in FastPort Host, poi tocca qui lo stato della connessione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外出する前に、映像とペアリング接続をテストできます。FastPort Hostで「リモートチェック…」を開き、ここで接続状況をタップします。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antes de sair, teste a imagem e a conexão emparelhada. Abra “Teste remoto…” no FastPort Host e toque aqui no status da conexão."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "出门前，请测试画面和配对连接。在 FastPort Host 中打开“远程检查…”，然后在此处轻点连接状态。"
+          }
+        }
+      }
+    },
     "Black covers appear on the Mac’s own screens. Anyone at the Mac can remove them with a click or key press. This does not lock the Mac." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7259,6 +7495,65 @@
         }
       }
     },
+    "Changes since build 29" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Änderungen seit Build 29"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changes since build 29"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambios desde la compilación 29"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveautés depuis la build 29"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बिल्ड 29 के बाद हुए बदलाव"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifiche dalla build 29"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビルド29以降の変更点"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mudanças desde a compilação 29"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自构建版本 29 以来的更新"
+          }
+        }
+      }
+    },
     "Character" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8557,6 +8852,65 @@
         }
       }
     },
+    "Check where your text goes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüfen, wohin dein Text geht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check where your text goes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprueba dónde va tu texto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifier où va votre texte"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "देखें कि आपका टेक्स्ट कहाँ जाता है"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controlla dove va il tuo testo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テキストの入力先を確認"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confira para onde vai o texto"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查文本会输入到哪里"
+          }
+        }
+      }
+    },
     "checkbox" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9733,6 +10087,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "选取主屏幕上显示的图标。"
+          }
+        }
+      }
+    },
+    "Choose your toolbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Symbolleiste auswählen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose your toolbar"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige tu barra de herramientas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir votre barre d’outils"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अपना टूलबार चुनें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli la barra strumenti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ツールバーを選択"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha sua barra de ferramentas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择工具栏"
           }
         }
       }
@@ -10974,6 +11387,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "与 %@ 的画面比较"
+          }
+        }
+      }
+    },
+    "Compare with an earlier view" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit einer früheren Ansicht vergleichen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare with an earlier view"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compara con una vista anterior"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparer avec une vue antérieure"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पहले के दृश्य से तुलना करें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confronta con una vista precedente"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以前の画面と比較"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare com uma visualização anterior"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与之前的画面比较"
           }
         }
       }
@@ -16290,6 +16762,65 @@
         }
       }
     },
+    "FastPort now checks that the picture comes from the Mac you paired. Tap the connection status to see the result. Still use a trusted network." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort prüft jetzt, ob das Bild vom gekoppelten Mac kommt. Tippe auf den Verbindungsstatus, um das Ergebnis zu sehen. Verwende weiterhin ein vertrauenswürdiges Netzwerk."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort now checks that the picture comes from the Mac you paired. Tap the connection status to see the result. Still use a trusted network."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort comprueba ahora que la imagen procede del Mac que enlazaste. Toca el estado de la conexión para ver el resultado. Sigue usando una red de confianza."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort vérifie désormais que l’image provient du Mac que vous avez jumelé. Touchez l’état de la connexion pour voir le résultat. Utilisez toujours un réseau de confiance."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort अब जाँचता है कि तस्वीर उसी Mac से आ रही है जिसे आपने पेयर किया था। नतीजा देखने के लिए कनेक्शन स्थिति पर टैप करें। फिर भी भरोसेमंद नेटवर्क ही इस्तेमाल करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ora FastPort controlla che l’immagine provenga dal Mac che hai abbinato. Tocca lo stato della connessione per vedere il risultato. Usa comunque una rete affidabile."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペアリングしたMacからの画面であることを確認するようになりました。接続状況をタップすると結果が表示されます。引き続き、信頼できるネットワークを使用してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O FastPort agora verifica se a imagem vem do Mac que você emparelhou. Toque no status da conexão para ver o resultado. Continue usando uma rede confiável."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FastPort 现在会检查画面是否来自你配对的 Mac。轻点连接状态可查看结果。仍请使用受信任的网络。"
+          }
+        }
+      }
+    },
     "FastPort Viewer for Mac and older versions of FastPort can’t connect while this is on. Changing it restarts the stream." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17883,6 +18414,65 @@
         }
       }
     },
+    "If Mac audio stops unexpectedly, a card on the picture says why and lets you start it again. It never turns the microphone on." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn der Mac-Ton unerwartet stoppt, nennt eine Karte auf dem Bild den Grund und du kannst ihn wieder starten. Das Mikrofon wird dabei nie eingeschaltet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If Mac audio stops unexpectedly, a card on the picture says why and lets you start it again. It never turns the microphone on."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si el audio del Mac se detiene de forma inesperada, una tarjeta sobre la imagen explica el motivo y te permite reanudarlo. Nunca activa el micrófono."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si l’audio du Mac s’arrête de façon inattendue, une carte sur l’image en indique la raison et permet de le relancer. Elle n’active jamais le micro."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अगर Mac का ऑडियो अचानक बंद हो जाए, तो तस्वीर पर एक कार्ड कारण बताता है और उसे फिर शुरू करने देता है। यह माइक्रोफ़ोन कभी चालू नहीं करता।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se l’audio del Mac si interrompe in modo imprevisto, una scheda sull’immagine spiega il motivo e permette di riavviarlo. Non attiva mai il microfono."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macのオーディオが予期せず止まると、画面上のカードに理由が表示され、再開できます。マイクがオンになることはありません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se o áudio do Mac parar inesperadamente, um cartão sobre a imagem mostra o motivo e permite retomá-lo. Ele nunca ativa o microfone."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果 Mac 音频意外停止，画面上的卡片会说明原因，并可让你重新开始。它绝不会打开麦克风。"
+          }
+        }
+      }
+    },
     "If the connection fails, FastPort can move to another address listed here. It first has to prove that it holds this pairing. TCP port 9003 must be reachable there." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17997,6 +18587,183 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "如果重新打开“串流”，能够访问此 Mac 的设备仍可能无需配对即可连接。请保持“串流”关闭，或先更改 Wi-Fi 或 VPN 的访问权限。"
+          }
+        }
+      }
+    },
+    "In Controls, set Toolbar to Essential or All controls. Customize toolbar hides and reorders the buttons of the full toolbar." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle in „Steuerung“ bei „Symbolleiste“ entweder „Nur das Wichtigste“ oder „Alle Steuerelemente“. „Symbolleiste anpassen“ blendet Tasten der vollständigen Leiste aus und ordnet sie neu."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Controls, set Toolbar to Essential or All controls. Customize toolbar hides and reorders the buttons of the full toolbar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Controles, elige Esencial o Todos los controles en Barra de herramientas. Personalizar barra de herramientas oculta y reordena los botones de la barra completa."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans Commandes, réglez Barre d’outils sur Essentiel ou Toutes les commandes. Personnaliser la barre d’outils masque et réordonne les boutons de la barre complète."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कंट्रोल में “टूलबार” को “ज़रूरी” या “सभी कंट्रोल” पर सेट करें। “टूलबार अनुकूलित करें” पूरे टूलबार के बटन छिपाता और उनका क्रम बदलता है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Controlli, imposta Barra strumenti su Essenziale o Tutti i controlli. Personalizza barra strumenti nasconde e riordina i pulsanti della barra completa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「コントロール」の「ツールバー」で「基本」または「すべてのコントロール」を選びます。「ツールバーをカスタマイズ」では、フルツールバーのボタンを隠したり並べ替えたりできます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em Controles, defina Barra de ferramentas como Essencial ou Todos os controles. Personalizar barra de ferramentas oculta e reordena os botões da barra completa."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“控制”中，将“工具栏”设为“精简”或“所有控制项”。“自定义工具栏”可隐藏完整工具栏中的按钮并调整顺序。"
+          }
+        }
+      }
+    },
+    "In Controls, Thumb controls adds a scroll strip and a Right-click button. Precision nudge moves the pointer one Mac point at a time." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In „Steuerung“ ergänzt „Daumensteuerung“ eine Scrollleiste und eine Taste für den Rechtsklick. „Präzises Verschieben“ bewegt den Zeiger jeweils um einen Mac-Punkt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Controls, Thumb controls adds a scroll strip and a Right-click button. Precision nudge moves the pointer one Mac point at a time."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Controles, Controles para el pulgar añade una banda de desplazamiento y un botón de clic derecho. Ajuste preciso mueve el puntero un punto del Mac cada vez."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans Commandes, Commandes pour le pouce ajoute une bande de défilement et un bouton de clic droit. Ajustement précis déplace le pointeur d’un point du Mac à la fois."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कंट्रोल में “अँगूठे के कंट्रोल” स्क्रोल पट्टी और राइट-क्लिक बटन जोड़ता है। “सटीक खिसकाना” पॉइंटर को हर बार Mac के एक पॉइंट जितना हिलाता है।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Controlli, Controlli per il pollice aggiunge una striscia di scorrimento e un pulsante per il clic destro. Spostamento di precisione muove il puntatore di un punto del Mac alla volta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「コントロール」の「親指用コントロール」で、スクロールバーと右クリックボタンを追加できます。「ポインタの微調整」では、ポインタをMacの1ポイントずつ動かせます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em Controles, Controles para o polegar adiciona uma faixa de rolagem e um botão de clique direito. Ajuste preciso move o cursor um ponto do Mac por vez."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“控制”中，“拇指控制”会添加滚动条和右键点按按钮。“精确微移”每次将指针移动 Mac 上的一个点。"
+          }
+        }
+      }
+    },
+    "In Overview and zoom, tap the bookmark to remember one picture for 8 hours. Later, compare it with the current picture." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe in „Übersicht und Zoom“ auf das Lesezeichen, um ein Bild 8 Stunden lang zu merken. Vergleiche es später mit dem aktuellen Bild."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Overview and zoom, tap the bookmark to remember one picture for 8 hours. Later, compare it with the current picture."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Vista general y zoom, toca el marcador para recordar una imagen durante 8 horas. Después, compárala con la imagen actual."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans Vue d’ensemble et zoom, touchez le signet pour mémoriser une image pendant 8 heures. Comparez-la plus tard avec l’image actuelle."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“ओवरव्यू और ज़ूम” में एक तस्वीर को 8 घंटे तक याद रखने के लिए बुकमार्क पर टैप करें। बाद में उसकी तुलना मौजूदा तस्वीर से करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Panoramica e zoom, tocca il segnalibro per ricordare un’immagine per 8 ore. Più tardi, confrontala con l’immagine attuale."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「全体表示とズーム」でブックマークをタップすると、画面を1枚、8時間記憶できます。あとで現在の画面と比較できます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em Visão geral e zoom, toque no marcador para lembrar uma imagem por 8 horas. Depois, compare-a com a imagem atual."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“概览与缩放”中轻点书签，可将一张画面记住 8 小时。之后可与当前画面比较。"
           }
         }
       }
@@ -26733,6 +27500,65 @@
         }
       }
     },
+    "Pick files in the paperclip menu, then save them to one folder on the Mac. Choose that folder first, under Files from viewer in FastPort Host." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle Dateien im Büroklammer-Menü und sichere sie in einem Ordner auf dem Mac. Lege den Ordner zuerst in FastPort Host unter „Dateien vom Viewer“ fest."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick files in the paperclip menu, then save them to one folder on the Mac. Choose that folder first, under Files from viewer in FastPort Host."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige archivos en el menú del clip y guárdalos en una carpeta del Mac. Antes, elige esa carpeta en Archivos del visor, en FastPort Host."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez des fichiers dans le menu trombone, puis enregistrez-les dans un dossier du Mac. Choisissez d’abord ce dossier sous Fichiers du visualiseur, dans FastPort Host."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पेपरक्लिप मेनू में फ़ाइलें चुनें, फिर उन्हें Mac के एक फ़ोल्डर में सेव करें। पहले FastPort Host में “व्यूअर से आई फ़ाइलें” के नीचे वह फ़ोल्डर चुनें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli i file nel menu con la graffetta, poi salvali in una cartella del Mac. Prima scegli la cartella in File dal visualizzatore, in FastPort Host."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリップのメニューでファイルを選び、Macの1つのフォルダに保存します。先にFastPort Hostの「ビューアからのファイル」でフォルダを選択してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha arquivos no menu do clipe e salve-os em uma pasta do Mac. Antes, escolha essa pasta em Arquivos do visualizador, no FastPort Host."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在回形针菜单中选取文件，然后存储到 Mac 上的一个文件夹。请先在 FastPort Host 的“来自查看器的文件”中选取该文件夹。"
+          }
+        }
+      }
+    },
     "Picture" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -30686,6 +31512,65 @@
         }
       }
     },
+    "Review text names the app and window it types into, and stops if they change. Open the paperclip menu, then Type or dictate." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Text prüfen“ nennt die App und das Fenster, in die getippt wird, und stoppt, wenn sie wechseln. Öffne das Büroklammer-Menü und dann „Tippen oder diktieren“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review text names the app and window it types into, and stops if they change. Open the paperclip menu, then Type or dictate."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar texto indica la app y la ventana donde se escribe y se detiene si cambian. Abre el menú del clip y toca Escribir o dictar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifier le texte indique l’app et la fenêtre où le texte est saisi, et s’arrête si elles changent. Ouvrez le menu trombone, puis Saisir ou dicter."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“टेक्स्ट जाँचें” बताता है कि टेक्स्ट किस ऐप और विंडो में टाइप होगा, और उनके बदलने पर रुक जाता है। पेपरक्लिप मेनू खोलें, फिर “टाइप करें या बोलकर लिखें” चुनें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rivedi testo indica l’app e la finestra in cui scrive e si ferma se cambiano. Apri il menu con la graffetta, poi Digita o detta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「テキストを確認」に入力先のアプリとウインドウが表示され、入力先が変わると停止します。クリップのメニューから「入力または音声入力」を開きます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar texto mostra o app e a janela em que digita e para se eles mudarem. Abra o menu do clipe e toque em Digitar ou ditar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“检查文本”会显示要输入到的 App 和窗口，如有变化便会停止。打开回形针菜单，然后选择“键入或听写”。"
+          }
+        }
+      }
+    },
     "Right edge" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32338,6 +33223,65 @@
         }
       }
     },
+    "Search app menus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App-Menüs durchsuchen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search app menus"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Busca en los menús de las apps"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher dans les menus des apps"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ऐप मेनू में खोजें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerca nei menu delle app"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリのメニューを検索"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Busque nos menus dos apps"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索 App 菜单"
+          }
+        }
+      }
+    },
     "Searching menus…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32570,6 +33514,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请先在 Mac 的“访达”中选择一个文件。"
+          }
+        }
+      }
+    },
+    "Select one file in Finder, then open the paperclip menu. First turn on Let the viewer request files selected in Finder in FastPort Host." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle im Finder eine Datei aus und öffne dann das Büroklammer-Menü. Aktiviere zuerst in FastPort Host „Viewer darf im Finder ausgewählte Dateien anfordern“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select one file in Finder, then open the paperclip menu. First turn on Let the viewer request files selected in Finder in FastPort Host."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecciona un archivo en el Finder y abre el menú del clip. Antes, activa «Permitir que el visor solicite archivos seleccionados en el Finder» en FastPort Host."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sélectionnez un fichier dans le Finder, puis ouvrez le menu trombone. Activez d’abord « Autoriser le visualiseur à demander les fichiers sélectionnés dans le Finder » dans FastPort Host."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finder में एक फ़ाइल चुनें, फिर पेपरक्लिप मेनू खोलें। पहले FastPort Host में “व्यूअर को Finder में चुनी गई फ़ाइलें माँगने दें” चालू करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seleziona un file nel Finder, poi apri il menu con la graffetta. Prima attiva “Consenti al visualizzatore di richiedere i file selezionati nel Finder” in FastPort Host."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finderでファイルを1つ選択し、クリップのメニューを開きます。先にFastPort Hostで「Finderで選択したファイルのリクエストをビューアに許可」をオンにしてください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecione um arquivo no Finder e abra o menu do clipe. Antes, ative “Permitir que o visualizador solicite arquivos selecionados no Finder” no FastPort Host."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“访达”中选择一个文件，然后打开回形针菜单。请先在 FastPort Host 中打开：允许查看器请求在“访达”中选中的文件。"
           }
         }
       }
@@ -37825,6 +38828,65 @@
         }
       }
     },
+    "Tap the Command symbol and type at least two letters. First turn on Let paired viewers search app menus in FastPort Host." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf das Command-Symbol und gib mindestens zwei Buchstaben ein. Aktiviere zuerst in FastPort Host „Gekoppelte Viewer dürfen App-Menüs durchsuchen“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap the Command symbol and type at least two letters. First turn on Let paired viewers search app menus in FastPort Host."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca el símbolo Comando y escribe al menos dos letras. Antes, activa «Permitir que los visores enlazados busquen en los menús de las apps» en FastPort Host."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez le symbole Commande et saisissez au moins deux lettres. Activez d’abord « Autoriser les visualiseurs jumelés à rechercher dans les menus des apps » dans FastPort Host."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command चिह्न पर टैप करें और कम से कम दो अक्षर टाइप करें। पहले FastPort Host में “पेयर किए गए व्यूअर को ऐप मेनू खोजने दें” चालू करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca il simbolo Comando e digita almeno due lettere. Prima attiva “Consenti ai visualizzatori abbinati di cercare nei menu delle app” in FastPort Host."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command記号をタップして2文字以上入力します。先にFastPort Hostで「ペアリング済みビューアにアプリのメニュー検索を許可」をオンにしてください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque no símbolo Command e digite pelo menos duas letras. Antes, ative “Permitir que visualizadores emparelhados busquem nos menus dos apps” no FastPort Host."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点 Command 符号，然后至少键入两个字符。请先在 FastPort Host 中打开“允许已配对的查看器搜索 App 菜单”。"
+          }
+        }
+      }
+    },
     "Tap the Command symbol in the toolbar to search, pin and edit shortcuts. A paired Mac adds the menus of its active app." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -40181,6 +41243,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "任务于 %@ 报告已完成。"
+          }
+        }
+      }
+    },
+    "The key deck and shortcuts can follow your Mac’s layout. Open Controls, then Keyboard and clipboard. Update FastPort Host first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Tasten und Kurzbefehle können die Tastaturbelegung deines Mac übernehmen. Aktualisiere FastPort Host und öffne unter „Steuerung“ den Bereich „Tastatur und Zwischenablage“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The key deck and shortcuts can follow your Mac’s layout. Open Controls, then Keyboard and clipboard. Update FastPort Host first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las teclas y los atajos pueden usar la distribución de tu Mac. Actualiza FastPort Host y abre Controles y luego Teclado y portapapeles."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les touches et les raccourcis peuvent suivre la disposition de votre Mac. Mettez à jour FastPort Host, puis ouvrez Commandes et choisissez Clavier et presse-papiers."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कुंजियाँ और शॉर्टकट आपके Mac का लेआउट अपना सकते हैं। पहले FastPort Host अपडेट करें। फिर कंट्रोल में कीबोर्ड और क्लिपबोर्ड खोलें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I tasti e le abbreviazioni possono seguire il layout del Mac. Aggiorna FastPort Host, poi apri Controlli e scegli Tastiera e appunti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーとショートカットをMacのキーボード配列に合わせられます。FastPort Hostを更新してから、「コントロール」で「キーボードとクリップボード」を開きます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As teclas e os atalhos podem seguir o layout do Mac. Atualize o FastPort Host e abra Controles e depois Teclado e área de transferência."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按键和快捷键可匹配 Mac 的键盘布局。先更新 FastPort Host，再打开“控制”，选择“键盘与剪贴板”。"
           }
         }
       }
@@ -71761,6 +72882,65 @@
         }
       }
     },
+    "Use one thumb" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit einem Daumen bedienen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use one thumb"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa un solo pulgar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser un seul pouce"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "एक अँगूठे से इस्तेमाल करें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa un solo pollice"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "親指だけで操作"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use só o polegar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "单拇指操作"
+          }
+        }
+      }
+    },
     "Use screen as trackpad" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -75066,6 +76246,65 @@
         }
       }
     },
+    "When the picture is out of date, taps and keys no longer reach the Mac. Tap Resume on the card once the picture is current." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ist das Bild nicht aktuell, erreichen Tipp- und Tasteneingaben den Mac nicht mehr. Tippe auf der Karte auf „Fortsetzen“, sobald das Bild aktuell ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When the picture is out of date, taps and keys no longer reach the Mac. Tap Resume on the card once the picture is current."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando la imagen no está al día, los toques y las teclas ya no llegan al Mac. Toca Reanudar en la tarjeta cuando la imagen esté al día."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lorsque l’image n’est pas à jour, vos touchers et votre saisie au clavier n’atteignent plus le Mac. Touchez Reprendre sur la carte une fois l’image à jour."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "तस्वीर पुरानी होने पर टैप और की अब Mac तक नहीं पहुँचते। तस्वीर ताज़ा होने पर कार्ड में “जारी रखें” पर टैप करें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando l’immagine non è aggiornata, tocchi e tasti non raggiungono più il Mac. Tocca Riprendi nella scheda quando l’immagine è aggiornata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面が最新でないときは、タップやキー入力がMacに送られなくなりました。画面が最新になったら、カードの「再開」をタップします。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando a imagem está desatualizada, toques e teclas não chegam mais ao Mac. Toque em Retomar no cartão quando a imagem estiver atual."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面不是最新时，轻点和按键不会再传到 Mac。画面恢复最新后，请轻点卡片上的“继续”。"
+          }
+        }
+      }
+    },
     "Which code does the test window show?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -75298,6 +76537,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "窗口"
+          }
+        }
+      }
+    },
+    "With a temporary display, tap the connection status to cover them in black. This does not lock the Mac. Allow it first in FastPort Host." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe bei einem temporären Display auf den Verbindungsstatus, um sie schwarz abzudecken. Der Mac wird dadurch nicht gesperrt. Erlaube es zuerst in FastPort Host."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With a temporary display, tap the connection status to cover them in black. This does not lock the Mac. Allow it first in FastPort Host."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con una pantalla temporal, toca el estado de la conexión para cubrirlas de negro. Esto no bloquea el Mac. Antes, permítelo en FastPort Host."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec un écran temporaire, touchez l’état de la connexion pour les couvrir de noir. Cela ne verrouille pas le Mac. Autorisez-le d’abord dans FastPort Host."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अस्थायी डिस्प्ले के साथ, इन्हें काले आवरण से ढकने के लिए कनेक्शन स्थिति पर टैप करें। इससे Mac लॉक नहीं होता। पहले FastPort Host में इसकी अनुमति दें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con uno schermo temporaneo, tocca lo stato della connessione per coprirli di nero. Questo non blocca il Mac. Prima consentilo in FastPort Host."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一時ディスプレイの使用中に接続状況をタップすると、Mac本体の画面を黒く覆えます。Macはロックされません。先にFastPort Hostで許可してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Com uma tela temporária, toque no status da conexão para cobri-las de preto. Isso não bloqueia o Mac. Antes, permita isso no FastPort Host."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用临时显示器时，轻点连接状态可用黑色画面遮盖这些屏幕。这不会锁定 Mac。请先在 FastPort Host 中允许。"
           }
         }
       }
