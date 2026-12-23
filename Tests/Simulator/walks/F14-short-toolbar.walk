@@ -1,0 +1,19 @@
+# A new viewer gets the short bar and one card. A tap on the card stays there,
+# and a tap on the picture is one click on the Mac.
+fresh
+pair
+connect
+see Got it
+see More
+see Disconnect
+gone Launchpad
+shot F14-first
+click 0.3 0.17 => 0
+click 0.3 0.75 => 1
+gone Got it
+tap More
+see Fewer controls
+shot F14-all
+tap Fewer controls
+gone Fewer controls
+see More

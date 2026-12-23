@@ -1,0 +1,37 @@
+# The aiming tap is not a click. The numbers stay visible beside the list, and
+# one row presses one control once.
+fresh
+pair
+connect
+tap Got it
+tap More
+see Fewer controls
+gone Nearby controls
+mac allow controls
+drag 0.9 0.16 0.05 0.16
+sleep 1
+tap Nearby controls
+tap Find nearby controls
+see Tap near the control you want.
+click 0.3 0.52 => 0
+see 1. Reload this page, button
+see Controls without a short name, not listed: 1
+sleep 1
+shot F26-list
+tap 3. Back, button
+gone 1. Reload this page, button
+macsees log => press Back
+tap Nearby controls
+tap Find nearby controls
+sleep 1
+# In the lower half the list goes to the top.
+at 0.5 0.66
+see 1. Reload this page, button
+sleep 1
+shot F26-top
+tap Cancel
+tap Nearby controls
+tap List controls near the pointer
+see The Mac’s pointer isn’t on this display.
+tap Cancel
+gone Look again

@@ -1,0 +1,26 @@
+# Sound that stopped by itself comes back with one tap, and never the microphone.
+fresh
+pair
+connect
+tap Got it
+tap Mac companion and connection status
+reach Listen to Mac audio
+switch Listen to Mac audio
+macsees state => listening true
+tap Done
+home
+sleep 2
+activate
+see FastPort was in the background.
+see Resume listening
+macsees state => listening false
+shot F05-background
+tap Resume listening
+macsees state => listening true
+gone Resume listening
+mac lose-audio output
+see The Mac’s audio output changed.
+shot F05-output
+tap Dismiss
+gone Resume listening
+macsees state => listening false

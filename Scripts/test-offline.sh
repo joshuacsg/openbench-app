@@ -30,7 +30,7 @@ swift_test Shortcuts Shared/InputManager.swift iOS/{CommandPalette,ShortcutRecor
 swift_test TouchInput Shared/InputManager.swift iOS/TouchInputManager.swift Tests/TouchInputTests.swift
 swift_test FrameReassembler -D FRAME_REASSEMBLER_TESTS Shared/FrameReassembler.swift
 swift_test InputDeck iOS/ViewerInputDeck.swift Tests/InputDeckTests.swift
-swift_test Minimap Shared/Views/MinimapView.swift Tests/MinimapTests.swift
+swift_test Minimap Shared/Views/{MinimapView,OverlaySpace}.swift Tests/MinimapTests.swift
 swift_test KeyClicks iOS/KeyClicks.swift Tests/KeyClickTests.swift
 swift_test WatchControls Watch/RemoteProtocol.swift Tests/WatchControls.swift
 swift_test CompanionLink Shared/CompanionLink.swift Tests/CompanionLinkTests.swift

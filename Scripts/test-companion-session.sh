@@ -19,7 +19,7 @@ swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     "${companion_sources[@]}" Shared/{FileTransfer,InputLease,SharingEndMessage}.swift \
     Shared/{ReviewedInputWire,PendingSubmission,ClipboardUndoWire,ViewerAuth,ConnectionRoute,FailureStage,RemoteCheck}.swift \
     iOS/{WorkspaceStart,SharingEnd,FileSaver,FileFetchView,SharedJobView,MacFiles}.swift \
-    iOS/{ViewerReviewedInput,ViewerClipboardUndo,RemoteCheckModel}.swift \
+    iOS/{ViewerReviewedInput,ViewerClipboardUndo,RemoteCheckModel}.swift Shared/Views/OverlaySpace.swift \
     Host/{AudioStopFeature,FocusDisplayFeature,SharingDeadline,HostSharingDeadline,LocalOwner,InputLeaseHost}.swift \
     Host/{FileInbox,FileOutbox,FinderSelection,SharedJob,HostFileTransfers}.swift \
     Host/{ReviewedInput,ClipboardUndo,MacClipboardBridge,HostViewOnly,EngineControl,RemoteCheckDesk}.swift \

@@ -1,0 +1,32 @@
+# Screenshots shows only screenshots, Photos and videos shows everything, and
+# the chosen one waits in the tray.
+fresh
+library photo
+library screenshot
+pair
+connect
+tap Got it
+tap Send to Mac
+tap Screenshots
+see Private Access to Photos
+sleep 2
+shot B19-screenshots
+tap Cancel
+sleep 1
+tap Send to Mac
+tap Photos and videos
+sleep 3
+shot B19-photos
+tap Cancel
+sleep 1
+gone Send to Demo Mac
+tap Send to Mac
+tap Screenshots
+see Private Access to Photos
+sleep 2
+at 0.17 0.44
+see Send to Demo Mac
+shot B19-tray
+macsees inbox => 
+tap Remove Photo
+gone Send to Demo Mac

@@ -1,0 +1,39 @@
+# Hide a button whose surface is open, move another, and find both after a relaunch.
+fresh
+pair
+connect
+tap Got it
+tap More
+tap Show Mac keys
+see Hide Mac keys
+tap Controls
+reach Customize toolbar
+tap Customize toolbar
+switch Mac keys
+carry Reorder Send to Mac => Reorder Touch or trackpad
+order Send to Mac => Touch or trackpad
+shot B11-moved
+reach Reset toolbar
+order Hidden => Mac keys
+shot B11-hidden
+tap BackButton
+tap Done
+order Send to Mac => Use screen as trackpad
+gone Hide Mac keys
+gone Show Mac keys
+shot B11-bar
+terminate
+launch
+tap 127.0.0.1
+see Fewer controls
+order Send to Mac => Use screen as trackpad
+gone Show Mac keys
+tap Controls
+reach Reset controls
+tap Reset controls
+see This also restores the toolbar.
+shot B11-reset
+tap Reset
+tap Done
+order Use screen as trackpad => Send to Mac
+see Show Mac keys

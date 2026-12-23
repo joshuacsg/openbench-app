@@ -1,0 +1,28 @@
+# The Mac's owner allows it first. Then results come from the app in front, and
+# anything outside the fixed list asks before it runs.
+fresh
+pair
+connect
+tap Got it
+tap More
+tap Shortcuts and Mac menus
+tap Search shortcuts and menus
+type tab
+sleep 2
+gone Menus in Safari
+mac allow menus on
+see Menus in Safari
+see New Tab
+shot B14-results
+clear Search shortcuts and menus
+type close
+see Close Window
+tap Close Window
+see Run File › Close Window in Safari?
+shot B14-asks
+tap Cancel
+mac log clear
+tap Close Window
+tap Run
+macsees log => menu File > Close Window
+shot B14-ran

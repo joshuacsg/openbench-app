@@ -7,15 +7,23 @@
 A walk is a text file with one step per line. `#` starts a comment.
 
   tap, hold, double, clear LABEL    act on an element by its label or identifier
+  switch LABEL                      turn a switch over
   at X Y, holdat X Y, drag X Y X Y  fractions of the screen
   type TEXT, see LABEL, gone LABEL, reach LABEL, swipe up|down|left|right
+  carry A => B                      hold A and drop it on B
+  order A => B                      A comes before B, to its left or above it
   launch [-Argument value ...], terminate, activate, home, rotate landscape|portrait
   alert BUTTON                      answer a system alert
-  shot NAME, tree, ls, value LABEL, enabled LABEL yes|no
+  shot NAME, tree, ls, top, value LABEL, enabled LABEL yes|no
   mac COMMAND                       tell the demo Mac something, see DemoMac.swift
   macsees COMMAND => TEXT           wait until its answer contains TEXT
+  macnot COMMAND => TEXT            fail if its answer contains TEXT
+  fresh                             remove the app and all it saved, restart the demo Mac
   pair                              launch, and pair with the demo Mac
   connect                           open the picture of the paired Mac
+  pasteboard TEXT                   put text on the simulator's clipboard
+  library screenshot|photo          put a picture into the simulator's photo library
+  click X Y => COUNT                tap there, and expect that many clicks on the Mac
   sleep SECONDS
 """
 import os, pathlib, re, shlex, socket, subprocess, sys, time
@@ -62,6 +70,11 @@ def step(line):
         if answer.startswith("unknown"):
             raise Failed(answer)
         return answer
+    if name == "macnot":
+        command, _, unwanted = value.partition(" => ")
+        if unwanted in (answer := mac(command)):
+            raise Failed(f"the Mac's {command} contains {unwanted!r}:\n{answer}")
+        return answer
     if name == "macsees":
         command, _, wanted = value.partition(" => ")
         limit = time.time() + 10
@@ -73,6 +86,8 @@ def step(line):
     if name == "sleep":
         time.sleep(float(value))
         return "ok"
+    if name == "top":
+        return re.sub(r"(?s)^.*\n(?=NavigationBar)", "", step("ls"))
     if name == "ls":
         # The tree's labelled lines, without the containers.
         found = re.findall(r"^\s*(\w+)(?: \(\w+\))?, 0x\w+, \{\{([-\d.]+), ([-\d.]+)\}, \{([-\d.]+), ([-\d.]+)\}\}(.*)$",
@@ -80,6 +95,15 @@ def step(line):
         return "\n".join(f"{kind:12} {float(x):4.0f},{float(y):4.0f} {float(w):4.0f}x{float(h):<4.0f}{rest}"
                          for kind, x, y, w, h, rest in found if kind not in ("Other", "Image", "Window") and "label" in rest
                          or "identifier" in rest and kind != "Image" or "value" in rest and "scroll bar" not in rest)
+    if name == "click":
+        place, _, wanted = value.partition(" => ")
+        mac("input clear")
+        drive(f"at {place}")
+        time.sleep(1)
+        count = mac("input").count("MouseButton { button: 0, pressed: true }")
+        if count != int(wanted):
+            raise Failed(f"{count} clicks reached the Mac")
+        return "ok"
     if name == "enabled":
         label, _, wanted = value.rpartition(" ")
         if (answer := drive(f"enabled {label}")) != wanted:
@@ -90,6 +114,15 @@ def step(line):
     if name == "pasteboard":
         device = (run / "device").read_text().strip()
         subprocess.run(["xcrun", "simctl", "pbcopy", device], input=value.encode(), check=True)
+        return "ok"
+    if name == "library":
+        device, file = (run / "device").read_text().strip(), run / f"{value}.png"
+        mac(f"image {value} {file}")
+        subprocess.run(["xcrun", "simctl", "addmedia", device, str(file)], check=True)
+        return "ok"
+    if name == "fresh":
+        subprocess.run([pathlib.Path(__file__).with_suffix(".sh"), "fresh"], check=True)
+        drive("rotate portrait")
         return "ok"
     if name in ("pair", "connect"):
         for inner in (rig_steps(name)):

@@ -4,6 +4,7 @@
 #   Scripts/simulator-rig.sh build [engine|app|driver|mac]...   (default: all)
 #   Scripts/simulator-rig.sh up "iPhone 17"      start everything on that device type
 #   Scripts/simulator-rig.py walk Tests/Simulator/walks/*.walk
+#   Scripts/simulator-rig.sh renew [app|mac|driver]  use a new build in the running rig
 #   Scripts/simulator-rig.sh down                stop, and delete the simulator
 #
 # The demo Mac is the production companion with fakes for the screen, sound,
@@ -92,8 +93,8 @@ build_mac() {
     # shellcheck source=Scripts/companion-fixture.sh
     source Scripts/companion-fixture.sh
     write_companion_fixture . "$session"
-    sed -i '' 's/NWListener(using: parameters, on: .any)/NWListener(using: parameters, on: 19003)/' "$session"
-    grep -Fq 'on: 19003)' "$session"
+    sed -i '' 's/NWListener(using: parameters, on: .any)/NWListener(using: parameters, on: 19103)/' "$session"
+    grep -Fq 'on: 19103)' "$session"
     grep -Fxq '// End of shared fixtures for Scripts/test-identity-link.sh' Tests/CompanionSessionTests.swift
     sed '/^\/\/ End of shared fixtures for Scripts\/test-identity-link.sh$/,$d' Tests/CompanionSessionTests.swift |
         perl -0pe 's/\@MainActor\n(func AXIsProcessTrusted\(\) -> Bool) \{[^}]*\}/$1 { true }/' >> "$session"
@@ -121,7 +122,7 @@ SWIFT
         Host/{FileInbox,FileOutbox,FinderSelection,SharedJob,HostFileTransfers,ReviewedInput,ClipboardUndo}.swift \
         Host/{MacClipboardBridge,HostViewOnly,EngineControl,RemoteCheckDesk,PowerRunner,HostPowerActions,HostPower}.swift \
         Host/{KeyboardLayoutSource,StreamPriorityFeature,HostDragCancel,MacAccess,MenuSearch,TextSelection}.swift \
-        Host/{NearbyControls,HostHandoff,SessionOwner}.swift Tests/FakePowerSystem.swift \
+        Host/{NearbyControls,HostHandoff,SessionOwner}.swift Tests/FakePowerSystem.swift Tests/Simulator/Relay.swift \
         "$ax" "$session" -o "$rig/demo-mac" 2> "$rig/mac.log" || { grep error: "$rig/mac.log" | head -30; exit 1; }
 }
 
@@ -138,6 +139,48 @@ down() {
     rm -rf "$rig/run"
 }
 
+start_mac() {
+    pkill -f "^$rig/demo-mac " 2>/dev/null || true
+    pkill -f "^$engine stream " 2>/dev/null || true
+    rm -rf "$rig/run/mac" && mkdir -p "$rig/run/mac"
+    nohup "$rig/demo-mac" "$rig/run/mac" "$engine" > "$rig/run/mac.log" 2>&1 < /dev/null &
+    echo $! >> "$rig/run/pids"
+}
+
+start_driver() {
+    local device; device=$(<"$rig/run/device")
+    pkill -f "xcodebuild test-without-building .*id=$device" 2>/dev/null || true
+    rm -rf "$rig/run/"{in,out,count,ready,result.xcresult}
+    mkdir -p "$rig/run/"{in,out}
+    TEST_RUNNER_RIG_DIR="$rig/run" nohup xcodebuild test-without-building \
+        -xctestrun "$(ls "$rig"/driver/derived/Build/Products/*.xctestrun)" -destination "id=$device" \
+        -resultBundlePath "$rig/run/result.xcresult" > "$rig/run/driver.log" 2>&1 < /dev/null &
+    echo $! >> "$rig/run/pids"
+    for _ in {1..600}; do
+        [[ -f "$rig/run/ready" ]] && return
+        sleep 0.2
+    done
+    tail -20 "$rig/run/driver.log"
+    exit 1
+}
+
+install_app() {
+    local device; device=$(<"$rig/run/device")
+    xcrun simctl install "$device" "$rig/derived/Build/Products/Debug-iphonesimulator/FastPort.app"
+    for service in camera microphone photos; do xcrun simctl privacy "$device" grant "$service" com.joshiee.fastport; done
+}
+
+# As after a first download, with a Mac that has never been paired.
+fresh() {
+    local device; device=$(<"$rig/run/device")
+    xcrun simctl uninstall "$device" com.joshiee.fastport
+    xcrun simctl keychain "$device" reset
+    start_mac
+    install_app
+    for _ in {1..100}; do grep -q '^pairing code' "$rig/run/mac.log" 2>/dev/null && return; sleep 0.1; done
+    exit 1
+}
+
 up() {
     local type="${1:-iPhone 17}"
     down
@@ -145,22 +188,12 @@ up() {
     local device
     device=$(xcrun simctl create "FastPort Rig" "$type")
     echo "$device" > "$rig/run/device"
-    "$rig/demo-mac" "$rig/run/mac" "$engine" > "$rig/run/mac.log" 2>&1 &
-    echo $! >> "$rig/run/pids"
+    start_mac
     xcrun simctl boot "$device"
     xcrun simctl bootstatus "$device" > /dev/null
-    xcrun simctl install "$device" "$rig/derived/Build/Products/Debug-iphonesimulator/FastPort.app"
-    for service in camera microphone photos; do xcrun simctl privacy "$device" grant "$service" com.joshiee.fastport; done
-    TEST_RUNNER_RIG_DIR="$rig/run" nohup xcodebuild test-without-building \
-        -xctestrun "$(ls "$rig"/driver/derived/Build/Products/*.xctestrun)" -destination "id=$device" \
-        -resultBundlePath "$rig/run/result.xcresult" > "$rig/run/driver.log" 2>&1 < /dev/null &
-    echo $! >> "$rig/run/pids"
-    for _ in {1..600}; do
-        [[ -f "$rig/run/ready" ]] && { echo "ready: $type $device"; return; }
-        sleep 0.2
-    done
-    tail -20 "$rig/run/driver.log"
-    exit 1
+    install_app
+    start_driver
+    echo "ready: $type $device"
 }
 
 case "${1:-}" in
@@ -169,6 +202,12 @@ case "${1:-}" in
         [[ $# -gt 0 ]] || set -- engine app driver mac
         for part in "$@"; do "build_$part"; echo "built $part"; done ;;
     up) up "${2:-}" ;;
+    renew)
+        # Put a new build into the running rig.
+        for part in "${@:2}"; do
+            case "$part" in mac) start_mac ;; app) install_app ;; driver) start_driver ;; *) echo "renew app, mac or driver" >&2; exit 2 ;; esac
+        done ;;
+    fresh) fresh ;;
     down) down ;;
-    *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    *) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

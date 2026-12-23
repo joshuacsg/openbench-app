@@ -14,7 +14,7 @@ cat Tests/HandoffTests.swift >> "$session"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     -module-cache-path "${FASTPORT_MODULE_CACHE:-$work/cache}" -parse-as-library -D COMPANION_SESSION_TEST \
     "${companion_sources[@]}" Shared/{InputLease,DeviceIdentity,Handoff}.swift \
-    iOS/ViewerHandoff.swift \
+    iOS/ViewerHandoff.swift Shared/Views/OverlaySpace.swift \
     Host/{HostHandoff,SessionOwner,InputLeaseHost,LocalOwner}.swift \
     "$session" -o "$work/check"
 "$work/check" "$work/fixture.pem"

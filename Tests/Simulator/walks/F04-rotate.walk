@@ -1,0 +1,37 @@
+# Rotating only refits the picture. The Mac changes size when asked, and the
+# new picture needs no Resume.
+fresh
+pair
+connect
+tap Got it
+tap Mac companion and connection status
+reach Start adaptive display
+tap Start adaptive display
+macsees state => display true
+reach Listen to Mac audio
+switch Listen to Mac audio
+macsees state => listening true
+tap Done
+rotate landscape
+see Resize Mac to fit
+sleep 1
+shot F04-rotated
+macsees state => listening true
+macsees state => sizes ["1280x0.
+tap Resize Mac to fit
+see Resizing restarts the stream and stops Mac audio.
+shot F04-asks
+tap Cancel
+macsees state => listening true
+tap Resize Mac to fit
+tap Resize
+macsees state => , "1280x2.
+sleep 4
+gone Resize Mac to fit
+gone Picture paused. Input stopped.
+see The Mac display changed.
+shot F04-resized
+tap Resume listening
+macsees state => listening true
+click 0.5 0.8 => 1
+rotate portrait

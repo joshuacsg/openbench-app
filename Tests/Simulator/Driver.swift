@@ -58,6 +58,25 @@ final class Driver: XCTestCase {
             app.coordinate(withNormalizedOffset: .init(dx: numbers[0], dy: numbers[1])).press(
                 forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: numbers[2], dy: numbers[3])))
         case "type": app.typeText(value)
+        case "switch":
+            // A row's label doesn't toggle it, only the control at its end.
+            let rows = app.switches.matching(NSPredicate(format: "label == %@", value))
+            guard let row = rows.allElementsBoundByIndex.last(where: { $0.isHittable }) else { return "FAILED no switch: \(value)" }
+            let before = row.value as? String
+            let control = row.switches.firstMatch
+            if control.exists { control.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap() }
+            else { row.coordinate(withNormalizedOffset: .init(dx: 1, dy: 0.5)).withOffset(.init(dx: -44, dy: 0)).tap() }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+            return rows.allElementsBoundByIndex.last?.value as? String == before ? "FAILED did not change: \(value)" : "ok"
+        case "carry":
+            // Hold one thing and drop it on another.
+            let ends = value.components(separatedBy: " => ")
+            guard ends.count == 2, let from = find(ends[0], within: 4), let to = find(ends[1], within: 4) else { return "FAILED carry A => B" }
+            from.press(forDuration: 0.6, thenDragTo: to)
+        case "order":
+            let ends = value.components(separatedBy: " => ")
+            guard ends.count == 2, let first = find(ends[0], within: 4)?.frame, let second = find(ends[1], within: 4)?.frame else { return "FAILED order A => B" }
+            guard first.maxY <= second.minY + 8 || first.maxX <= second.minX + 8 else { return "FAILED \(ends[0]) is not before \(ends[1])" }
         case "clear":
             return act(value) { field in
                 field.tap()
@@ -73,9 +92,10 @@ final class Driver: XCTestCase {
             }
             return "FAILED still shown: \(value)"
         case "reach":
-            // Until it is on screen, in whatever scrolls.
+            // Until it is well on screen, in whatever scrolls.
+            let screen = app.frame.insetBy(dx: 0, dy: 44)
             for turn in 0..<14 {
-                if let element = find(value, within: turn == 0 ? 1 : 0), element.isHittable { return "ok" }
+                if let element = find(value, within: turn == 0 ? 1 : 0), element.isHittable, element.frame.maxY < screen.maxY { return "ok" }
                 scroller.swipeUp(velocity: .slow)
             }
             return "FAILED never reached: \(value)"

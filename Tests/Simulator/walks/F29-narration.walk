@@ -1,0 +1,45 @@
+# A take survives a lost picture, plays, is kept and reaches the Mac's folder
+# as a WAV copy with a receipt. The simulator records a click track.
+fresh
+pair
+mac folder on
+connect
+tap Got it
+tap More
+see Fewer controls
+drag 0.9 0.16 0.05 0.16
+sleep 1
+shot F29-bar
+tap Record narration
+see Takes stay on this device until you delete them.
+shot F29-ready
+tap Record
+see Stop
+shot F29-recording
+mac route first cut
+sleep 4
+see Stop
+tap Stop
+see Keep
+shot F29-review
+tap Play
+tap Discard
+sleep 1
+shot F29-discard
+# Outside the question, which closes it.
+at 0.5 0.3
+sleep 1
+tap Keep
+tap Takes
+see Save to Mac
+shot F29-takes
+tap Save to Mac
+see Saved as Narration
+shot F29-saved
+macsees inbox => .wav
+tap Remove
+sleep 1
+shot F29-remove
+tap Discard
+see No takes
+tap Done

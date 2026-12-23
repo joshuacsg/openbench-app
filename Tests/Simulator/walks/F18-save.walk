@@ -1,0 +1,41 @@
+# Save to Mac appears with the owner's folder, ends with a receipt, never
+# replaces a file, and says "Not saved" when the folder goes away.
+fresh
+library screenshot
+pair
+connect
+tap Got it
+tap Send to Mac
+tap Screenshots
+see Private Access to Photos
+sleep 2
+at 0.17 0.44
+see Send to Demo Mac
+gone Save to Mac
+mac folder on
+see Save to Mac
+see Saves to Inbox on Demo Mac.
+shot F18-offer
+tap Save to Mac
+see Saved as Photo.png
+shot F18-saved
+gone Send to Demo Mac
+macsees inbox => Photo.png
+tap Dismiss Photo.png
+tap Send to Mac
+tap Screenshots
+sleep 3
+at 0.17 0.44
+see Save to Mac
+tap Save to Mac
+see Saved as Photo 2.png
+macsees inbox => Photo 2.png
+tap Dismiss Photo.png
+tap Send to Mac
+tap Screenshots
+sleep 3
+at 0.17 0.44
+see Save to Mac
+mac folder off
+gone Save to Mac
+shot F18-off

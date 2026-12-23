@@ -1,0 +1,30 @@
+# The temporary display starts by itself on a connection, once, and Skip stops it.
+fresh
+pair
+connect
+tap Got it
+tap Mac companion and connection status
+reach Start when I connect
+switch Start when I connect
+shot B12-setting
+tap Done
+macsees state => display false
+tap Disconnect
+connect
+macsees state => display true
+gone Preparing your display…
+gone Waiting for stream
+gone Resume
+sleep 1
+click 0.5 0.6 => 1
+# Restoring is for this session. Nothing starts again until the next connection.
+tap Mac companion and connection status
+reach Restore Mac workspace
+tap Restore Mac workspace
+macsees state => display false
+tap Done
+home
+sleep 1
+activate
+sleep 8
+macsees state => display false

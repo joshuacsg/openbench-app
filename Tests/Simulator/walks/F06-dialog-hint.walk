@@ -1,0 +1,26 @@
+# A dialog opens on the other display. The pill goes there and back.
+fresh
+pair
+connect
+tap Got it
+tap More
+tap Displays
+see Desk Monitor
+shot F06-displays
+tap Built-in Display
+sleep 3
+mac focus 2
+see Show on Desk Monitor
+shot F06-hint
+# Just above the words, inside the pill.
+at 0.5 0.207
+see Back
+gone Show on Desk Monitor
+shot F06-there
+tap Back
+gone Back
+sleep 2
+gone Show on Desk Monitor
+tap Mac companion and connection status
+reach Point to dialogs on other displays
+switch Point to dialogs on other displays

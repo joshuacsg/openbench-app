@@ -1,0 +1,35 @@
+# The phone follows one output file and never calls it finished by itself.
+fresh
+pair
+connect
+tap Got it
+mac job share
+tap Mac companion and connection status
+reach Shared job
+tap Shared job
+see Nightly render
+see No file yet.
+gone Get original
+shot F28-none
+mac file render.txt
+see Last change
+shot F28-changing
+tap Get original
+see This file is still changing.
+shot F28-question
+at 0.5 0.9
+sleep 11
+mac job finished
+see The job reported it finished
+shot F28-finished
+tap Get original
+see Nothing has been sent yet.
+tap Get file
+see Preview
+tap Done
+sleep 1
+mac file render.txt
+see Changed after the job reported finished.
+mac job stop
+see Sharing for this job has ended.
+shot F28-ended

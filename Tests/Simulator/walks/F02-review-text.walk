@@ -1,0 +1,47 @@
+# The Mac names the field before anything is typed and refuses once it moved.
+# A frozen picture and a lost link keep the draft (F01, F02).
+fresh
+pair
+connect
+tap Got it
+tap Send to Mac
+tap Type or dictate
+see Types into Safari: Notes
+type hello from the phone
+mac focus Terminal
+tap Type and Return
+see The destination changed. Your draft is still here.
+macsees log => 
+tap Review new target
+see Types into Safari: Terminal
+tap Use this target
+mac stall on
+see Picture paused. Input stopped.
+enabled Resume no
+enabled Type and Return no
+shot F02-frozen
+mac stall off
+see Picture is current. Check it, then resume.
+tap Resume
+gone Picture paused. Input stopped.
+see hello from the phone
+mac route first linkless
+see Waiting for the Mac to reconnect.
+see Try again
+shot F02-link-lost
+tap Type without checking
+sleep 1
+shot F02-unchecked
+# Outside the question, which closes it.
+at 0.5 0.6
+sleep 1
+mac route first on
+tap Try again
+see Review new target
+tap Review new target
+tap Use this target
+mac log clear
+tap Type and Return
+macsees log => return
+macsees log => type hello from the phone
+gone Review text

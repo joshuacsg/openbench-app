@@ -1,0 +1,43 @@
+# One remembered picture, and what changed since. Nothing reaches the Mac
+# while comparing.
+fresh
+pair
+connect
+tap Got it
+tap More
+see Fewer controls
+drag 0.9 0.16 0.05 0.16
+sleep 1
+tap Overview and zoom
+tap Remember or compare this view
+gone Compare with
+tap Remember this view
+see Keeps one picture of this Mac on this device for 8 hours.
+tap Remember
+sleep 2
+# Nothing changed yet.
+tap Remember or compare this view
+tap Compare with
+see No differences found.
+shot F22-same
+tap Done
+mac picture edited
+sleep 2
+tap Remember or compare this view
+tap Compare with
+see Changed areas: 2
+shot F22-compare
+tap Before ·
+click 0.5 0.4 => 0
+tap Changed area 1 of 2
+see Fit
+shot F22-zoom
+tap Fit
+gone Fit
+tap Delete saved view
+sleep 1
+tap Delete saved view
+gone Compare views
+tap Remember or compare this view
+see Remember this view
+gone Compare with

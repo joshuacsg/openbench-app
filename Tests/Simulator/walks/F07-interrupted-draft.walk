@@ -1,0 +1,32 @@
+# The paired link goes while the Mac types. The draft stays "unknown" until
+# the Mac tells how far it got, and nothing is typed twice.
+fresh
+pair
+connect
+tap Got it
+tap Send to Mac
+tap Type or dictate
+see Types into Safari: Notes
+type The quarterly numbers are ready for review and the owner has been told about the change in the plan
+mac typing slow
+tap Type and Return
+see Typing on the Mac…
+sleep 1
+mac route first linkless
+mac drop
+see Delivery unknown. Check the Mac before sending this again.
+tap Cancel
+see Delivery unknown
+shot F07-banner
+mac log clear
+mac route first on
+# It retries every eight seconds. sleep 6 see The Mac stopped after
+shot F07-exact
+macnot log => type
+tap Open draft
+see Review new target
+enabled Type and Return no
+tap Cancel
+tap Discard
+gone Open draft
+mac typing normal

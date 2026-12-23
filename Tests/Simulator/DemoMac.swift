@@ -5,6 +5,7 @@
 //
 // One command per connection on the control port: a line in, text out.
 import ApplicationServices
+import ImageIO
 import IOKit.ps
 
 private typealias Lines = [String]
@@ -56,12 +57,14 @@ private final class DemoApp {
     let text = "The quick brown fox jumps over the lazy dog."
     var range = NSRange(location: 4, length: 5)
     var focus = "Notes"
+    var slowness = 1
     var log: Lines = []
 }
 
 @main @MainActor
 private final class DemoMac {
     private static let arguments = CommandLine.arguments
+    private var lines = 0
     private let work = URL(fileURLWithPath: arguments[1], isDirectory: true)
     private let binary = arguments[2]
     private let displays = VirtualDisplayManager()
@@ -104,6 +107,10 @@ private final class DemoMac {
     private var input: Lines = []
     private var partial = Data()
     private var control: NWListener?
+    /// Both reach this machine only. The second one is there for the walks
+    /// that move from one address of a Mac to another.
+    private var routes: [String: Relay] = [:]
+    private var shownDisplay = (count: 0, on: false)
     private var watching: Set<AnyCancellable> = []
     private var scene = "desk"
     private var tone: Task<Void, Never>?
@@ -132,6 +139,12 @@ private final class DemoMac {
         desk.$display.sink { [weak self] _ in Task { @MainActor in self?.paint() } }.store(in: &watching)
         engine.onFailure = { print("engine: \($0)") }
         try listenForCommands()
+        for (name, address) in [("first", "127.0.0.1"), ("second", "fe80::1%lo0")] {
+            routes[name] = try Relay(address: address, datagrams: [19000, 19001], streams: [19003], offset: 100)
+        }
+        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.followDisplay() }
+        }
         guard let code = companion.pairingCode(address: "127.0.0.1") else { throw DemoFailure.pairing }
         print("pairing code \(code)")
         _ = clipboard
@@ -172,7 +185,7 @@ private final class DemoMac {
             check: { [app] in app.focus == $0 ? nil : .changed },
             post: { [app] text, _ in app.log.append("type \(text)"); return true },
             pressReturn: { [app] _ in app.log.append("return"); return true },
-            pause: { try? await Task.sleep(for: $0) })) { [app] in .success((app.focus, "Safari", app.focus)) })
+            pause: { [app] in try? await Task.sleep(for: $0 * app.slowness) })) { [app] in .success((app.focus, "Safari", app.focus)) })
         companion.register(StreamPriorityFeature())
         companion.register(undo)
         companion.register(desk)
@@ -233,7 +246,7 @@ private final class DemoMac {
         try? FileManager.default.removeItem(at: certificate)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: binary)
-        process.arguments = ["stream", "--fps", "30", "--pixel-bind", "127.0.0.1:19000", "--pen-bind", "127.0.0.1:19001",
+        process.arguments = ["stream", "--fps", "30", "--pixel-bind", "127.0.0.1:19100", "--pen-bind", "127.0.0.1:19101",
                              "--cert-out", certificate.path]
         process.environment = ProcessInfo.processInfo.environment
             .merging(["RUST_LOG": "info", "HARNESS_PICTURES": pictures.path]) { $1 }
@@ -315,6 +328,11 @@ private final class DemoMac {
         case "stop": halt(); companion.stop()
         case "start": launch()
         case "drop": companion.peerLink?.close()
+        case "route":
+            guard let route = routes[value] else { return "unknown route \(value)" }
+            route.silent = rest == "silent"
+            route.linkless = rest == "linkless"
+            if rest == "cut" { route.cut() }
         case "view-only": engine.viewOnly = on
         case "covers": cover.allowed = on
         case "uncover": cover.restore(.turnedOff)
@@ -323,10 +341,37 @@ private final class DemoMac {
         case "driver": try? changeDriver(value)
         case "audio": tone(on)
         case "stop-audio": companion.stopAudio()
+        case "lose-audio": companion.loseAudio(value == "output" ? .route : .refused)
         case "stop-microphone": companion.stopPhoneMicrophone()
         case "folder": files.inbox.choose(on ? ApprovedFolder(work.appendingPathComponent("Inbox")) : nil)
+        case "inbox":
+            let folder = work.appendingPathComponent("Inbox")
+            return ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted().map {
+                let size = (try? Data(contentsOf: folder.appendingPathComponent($0)).count) ?? -1
+                return "\(size) \($0)"
+            }.joined(separator: "\n")
+        case "image":
+            // A picture for the phone's library. iOS knows a screenshot by this comment.
+            let size = NSSize(width: 600, height: 400)
+            let image = NSImage(size: size, flipped: false) { bounds in
+                (value == "screenshot" ? NSColor.systemTeal : .systemOrange).setFill()
+                bounds.fill()
+                (value as NSString).draw(at: .init(x: 40, y: 180), withAttributes: [.font: NSFont.systemFont(ofSize: 60)])
+                return true
+            }
+            guard let pixels = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                  let file = CGImageDestinationCreateWithURL(URL(fileURLWithPath: rest) as CFURL, "public.png" as CFString, 1, nil)
+            else { return "unknown image \(rest)" }
+            let comment = [kCGImagePropertyExifUserComment: value == "screenshot" ? "Screenshot" : "Photo"]
+            CGImageDestinationAddImage(file, pixels, [kCGImagePropertyExifDictionary: comment] as CFDictionary)
+            CGImageDestinationFinalize(file)
+        case "file":
+            // Different at every call, so it also stands for a file that changes.
+            lines += 1
+            try? String(repeating: "Line of version \(lines)\n", count: 20)
+                .write(to: work.appendingPathComponent(value), atomically: true, encoding: .utf8)
         case "finder":
-            finder.url = value.isEmpty ? nil : URL(fileURLWithPath: ([value, rest].filter { !$0.isEmpty }).joined(separator: " "))
+            finder.url = value.isEmpty ? nil : work.appendingPathComponent(value)
             files.fetch.allowFinder(finder.url != nil)
         case "job":
             let file = work.appendingPathComponent(rest.isEmpty ? "render.txt" : rest)
@@ -342,6 +387,7 @@ private final class DemoMac {
             else if value == "controls" { controls.isOn = true }
             else if value == "undo" { undo.setEnabled(true) }
             else { return "unknown consent \(value)" }
+        case "typing": app.slowness = value == "slow" ? 40 : 1
         case "check": value == "close" ? desk.windowClosed() : desk.windowOpened()
         case "covered": surface.targetExposed = !on
         case "focus": app.focus = value; focused = UInt32(value)
@@ -392,8 +438,8 @@ private final class DemoMac {
         tone = Task { [weak self] in
             var phase = 0.0
             while !Task.isCancelled {
-                let samples = (0..<960).map { _ -> Int16 in
-                    phase += 2 * .pi * 440 / 48_000
+                let samples = (0..<480).map { _ -> Int16 in
+                    phase += 2 * .pi * 440 / 24_000
                     return Int16(sin(phase) * 2_000)
                 }
                 self?.companion.sendTone(samples.withUnsafeBytes { Data($0) })
@@ -404,9 +450,36 @@ private final class DemoMac {
 
     // MARK: - Pictures
 
+    /// Like the real host, restart the engine when the temporary display comes,
+    /// goes or changes size. It is created by the companion, on the fake.
+    private func followDisplay() {
+        let now = (count: displays.sizes.count, on: displays.isAdaptive)
+        guard now != shownDisplay else { return }
+        shownDisplay = now
+        paint()
+        halt()
+        launch()
+    }
+
+    private var temporarySize: CGSize? {
+        guard displays.isAdaptive, let size = displays.sizes.last else { return nil }
+        let (long, short) = (Double(size.edge), Double(size.edge) / max(size.aspect, 1 / size.aspect))
+        let even = { (value: Double) in (value / 2).rounded() * 2 }
+        return size.aspect >= 1 ? CGSize(width: even(long), height: even(short)) : CGSize(width: even(short), height: even(long))
+    }
+
     /// Two desktops as raw pixels, which the harness engine streams in place of
     /// real screens. `desk` and `edited` differ in one window only.
     private func paint() {
+        var offered = "1\t0\t1440\t900\tBuilt-in Display\n2\t1440\t1600\t900\tDesk Monitor\n"
+        if let size = temporarySize {
+            offered += "71\t3040\t\(Int(size.width))\t\(Int(size.height))\tFastPort Display\n"
+            write(71, size) { bounds in
+                Self.desktop(bounds, tint: NSColor(red: 0.12, green: 0.36, blue: 0.30, alpha: 1), app: "Mail")
+                Self.window(bounds.insetBy(dx: 30, dy: 60), "Inbox", ["Travel dates", "Invoice 1042", "Lunch on Thursday?"])
+            }
+        }
+        try? offered.write(to: pictures.appendingPathComponent("displays"), atomically: true, encoding: .utf8)
         write(1, CGSize(width: 1440, height: 900)) { bounds in
             Self.desktop(bounds, tint: NSColor(red: 0.16, green: 0.25, blue: 0.42, alpha: 1), app: "Safari")
             Self.window(CGRect(x: 90, y: 90, width: 620, height: 520), "Quarterly plan", self.scene == "edited"
@@ -495,4 +568,5 @@ private final class DemoMac {
 private extension HostCompanion {
     var peerLink: CompanionLink? { link }
     func sendTone(_ bytes: Data) { audio.emit?(bytes) }
+    func loseAudio(_ why: SourceFailure) { audio.onInterruption?(why) }
 }

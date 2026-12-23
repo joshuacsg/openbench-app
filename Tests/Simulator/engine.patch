@@ -1,5 +1,5 @@
 diff --git a/crates/flux-stream/src/lib.rs b/crates/flux-stream/src/lib.rs
-index f858606..abd63a9 100644
+index f858606..35b6186 100644
 --- a/crates/flux-stream/src/lib.rs
 +++ b/crates/flux-stream/src/lib.rs
 @@ -3563,19 +3563,25 @@ mod mac {
@@ -81,7 +81,7 @@ index f858606..abd63a9 100644
                  bgra: &bgra,
                  timestamp_us: capture_clock_us(),
              };
-@@ -3613,16 +3637,19 @@ mod mac {
+@@ -3613,16 +3637,7 @@ mod mac {
      /// Displays to offer a viewer. The harness never looks at the real ones.
      fn offered_displays() -> Vec<flux_capture::EnumeratedDisplay> {
          #[cfg(feature = "harness")]
@@ -95,26 +95,38 @@ index f858606..abd63a9 100644
 -            scale_factor: 1.0,
 -            is_primary: true,
 -        }];
-+        return [(1, "Built-in Display", 0, 1440, 900), (2, "Desk Monitor", 1440, 1600, 900)]
-+            .into_iter()
-+            .map(|(id, title, x, width, height)| flux_capture::EnumeratedDisplay {
-+                id,
-+                title: title.into(),
-+                x,
-+                y: 0,
-+                width,
-+                height,
-+                scale_factor: 1.0,
-+                is_primary: id == 1,
-+            })
-+            .collect();
++        return synthetic_displays();
          #[cfg(not(feature = "harness"))]
          flux_capture::enumerate_displays()
      }
-@@ -4483,6 +4510,32 @@ mod mac {
+@@ -4483,6 +4498,56 @@ mod mac {
          None
      }
  
++    /// `displays` lists them as id, x, width, height and name.
++    #[cfg(feature = "harness")]
++    fn synthetic_displays() -> Vec<flux_capture::EnumeratedDisplay> {
++        let folder = std::env::var_os("HARNESS_PICTURES").map(std::path::PathBuf::from);
++        let list = folder.and_then(|f| std::fs::read_to_string(f.join("displays")).ok());
++        list.as_deref()
++            .unwrap_or("1\t0\t640\t400\tSynthetic\n")
++            .lines()
++            .filter_map(|line| {
++                let mut field = line.splitn(5, '\t');
++                Some(flux_capture::EnumeratedDisplay {
++                    id: field.next()?.parse().ok()?,
++                    x: field.next()?.parse().ok()?,
++                    y: 0,
++                    width: field.next()?.parse().ok()?,
++                    height: field.next()?.parse().ok()?,
++                    title: field.next()?.into(),
++                    scale_factor: 1.0,
++                    is_primary: line.starts_with("1\t"),
++                })
++            })
++            .collect()
++    }
++
 +    /// The display's picture file, by taking every nth pixel.
 +    #[cfg(feature = "harness")]
 +    fn synthetic_thumbnail(
@@ -144,7 +156,7 @@ index f858606..abd63a9 100644
      /// Capture every display at thumbnail size, JPEG-encode each, and
      /// send them as series of `DisplayThumbnailChunk` control
      /// datagrams. Blocking (SCK capture + JPEG encode) — run via
-@@ -4497,11 +4550,12 @@ mod mac {
+@@ -4497,11 +4562,12 @@ mod mac {
          // datagram budget even at Tailscale's 1280 MTU.
          const CHUNK_B64_LEN: usize = 960;
  

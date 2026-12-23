@@ -1,0 +1,40 @@
+# Recorded chords become the steps, and nothing reaches the Mac meanwhile.
+fresh
+pair
+connect
+tap Got it
+tap More
+tap Shortcuts and Mac menus
+tap New shortcut
+tap Record shortcuts
+mac input clear
+tap k
+see Hold Command, Option, Control or Shift with a key.
+tap Command
+tap k
+see Command K
+shot B15-recording
+tap Stop
+see Record shortcuts
+gone Hold Command, Option, Control or Shift with a key.
+tap Record shortcuts
+# Three chords end it. Shift turns the keys into capitals.
+tap Shift
+tap Command
+tap P
+see Shift Command P
+tap Command
+tap k
+tap Control
+tap ArrowLeft
+see Shift Command P, Command K, Control Left Arrow
+see Record shortcuts
+shot B15-recorded
+macnot input => ArrowLeft
+tap Shortcut name
+type Three steps
+tap Save
+see Three steps
+shot B15-saved
+tap Three steps
+macsees input => ArrowLeft

@@ -1,0 +1,52 @@
+# The selected file is reviewed first, arrives only after Get file, and can be
+# previewed, saved and shared. Closing deletes the copy.
+fresh
+mac file Budget.txt
+pair
+connect
+tap Got it
+tap Send to Mac
+gone Get file from Mac
+at 0.5 0.8
+sleep 1
+mac finder Budget.txt
+sleep 1
+tap Send to Mac
+tap Get file from Mac
+see Nothing has been sent yet.
+see Budget.txt
+shot F19-review
+# Another version since the review.
+mac file Budget.txt
+tap Get file
+sleep 2
+shot F19-changed
+tap Cancel
+sleep 1
+tap Send to Mac
+tap Get file from Mac
+tap Get file
+see Preview
+tap Preview
+sleep 2
+see Line of version 2
+shot F19-preview
+tap close
+sleep 1
+swipe up
+tap Save to Files…
+see On My iPhone
+shot F19-files
+# Saving would leave a file on the simulator that the next run has to replace.
+drag 0.5 0.1 0.5 0.95
+sleep 1
+swipe up
+sleep 1
+tap Share…
+see Save to Files
+shot F19-share
+at 0.5 0.1
+sleep 1
+see This copy matches the file on the Mac.
+tap Done
+gone File from Mac

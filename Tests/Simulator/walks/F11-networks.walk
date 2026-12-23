@@ -1,0 +1,38 @@
+# A second address joins the list only after it proved the pairing. When the
+# first one goes silent, the session moves there and says so.
+fresh
+pair
+connect
+tap Got it
+tap Mac companion and connection status
+reach Networks
+shot F11-one
+reach Add address…
+tap Add address…
+type fe80::1%lo0
+tap Verify and add
+see Actions for fe80::1%lo0
+reach Switch automatically
+shot F11-two
+tap Done
+mac route first silent
+sleep 7
+see Connection lost. Trying again.
+sleep 4
+see Picture is current. Check it, then resume.
+tap Resume
+see Reconnected through
+shot F11-moved
+click 0.5 0.55 => 1
+tap Mac companion and connection status
+reach fe80::1%lo0, In use
+tap Actions for 127.0.0.1
+tap Use this address
+see 127.0.0.1 didn’t respond.
+shot F11-silent
+mac route first on
+tap Actions for 127.0.0.1
+tap Use this address
+# The sheet starts at its top again after the move.
+sleep 3
+reach 127.0.0.1, In use
