@@ -174,6 +174,11 @@ actor FileInbox {
         }
     }
 
+    var receiving: UUID? { incoming?.id }
+
+    /// A file that was saved meanwhile, and the next one, are not what the owner stopped.
+    func stop(_ id: UUID) -> [FileSaveReply] { incoming?.id == id ? interrupt(.stopped) : [] }
+
     /// The viewer left, stopped or broke the rules. Nothing partial stays behind.
     func interrupt(_ reason: FileSaveFailure) -> [FileSaveReply] {
         guard let current = incoming else { return [] }
@@ -392,6 +397,7 @@ final class FileInboxFeature: ObservableObject, HostFeature {
         case request(FileSaveRequest, HostFeatureReply)
         case use(ApprovedFolder?)
         case leave(FileSaveFailure)
+        case stop(UUID)
         case announce(HostFeatureReply)
         case recover
     }
@@ -400,6 +406,8 @@ final class FileInboxFeature: ObservableObject, HostFeature {
     @Published private(set) var usable = true
     /// The last file that arrived, for the Mac's own menu.
     @Published private(set) var lastSaved: String?
+    /// The transfer whose bytes are arriving.
+    @Published private(set) var receiving: UUID?
 
     private let inbox: FileInbox
     private let defaults: UserDefaults
@@ -418,7 +426,10 @@ final class FileInboxFeature: ObservableObject, HostFeature {
         events = continuation
         events.yield(.recover)
         Task { [weak self] in
-            for await event in stream { await self?.process(event) }
+            for await event in stream {
+                await self?.process(event)
+                await self?.follow()
+            }
         }
     }
 
@@ -458,6 +469,16 @@ final class FileInboxFeature: ObservableObject, HostFeature {
 
     func pairingEnded() { choose(nil) }
 
+    /// From the Mac's menu. Ends this file, keeps the folder and tells the viewer.
+    func stopTransfer() {
+        if let receiving { events.yield(.stop(receiving)) }
+    }
+
+    private func follow() async {
+        let current = await inbox.receiving
+        if current != receiving { receiving = current }
+    }
+
     private func process(_ event: Event) async {
         switch event {
         case .request(let request, let reply):
@@ -468,6 +489,8 @@ final class FileInboxFeature: ObservableObject, HostFeature {
             send(await inbox.use(next), to: reply)
         case .leave(let reason):
             send(await inbox.interrupt(reason), to: reply)
+        case .stop(let id):
+            send(await inbox.stop(id), to: reply)
         case .announce(let reply):
             usable = await inbox.usable
             reply.send(FileSaveReply.folder(name: folder?.name, usable: usable))

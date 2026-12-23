@@ -11,17 +11,25 @@ final class HostSharing: ObservableObject {
     @Published private(set) var stops = SharingStops()
 
     private unowned let manager: HostManager
+    private let files: HostFileTransfers
+    private let cover: ScreenCoverController
     private let defaults: UserDefaults
     private var subscriptions = Set<AnyCancellable>()
     private var refreshing = false
     private var checking: Task<Void, Never>?
 
-    init(manager: HostManager, defaults: UserDefaults = .standard) {
+    /// Tests pass their own files and screens.
+    init(manager: HostManager, files: HostFileTransfers? = nil, cover: ScreenCoverController? = nil,
+         defaults: UserDefaults = .standard) {
         self.manager = manager
+        let (files, cover) = (files ?? .shared, cover ?? HostFeatures.screenCover)
+        (self.files, self.cover) = (files, cover)
         self.defaults = defaults
         log = SharingLog(saved: defaults.data(forKey: LastSharing.key))
         for change in [manager.objectWillChange, manager.companion.objectWillChange,
-                       manager.sharedText.objectWillChange, manager.virtualDisplay.objectWillChange] {
+                       manager.sharedText.objectWillChange, manager.virtualDisplay.objectWillChange,
+                       files.inbox.objectWillChange, files.fetch.objectWillChange, files.jobs.objectWillChange,
+                       cover.objectWillChange] {
             change.sink { [weak self] _ in self?.refreshSoon() }.store(in: &subscriptions)
         }
         // A crash or a quit can leave items nobody has confirmed.
@@ -45,7 +53,9 @@ final class HostSharing: ObservableObject {
             viewers: manager.viewers.count, attached: companion.connected,
             listening: companion.status.listening, quiet: companion.status.quiet,
             microphone: companion.status.microphone, defaultInput: companion.status.defaultInput,
-            clipboard: manager.sharedText.sharing, display: manager.virtualDisplay.isAdaptive)
+            clipboard: manager.sharedText.sharing, display: manager.virtualDisplay.isAdaptive,
+            cover: cover.covered > 0, fileToMac: files.inbox.receiving != nil,
+            fileFromMac: files.fetch.sending != nil, job: files.jobs.job != nil)
         if next != state { state = next }
         if next.stopping { ask(.screen) }
         stops.settle(next)
@@ -65,6 +75,11 @@ final class HostSharing: ObservableObject {
         case .microphone: manager.companion.stopPhoneMicrophone()
         case .clipboard: manager.sharedText.setSharing(false)
         case .display: manager.companion.removeTemporaryDisplay()
+        // Someone at the Mac wants the screens, as with "Restore screens".
+        case .cover: cover.restore(.local)
+        case .fileToMac: files.inbox.stopTransfer()
+        case .fileFromMac: files.fetch.stopTransfer()
+        case .job: files.jobs.end()
         }
         refreshSoon()
     }
@@ -134,6 +149,11 @@ final class HostSharing: ObservableObject {
         case .clipboard: return manager.sharedText.sharing ? nil : .normal
         case .display:
             return !manager.virtualDisplay.isAdaptive && !Self.temporaryDisplayExists ? .normal : nil
+        case .cover: return cover.covered == 0 ? .normal : nil
+        case .fileToMac: return files.inbox.receiving == nil ? .normal : nil
+        case .fileFromMac: return files.fetch.sending == nil ? .normal : nil
+        // The job may go on for the next session. This one can't reach it any more.
+        case .job: return files.jobs.job == nil || !manager.companion.connected ? .normal : nil
         }
     }
 

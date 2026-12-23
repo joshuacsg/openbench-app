@@ -3,14 +3,11 @@
 @MainActor
 enum HostFeatures {
     static let screenCover = ScreenCoverController(system: MacScreenCovers())
-    static let microphoneSetup = MicrophoneSetup()
 
     static func install(on companion: HostCompanion, manager: HostManager) {
         companion.register(HostViewOnly(engine: manager.engine, companion: companion))
         companion.register(ScreenCoverFeature(cover: screenCover, companion: companion, manager: manager))
-        companion.register(MicrophoneSetupFeature(setup: microphoneSetup) { [weak companion] in
-            companion?.setMicrophoneAvailable($0)
-        })
+        companion.register(MicrophoneSetupFeature(companion: companion))
         let audioStop = AudioStopFeature()
         companion.register(audioStop)
         companion.onAudioStop = { audioStop.report(MacAudioStop($0)) }

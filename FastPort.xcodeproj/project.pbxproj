@@ -260,6 +260,7 @@
 		6582D4A7E8989B44E1ACF96D /* OverlaySpace.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC2526FE3DE3896E29DED7A7 /* OverlaySpace.swift */; };
 		11BC83C66367C7750B96BAF0 /* OverlaySpace.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC2526FE3DE3896E29DED7A7 /* OverlaySpace.swift */; };
 		A0E2D529A4337C0AB95002AC /* ViewerMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83B133F068E71BC6C0846AB2 /* ViewerMessages.swift */; };
+		C285CB1171722768D9BA225D /* HostFileTransfers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50F419E6F55BE03B6D8526EB /* HostFileTransfers.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -520,6 +521,7 @@
 		BC3D2E9906D72A4E81C70D62 /* ViewerKeyboardLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerKeyboardLayout.swift"; sourceTree = SOURCE_ROOT; };
 		CC2526FE3DE3896E29DED7A7 /* OverlaySpace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/Views/OverlaySpace.swift"; sourceTree = SOURCE_ROOT; };
 		83B133F068E71BC6C0846AB2 /* ViewerMessages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerMessages.swift"; sourceTree = SOURCE_ROOT; };
+		50F419E6F55BE03B6D8526EB /* HostFileTransfers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Host/HostFileTransfers.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -775,6 +777,7 @@
 				64D72693A4B708784CC6C4A8 /* HostHandoff.swift */,
 				6ACD4E08EE4555E989C1A003 /* SessionOwner.swift */,
 				957C430983AD3C38043E5DB8 /* KeyboardLayoutSource.swift */,
+				50F419E6F55BE03B6D8526EB /* HostFileTransfers.swift */,
 			);
 			path = Host;
 			sourceTree = "<group>";
@@ -1253,6 +1256,7 @@
 				89C8CD60C0D63846209FBDB2 /* Handoff.swift in Sources */,
 				470E75BBEB1763A7F7CC9E47 /* KeyboardLayoutSource.swift in Sources */,
 				8BFA0390599A9D53F7235491 /* KeyboardLayoutMap.swift in Sources */,
+				C285CB1171722768D9BA225D /* HostFileTransfers.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

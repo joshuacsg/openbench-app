@@ -9,7 +9,7 @@ Both Xcode projects use individual catalogs. English is the development language
 | `iOS/AppShortcuts.xcstrings` | iOS/iPadOS Siri phrases |
 | `MacHost/InfoPlist.xcstrings` | macOS Host permissions |
 
-Copy Bundle Resources includes each applicable catalog once per target. The iOS permission strings follow the five usage descriptions in `iOS/Info.plist`. The Mac host uses all four descriptions from `Host/Info.plist` in both projects. Keep each shortcut parameter and the application name token exactly once where present in the original phrase. Translations can reorder these tokens.
+Copy Bundle Resources includes each applicable catalog once per target. The iOS permission strings follow the five usage descriptions in `iOS/Info.plist`. The Mac host uses all five descriptions from `Host/Info.plist` in both projects. Keep each shortcut parameter and the application name token exactly once where present in the original phrase. Translations can reorder these tokens.
 
 ## Verification
 
