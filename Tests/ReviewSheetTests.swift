@@ -3,6 +3,14 @@
 // for its private actions, and notes the live sheet in `ReviewSheetTests.sheet`.
 import UIKit
 
+/// The sheet only reads typing preferences. No saved host or keyboard is needed.
+struct ViewerProfile {
+    var matchMacLayout = true
+    var correctDrafts = false
+    var capitalizeDrafts = false
+    var keyboardLanguage: String?
+}
+
 /// Stand-ins for the stream and the paired link. Answers arrive when a test says so.
 @MainActor
 final class StreamSession: ObservableObject {
@@ -116,6 +124,20 @@ enum ReviewSheetTests {
         precondition(reviewed.destination == .refused(.unsupported), "The choice is not offered again")
         close()
 
+        // Undoing an edit doesn't confirm the send a second time. Both edits
+        // can happen before SwiftUI has a chance to draw the sheet again.
+        question = ask("send this")
+        sheet!.draft = "do not send this"
+        sheet!.draft = "send this"
+        late(question, "an edit followed by Undo")
+        close()
+
+        // Swift considers these equal, but a terminal can distinguish the bytes.
+        question = ask("café")
+        sheet!.draft = "cafe\u{301}"
+        late(question, "an equivalent spelling with different bytes")
+        close()
+
         question = ask("replaced")
         reviewed.findTarget(accept: false)
         late(question, "another question")
@@ -136,7 +158,8 @@ enum ReviewSheetTests {
         sent = []
         screen.content = AnyView(PasteModalView(
             destination: "Mac", initialText: draft, connected: true, session: StreamSession(), resume: {},
-            history: history, companion: companion, reviewed: reviewed, onSend: { sent.append($0); return true }
+            history: history, companion: companion, reviewed: reviewed, typing: ViewerProfile(),
+            onSend: { sent.append($0); return true }
         ).id(UUID()))
         let before = companion.questions.count
         settle("The sheet did not open") { companion.questions.count == before + 1 && sheet?.draft == draft }

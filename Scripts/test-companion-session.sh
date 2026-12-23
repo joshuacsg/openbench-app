@@ -24,5 +24,6 @@ swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     Host/{FileInbox,FileOutbox,FinderSelection,SharedJob,HostFileControls,HostJobControls}.swift \
     Host/{ReviewedInput,ClipboardUndo,MacClipboardBridge,HostViewOnly,EngineControl,RemoteCheckDesk}.swift \
     Shared/PowerAction.swift Host/{PowerRunner,HostPowerActions}.swift iOS/ViewerPower.swift Tests/FakePowerSystem.swift \
+    Shared/KeyboardLayoutMap.swift Host/KeyboardLayoutSource.swift \
     "$session" -o "$work/check"
 "$work/check" "$work/fixture.pem"

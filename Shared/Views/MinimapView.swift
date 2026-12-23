@@ -9,20 +9,36 @@ struct MinimapLayout {
     let margin: CGFloat
     let compact: Bool
 
-    init(bounds: CGSize, canvas: CGSize, compact small: Bool = false) {
+    init(bounds: CGSize, canvas: CGSize, avoiding obstacles: [CGRect] = []) {
         self.bounds = bounds
         let w = max(0, bounds.width)
         let h = max(0, bounds.height)
-        margin = min(10, w / 20, h / 20)
+        let small = !obstacles.isEmpty
+        margin = min(small ? 4 : 10, w / 20, h / 20)
         let usableHeight = max(0, h - 2 * margin)
         compact = small || usableHeight < 176
-        let width = min(max(0, w - 2 * margin), compact ? 290 : min(286, max(196, w * 0.52)))
+        let controlsHeight = min(usableHeight, small ? 44 : 48)
+        var width = min(max(0, w - 2 * margin), compact ? 290 : min(286, max(196, w * 0.52)))
+        if small {
+            // The deck and trackpad can leave only 168 pt above them. Fit the
+            // zoom row beside the thumb strip without shrinking its 44 pt keys.
+            var widest: CGFloat = 0
+            for y in [margin, h - margin - controlsHeight] {
+                var left = width, right = width
+                for rect in obstacles where rect.minY < y + controlsHeight + 4 && rect.maxY > y - 4 {
+                    left = min(left, rect.minX - margin - 4)
+                    right = min(right, w - margin - rect.maxX - 4)
+                }
+                widest = max(widest, left, right)
+            }
+            width = min(width, max(196, widest))
+        }
         let room = max(0, width - 20)
         let maxHeight = min(170, max(0, usableHeight * 0.70 - 88))
         let aspect = canvas.width > 0 && canvas.height > 0 ? canvas.width / canvas.height : 16 / 9
         let height = compact ? 0 : min(room / aspect, maxHeight)
         picture = CGSize(width: min(room, height * aspect), height: height)
-        panel = CGSize(width: width, height: min(usableHeight, compact ? 48 : 88 + height))
+        panel = CGSize(width: width, height: compact ? controlsHeight : min(usableHeight, 88 + height))
     }
 
     func center(left: Bool, top: Bool) -> CGPoint {
@@ -35,7 +51,7 @@ struct MinimapLayout {
     static func fitting(bounds: CGSize, canvas: CGSize, avoiding taken: [CGRect]) -> MinimapLayout {
         let full = MinimapLayout(bounds: bounds, canvas: canvas)
         let corner = full.corner(left: false, top: false, avoiding: taken)
-        return full.covered(corner, of: taken) == 0 ? full : MinimapLayout(bounds: bounds, canvas: canvas, compact: true)
+        return full.covered(corner, of: taken) == 0 ? full : MinimapLayout(bounds: bounds, canvas: canvas, avoiding: taken)
     }
 
     /// The wanted corner, or the first one that covers less of other controls.

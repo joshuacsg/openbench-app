@@ -40,6 +40,23 @@ The screenshots came from an isolated phone, tablet and paired Watch. A temporar
 5. Request a Watch preview, switch away or let it expire, then request again with permission. Verify a single fresh frame, timing and dismissal. The Watch app never received a live video feed.
 6. Rotate the phone with both the keyboard and pad enabled. Hide the toolbar. The floating ellipsis stayed on the video pane, the O and P keys each delivered one text event to the receiver, and reopening the toolbar preserved the layout.
 
+## Small-screen input checks on 23 December 2026
+
+The input test app ran on a disposable iPhone SE (3rd generation) simulator at 375 pt wide. It used synthetic touches, a generated desktop and fixed keyboard reports. After a minimap overlap was fixed, all 95 checks passed. The simulator was removed after the run.
+
+<p>
+  <img src="viewer/azerty.png" alt="French AZERTY keys with the keyboard layout named on the space bar" width="180">
+  <img src="viewer/qwertz.png" alt="German QWERTZ keys with the umlauts visible" width="180">
+  <img src="viewer/minimap-short-right.png" alt="Minimap above the nudge pad beside a thumb strip, with trackpad and keys open" width="180">
+</p>
+
+<p>
+  <img src="viewer/typing.png" alt="Typing preferences keep a saved German keyboard and explain that it is unavailable" width="180">
+  <img src="viewer/review.png" alt="The offline review sheet displays a bilingual draft and English and French language choices" width="180">
+</p>
+
+Use `Scripts/test-input-surface.sh` for the input checks. The script's `show` mode accepts `azerty`, `qwertz`, `minimap-short-right`, `typing` and `review` for these views. No speech was recorded, keyboard settings changed or text sent to a Mac.
+
 ## Physical device acceptance
 
 Run these on devices you control with a signed viewer and host before distribution. They exercise behavior the offline and simulator runs cannot prove.

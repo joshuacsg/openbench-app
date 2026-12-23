@@ -205,7 +205,11 @@ private enum ThumbControlTests {
         precondition(usual.midX > 187 && usual.midY > 221, "Lower right when nothing is in the way")
         precondition(panel(phone, [], left: true, top: true).midX < 187)
         precondition(MinimapLayout.fitting(bounds: phone, canvas: canvas, avoiding: []).compact == false)
-        let phones = stride(from: CGFloat(177), through: 700, by: 4).map { CGSize(width: 374, height: $0) }
+        // The SE leaves 359 x 171 with both decks open. Start at the shortest
+        // pane that can still fit the strip, and exercise both handednesses.
+        let phones = [304, 320, 343, 359, 374, 390, 414, 430].flatMap { width in
+            stride(from: 168, through: 700, by: 3).map { CGSize(width: width, height: $0) }
+        }
         for pane in phones + [phone, CGSize(width: 374, height: 177), CGSize(width: 393, height: 681), CGSize(width: 744, height: 250),
                      CGSize(width: 1024, height: 884)] {
             for edge in [ThumbEdge.left, .right] {
@@ -218,6 +222,7 @@ private enum ThumbControlTests {
                     for (left, top) in [(false, false), (true, false), (false, true), (true, true)] {
                         let map = panel(pane, taken, left: left, top: top)
                         precondition(CGRect(origin: .zero, size: pane).contains(map))
+                        precondition(map.height >= 44 && map.width >= 196, "Minimap buttons squeezed in \(pane)")
                         precondition(!taken.contains { $0.intersects(map) }, "\(map) covers \(taken) in \(pane)")
                     }
                 }

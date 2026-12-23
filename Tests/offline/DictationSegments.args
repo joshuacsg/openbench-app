@@ -1,0 +1,4 @@
+Shared/DictationSegments.swift
+iOS/ReviewDictation.swift
+iOS/DictationLanguages.swift
+Tests/DictationSegmentTests.swift

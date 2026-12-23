@@ -248,6 +248,30 @@ private enum ShortcutTests {
             precondition(edges[index + 1] == "-" + edge.dropFirst())
         }
         precondition(calls == [menu])
+
+        // The Mac's layout moves A to Q and has no V: send all of it or none.
+        input.cancelPendingControls()
+        edges.removeAll()
+        var refused = 0
+        input.layoutKey = { key, mask in key == "v" ? nil : (key == "a" ? "q" : key, mask) }
+        input.onUnavailableShortcut = { refused += 1 }
+        run(sequence)
+        try? await Task.sleep(for: .milliseconds(450))
+        precondition(edges.isEmpty && refused == 1)
+        run(.keys("Two", [.init("a"), .init("c")]))
+        try? await Task.sleep(for: .milliseconds(250))
+        precondition(edges.filter { $0.hasPrefix("+") } == ["+q/8", "+c/8"] && refused == 1)
+
+        // The preflight succeeded, but the Mac changed layouts after the first
+        // step. A missing key must end the sequence before the final paste.
+        input.cancelPendingControls()
+        edges.removeAll()
+        input.layoutKey = { ($0, $1) }
+        run(sequence)
+        input.layoutKey = { key, mask in key == "c" ? nil : (key, mask) }
+        try? await Task.sleep(for: .milliseconds(700))
+        precondition(edges.filter { $0.hasPrefix("+") } == ["+a/8"] && refused == 2,
+                     "A shortcut continued after its key disappeared: \(edges)")
     }
 
     /// The gate refuses one step and is open again for the next. What is left of

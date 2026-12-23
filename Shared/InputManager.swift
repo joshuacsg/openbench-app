@@ -343,7 +343,7 @@ public final class InputManager: ObservableObject {
     /// Let go of every held button and key once.
     public func releaseHeld() {
         for button in buttonsDown { mouseButton(button, pressed: false) }
-        for (key, modifiers) in keysDown { keyUp(key, modifiers: modifiers) }
+        for (key, modifiers) in keysDown { release(key, modifiers: modifiers) }
     }
 
     @discardableResult
@@ -410,13 +410,76 @@ public final class InputManager: ObservableObject {
 
     // MARK: - Keyboard
 
-    public func keyDown(_ key: String, modifiers: UInt16 = 0) {
-        guard let sendControl else { return }
-        keysDown[key] = modifiers
-        controlRepeater.send(.keyEvent(key: key, modifiers: modifiers, pressed: true), using: sendControl)
+    typealias SentKey = (key: String, modifiers: UInt16)
+    /// The key that produces a character on the paired Mac's layout, or nil
+    /// when it has none. Unset, names go out as they are.
+    var layoutKey: ((_ character: String, _ modifiers: UInt16) -> SentKey?)?
+    /// The same for a hardware key and the text it stands for. nil means the
+    /// text has to be sent.
+    var layoutTypingKey: ((_ key: String, _ text: String, _ shift: Bool) -> SentKey?)?
+    var onUnavailableShortcut: (() -> Void)?
+    /// What went out for each character key, so its release matches even if the
+    /// layout has changed since. nil for one that was not sent as a key.
+    private var layoutKeysDown: [String: SentKey?] = [:]
+
+    private static func isChord(_ key: String, _ modifiers: UInt16) -> Bool { key.count == 1 && modifiers & 15 != 0 }
+
+    /// Shift and a letter can still be typed where the Mac has no such key.
+    private static func isCapital(_ key: String, _ modifiers: UInt16) -> Bool {
+        modifiers == 1 && key.count == 1 && key.first?.isLetter == true
+    }
+
+    func canSend(_ key: String, modifiers: UInt16) -> Bool {
+        guard let layoutKey, Self.isChord(key, modifiers) else { return true }
+        return layoutKey(key, modifiers) != nil || Self.isCapital(key, modifiers)
+    }
+
+    /// Consumes what `keyDown` recorded. nil when there is nothing to release.
+    func sentKey(_ key: String, modifiers: UInt16) -> SentKey? {
+        guard let sent = layoutKeysDown.removeValue(forKey: key) else { return (key, modifiers) }
+        return sent
+    }
+
+    /// `typed` is the text a hardware key stands for, which its name leaves out.
+    /// Returns false when the Mac's layout has no such key.
+    @discardableResult
+    public func keyDown(_ key: String, modifiers: UInt16 = 0, typed: String? = nil) -> Bool {
+        guard let sendControl else { return false }
+        var sent: SentKey = (key, modifiers)
+        layoutKeysDown[key] = nil
+        if let layoutTypingKey, key.count == 1, modifiers & 14 == 0, let typed {
+            let text = typed.isEmpty ? key : typed
+            guard let found = layoutTypingKey(key, text, modifiers & 1 != 0) else {
+                layoutKeysDown[key] = .some(nil)
+                textInput(text)
+                return true
+            }
+            sent = found
+            layoutKeysDown[key] = .some(found)
+        } else if let layoutKey, Self.isChord(key, modifiers) {
+            guard let found = layoutKey(key, modifiers) else {
+                layoutKeysDown[key] = .some(nil)
+                guard Self.isCapital(key, modifiers) else {
+                    onUnavailableShortcut?()
+                    return false
+                }
+                textInput(key.uppercased())
+                return true
+            }
+            sent = found
+            layoutKeysDown[key] = .some(found)
+        }
+        keysDown[sent.key] = sent.modifiers
+        controlRepeater.send(.keyEvent(key: sent.key, modifiers: sent.modifiers, pressed: true), using: sendControl)
+        return true
     }
 
     public func keyUp(_ key: String, modifiers: UInt16 = 0) {
+        guard let sent = sentKey(key, modifiers: modifiers) else { return }
+        release(sent.key, modifiers: sent.modifiers)
+    }
+
+    private func release(_ key: String, modifiers: UInt16) {
         guard let sendControl else { return }
         keysDown.removeValue(forKey: key)
         controlRepeater.send(.keyEvent(key: key, modifiers: modifiers, pressed: false), using: sendControl)
@@ -427,8 +490,8 @@ public final class InputManager: ObservableObject {
     func tapKey(_ key: String, modifiers: UInt16) -> Bool {
         guard sendControl != nil else { return false }
         let before = refusals
-        keyDown(key, modifiers: modifiers)
-        let accepted = refusals == before
+        let sent = keyDown(key, modifiers: modifiers)
+        let accepted = sent && refusals == before
         keyUp(key, modifiers: modifiers)
         return accepted
     }

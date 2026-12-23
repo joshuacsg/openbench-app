@@ -69,6 +69,7 @@ enum ViewerProfileTests {
         precondition(!ViewerProfile.load(key, defaults: defaults).receiveClipboard)
         precondition(ViewerProfile.load(key, defaults: defaults) == ViewerProfile())
         checkDisplayOptions(key, defaults)
+        checkTypingOptions(key, defaults)
         print("Per-Mac settings, opt-ins, nickname changes, clamping and reset passed")
     }
 
@@ -88,6 +89,31 @@ enum ViewerProfileTests {
         defaults.set(["autoResize": "yes", "startAdaptive": 3.5, "pointToDialogs": []], forKey: key)
         let broken = ViewerProfile.load(key, defaults: defaults)
         precondition(!broken.autoResize && !broken.startAdaptive && broken.pointToDialogs)
+        ViewerProfile().save(key, defaults: defaults)
+        precondition(ViewerProfile.load(key, defaults: defaults) == ViewerProfile())
+    }
+
+    /// Saved before these options existed: drafts stay as typed.
+    static func checkTypingOptions(_ key: String, _ defaults: UserDefaults) {
+        defaults.set(["keyClicks": true, "trackingSpeed": 1.5], forKey: key)
+        var value = ViewerProfile.load(key, defaults: defaults)
+        precondition(value.keyClicks && value.trackingSpeed == 1.5)
+        precondition(!value.correctDrafts && !value.capitalizeDrafts && value.keyboardLanguage == nil && value.matchMacLayout)
+        value.save(key, defaults: defaults)
+        precondition(defaults.dictionary(forKey: key)?["keyboardLanguage"] == nil)
+        value.correctDrafts = true
+        value.capitalizeDrafts = true
+        value.keyboardLanguage = "de-DE"
+        value.matchMacLayout = false
+        value.save(key, defaults: defaults)
+        precondition(ViewerProfile.load(key, defaults: defaults) == value)
+        for broken in ["", String(repeating: "x", count: 41), 7, ["de"], Data()] as [Any] {
+            defaults.set(["keyClicks": true, "correctDrafts": "yes", "capitalizeDrafts": [1], "matchMacLayout": "no",
+                          "keyboardLanguage": broken], forKey: key)
+            var expected = ViewerProfile()
+            expected.keyClicks = true
+            precondition(ViewerProfile.load(key, defaults: defaults) == expected, "\(broken)")
+        }
         ViewerProfile().save(key, defaults: defaults)
         precondition(ViewerProfile.load(key, defaults: defaults) == ViewerProfile())
     }
