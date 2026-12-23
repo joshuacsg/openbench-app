@@ -5,6 +5,7 @@ set -euo pipefail
 flux="${FLUX_HOST:-$HOME/Documents/GitHub/flux/target/release/flux-host}"
 [[ "$flux" = /* ]] || flux="$PWD/$flux"
 cd "$(dirname "$0")/.."
+python3 Scripts/spec-matrix.py --check
 work=$(mktemp -d "${TMPDIR:-/tmp}/openbench-offline.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 export TMPDIR="$work"

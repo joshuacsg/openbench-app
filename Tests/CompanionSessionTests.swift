@@ -206,6 +206,7 @@ private extension ViewerCompanion {
     }
 }
 
+// End of shared fixtures for Scripts/test-identity-link.sh
 private struct Sample: Codable, Equatable { var value: Int }
 
 private final class SampleFeature: HostFeature {

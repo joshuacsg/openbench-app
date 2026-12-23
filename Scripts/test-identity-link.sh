@@ -30,14 +30,17 @@ session="$work/Session.swift"
 grep -Fq 'NWListener(using: parameters, on: .any)' "$session"
 grep -Fq 'NWConnection(host: .init(address), port: Loopback.port,' "$session"
 if grep -En 'Companion(Link\.(port|parameters)|Key)|UserDefaults' "$session"; then exit 1; fi
-# Everything before the test itself, without the fake of the real InputManager.
-perl -0pe 's/^\@main \@MainActor\n.*//ms; s/^\@MainActor\nfinal class InputManager \{\n.*?^\}\n//ms' \
-    Tests/CompanionSessionTests.swift >> "$session"
+# Keep the device fakes and link observations, leaving out each feature's
+# fixtures. StreamSession needs the production InputManager.
+grep -Fxq '// End of shared fixtures for Scripts/test-identity-link.sh' Tests/CompanionSessionTests.swift
+sed '/^\/\/ End of shared fixtures for Scripts\/test-identity-link.sh$/,$d' Tests/CompanionSessionTests.swift |
+    perl -0pe 's/^\@MainActor\nfinal class InputManager \{\n.*?^\}\n//ms' >> "$session"
 cat Tests/IdentityLinkTests.swift >> "$session"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
     -module-cache-path "$work/cache" -parse-as-library -D COMPANION_SESSION_TEST "$session" \
     iOS/{CommandPalette,ViewerAudio,AudioDesk,ScreenCoverControl,MicrophoneSetupNote}.swift Host/{ScreenCover,ScreenCoverFeature,MicrophoneSetup}.swift \
-    Shared/{CompanionLink,HostIdentity,ScreenCoverMessage,MicrophoneSetupMessage,StreamSession,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
+    Shared/{CompanionLink,HostIdentity,ConnectionRoute,ViewerAuth,PictureFreshness,ScreenCoverMessage,MicrophoneSetupMessage}.swift \
+    Shared/{StreamSession,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
     -o "$work/check"
 
 ports=()
