@@ -1,0 +1,11 @@
+-D
+PAIRING_FORM_TESTS
+Shared/CompanionLink.swift
+Shared/HostIdentity.swift
+Shared/PairedMacs.swift
+Shared/RouteProbe.swift
+Shared/ViewerAuth.swift
+iOS/MacPairingView.swift
+iOS/ViewerPairings.swift
+iOS/ViewerRoutes.swift
+Tests/PairedMacsTests.swift

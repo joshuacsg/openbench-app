@@ -26,12 +26,26 @@ write_companion_fixture . "$session"
 grep -Fxq '// End of shared fixtures for Scripts/test-identity-link.sh' Tests/CompanionSessionTests.swift
 sed '/^\/\/ End of shared fixtures for Scripts\/test-identity-link.sh$/,$d' Tests/CompanionSessionTests.swift |
     perl -0pe 's/^\@MainActor\nfinal class InputManager \{\n.*?^\}\n//ms' >> "$session"
-cat Tests/IdentityLinkTests.swift >> "$session"
-swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
-    -module-cache-path "$work/cache" -parse-as-library -D COMPANION_SESSION_TEST "$session" \
-    "${companion_sources[@]}" Shared/{ConnectionRoute,ViewerAuth,PictureFreshness}.swift \
-    Shared/{StreamSession,InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
-    -o "$work/check"
+
+# Exercise the same retry paths without the full production silence interval.
+grep -q 'now - last >= 8 ' Shared/StreamSession.swift
+sed 's/now - last >= 8 /now - last >= 2.5 /' Shared/StreamSession.swift > "$work/Stream.swift"
+build() {
+    local name=$1 test=$2 stream=$3 file
+    shift 3
+    {
+        cat "$session"
+        for file in "$@"; do sed 's/CompanionKey/MemoryKey/g' "$file"; done
+        cat "$test"
+    } > "$work/$name.swift"
+    swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
+        -module-cache-path "$work/cache" -parse-as-library -D COMPANION_SESSION_TEST "$work/$name.swift" "$stream" \
+        "${companion_sources[@]}" Shared/{ConnectionRoute,ViewerAuth,PictureFreshness,PairedMacs,RouteProbe}.swift \
+        Shared/{InputManager,ClipboardBlobSender,VideoDecoder,FrameReassembler,CertificateStore,Views/TrustPromptView}.swift \
+        -o "$work/$name"
+}
+build check Tests/IdentityLinkTests.swift Shared/StreamSession.swift
+build routes Tests/RouteSwitchTests.swift "$work/Stream.swift" iOS/ViewerPairings.swift iOS/ViewerRoutes.swift
 
 ports=()
 for name in ours other; do
@@ -48,3 +62,4 @@ for name in ours other; do
     ports+=("$port")
 done
 "$work/check" "$work/ours.pem" "${ports[0]}" "${ports[1]}"
+"$work/routes" "$work/ours.pem" "${ports[0]}" "${ports[1]}"

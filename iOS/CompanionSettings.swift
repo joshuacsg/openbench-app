@@ -14,9 +14,12 @@ struct CompanionSettings: View {
     let files: MacFiles
     let metered: Bool
     let handoff: ViewerHandoff
+    var routes: ViewerRoutes?
 
     @EnvironmentObject private var recorder: FailureRecorder
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
+    @State private var addressCheck: Task<Void, Never>?
     @State private var confirmingForget = false
     @State private var asDefault = false
     @State private var report: FailureRecord?
@@ -53,6 +56,9 @@ struct CompanionSettings: View {
                     mic
                 }
                 if let power { PowerSection(power: power, viewOnly: companion.viewOnly) }
+                if let routes, identity.phase == .verified {
+                    ViewerNetworks(routes: routes, check: $addressCheck)
+                }
                 if companion.state != .unpaired && companion.state != .missingCertificate {
                     Section {
                         Button("Forget pairing", role: .destructive) { confirmingForget = true }
@@ -62,6 +68,14 @@ struct CompanionSettings: View {
                 }
             }
             .navigationTitle("Mac companion")
+            // The sheet owns the check. Rows can disappear as the list scrolls.
+            .onDisappear { addressCheck?.cancel() }
+            .onChange(of: phase) { _, phase in
+                if phase == .background { addressCheck?.cancel() }
+            }
+            .onChange(of: identity.phase) { _, state in
+                if state != .verified { addressCheck?.cancel() }
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }

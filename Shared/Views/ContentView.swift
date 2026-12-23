@@ -319,6 +319,7 @@ struct HostPickerView: View {
         #if os(iOS)
         .onAppear {
             isSelecting = false
+            if PairingRequest.take() { pairing = true }
             HostShortcutRoute.sessions.remove(browser)
             updateShortcut(scenePhase)
         }
@@ -526,6 +527,8 @@ private struct ConnectionFeedback: View {
     var announced: ConnectionAnnouncer.Message?
     let close: () -> Void
     var verifyAgain: () -> Void = {}
+    /// What happened at each of this Mac's addresses.
+    var routes: AnyView?
     @State private var waiting = false
     @AccessibilityFocusState private var headlineFocused: Bool
 
@@ -594,6 +597,7 @@ private struct ConnectionFeedback: View {
 #if os(iOS)
             if case .failed = session.state { SupportReportPrompt() }
 #endif
+            if phase == .retrying { routes }
             if let date = session.retryDate {
                 TimelineView(.periodic(from: .now, by: 1)) { value in
                     let seconds = max(0, Int(ceil(date.timeIntervalSince(value.date))))
@@ -801,6 +805,7 @@ struct StreamView: View {
     @StateObject private var recall = ViewRecall()
     @StateObject private var priority = StreamPriorityControl()
     @StateObject private var power = ViewerPower()
+    @StateObject private var routes = ViewerRoutes.live()
     @State private var showKeys = false
     @State private var compactChrome = false
     @AppStorage(ToolbarMode.key) private var toolbarMode = ToolbarMode.all
@@ -1040,12 +1045,14 @@ struct StreamView: View {
                                   check: RemoteCheckSource(session: session, mac: host.name,
                                                            displayID: selectedDisplayID ?? (session.availableDisplays.count == 1
                                                                ? session.availableDisplays.first?.id : nil)),
-                                  files: macFiles, metered: session.isExpensivePath, handoff: handoff)
+                                  files: macFiles, metered: session.isExpensivePath, handoff: handoff, routes: routes)
             }
             .sheet(isPresented: $macFiles.fetching, onDismiss: macFiles.fetcher.close) {
                 FileFetchView(fetcher: macFiles.fetcher, mac: host.displayName, metered: session.isExpensivePath,
                               again: macFiles.fetcher.askForSelection)
             }
+            .modifier(RouteUpdates(routes: routes, session: session, companion: companion,
+                                   showKeys: $showKeys, showKeyboard: $showKeyboard))
             .sharingEnd(sharingEnd, companion: companion, disconnect: session.disconnect)
             .powerNotice(power, companion: companion, session: session, sheet: $showCompanion)
             .modifier(FailureRecording(companion: companion, session: session))
@@ -1410,7 +1417,13 @@ struct StreamView: View {
             // the local IPs above don't route there. Same ports, since the
             // host binds 0.0.0.0.
             let pixelPort = host.pixelPort
+#if canImport(UIKit)
+            let suggest = { [weak routes] in routes?.suggest($0) }
+#else
+            let suggest: (String) -> Void = { _ in }
+#endif
             session.onTailscaleAddress = { tsIP in
+                suggest(tsIP)
                 SavedHostsStore.shared.add(
                     name: hostName,
                     host: tsIP,
@@ -1454,6 +1467,7 @@ struct StreamView: View {
             menuSearch.connect(companion)
             selectionAdjuster.connect(companion)
             nearbyControls.connect(companion)
+            routes.connect(to: session, companion: companion, port: host.pixelPort)
             companion.clipboard.receive = { [weak clipboardManager] text in
                 guard UIApplication.shared.applicationState == .active,
                       preferences.wrappedValue.receiveClipboard,
@@ -1480,6 +1494,7 @@ struct StreamView: View {
             cancelInput()
             guide.begin = nil
             handoff.release()
+            routes.end()
             session.onViewerInput = nil
             companion.clipboard.receive = nil
             inputLease.stop()
@@ -1611,7 +1626,8 @@ struct StreamView: View {
                 ZStack {
                     Color(white: 0.08).ignoresSafeArea()
                     ConnectionFeedback(session: pillSession, name: host.displayName, focusRequest: cardFocus,
-                                       announced: cardMessage, close: disconnectViewer, verifyAgain: verifyAgain)
+                                       announced: cardMessage, close: disconnectViewer, verifyAgain: verifyAgain,
+                                       routes: routeReport)
                 }
             }
         }
@@ -1623,6 +1639,14 @@ struct StreamView: View {
         // overlays the stream instead of squeezing the video into the
         // space above it.
         .ignoresSafeArea(.keyboard)
+    }
+
+    private var routeReport: AnyView? {
+#if canImport(UIKit)
+        AnyView(RouteReport(routes: routes, close: disconnectViewer))
+#else
+        nil
+#endif
     }
 
     private func verifyAgain() {
@@ -2465,6 +2489,7 @@ struct StreamView: View {
     /// Disconnect / close the stream.
     private func disconnectViewer() {
 #if canImport(UIKit)
+        routes.end()
         companion.stop()
         cancelInput()
 #endif

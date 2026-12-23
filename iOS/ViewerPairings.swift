@@ -48,8 +48,9 @@ struct ViewerPairings {
 extension ViewerPairings {
     static let saved = ViewerPairings(
         accounts: {
-            SavedHostsStore.shared.hosts.filter { $0.pixelPort == 9000 }
-                .map { CompanionKey.viewerAccount(address: $0.host) }
+            // The host list keeps eight. An approved address outlives its place there.
+            (SavedHostsStore.shared.hosts.filter { $0.pixelPort == 9000 }.map(\.host) + PairedMacs.shared.addresses)
+                .map { CompanionKey.viewerAccount(address: $0) }
         },
         load: { CompanionKey.load(account: $0) },
         save: { $0.save(account: $1) },

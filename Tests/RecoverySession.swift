@@ -18,6 +18,7 @@ private enum RecoveryTests {
         try await StreamSession().exerciseCompanionRecords()
         try await StreamSession().exerciseRemoteCheck()
         try await StreamSession().exerciseMovedAway()
+        try await StreamSession().exerciseRoutes()
         print("StreamSession recovery checks passed")
     }
 }
@@ -162,6 +163,123 @@ private extension StreamSession {
         precondition(!freshness.isChecking && !awaitsReturnPong)
         disconnect()
         print("Passed a return to the foreground before the Mac was verified")
+    }
+
+    /// A retry asks where to go. Only the answer is dialed, the new address
+    /// starts closed, and whatever ends a retry also ends the question.
+    func exerciseRoutes() async throws {
+        persistsStreamSettings = false
+        let first = NWEndpoint.hostPort(host: "127.0.0.1", port: 9000), second = NWEndpoint.hostPort(host: "127.0.0.2", port: 9000)
+        let ours = String(repeating: "a", count: 64)
+        var asked: [NWEndpoint] = [], attempts: [Int] = [], release: CheckedContinuation<Void, Never>?
+        var answer: (NWEndpoint) -> NWEndpoint? = { _ in second }, holds = false
+        requiresIdentity = { _ in true }
+        routeForRetry = { endpoint, attempt in
+            asked.append(endpoint)
+            attempts.append(attempt)
+            if holds { await withCheckedContinuation { release = $0 } }
+            return answer(endpoint)
+        }
+        func settle(_ what: String, _ condition: () -> Bool) async throws {
+            for _ in 0..<150 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+            precondition(condition(), what)
+        }
+
+        connect(host: "127.0.0.1", port: 9000)
+        precondition(asked.isEmpty && pixelConnection?.endpoint == first, "the first dial asked")
+        identify(.unreachable(.link), for: ours)
+        try await present(ours)
+        identify(.unreachable(.link), for: ours)
+        viewWithoutVerifying()
+        precondition(identity.viewOnly)
+
+        // Lost, moved, and closed again: watching one address is no permission for the next.
+        fail(pixelConnection!, "Stream stopped responding")
+        precondition(retryDate != nil && asked.isEmpty)
+        try await settle("no move") { pixelConnection?.endpoint == second }
+        precondition(asked == [first] && attempts == [1] && !identity.viewOnly && !videoReady && pressEverything() == 0)
+        try await present(ours)
+        precondition(identity.phase == .checking && !pictureReady && pressEverything() == 0, "the new address was open")
+        identify(.verified, for: ours)
+        precondition(videoReady && sentPackets.isEmpty, "input from the outage was kept")
+
+        // 20 times another device answers: nothing is dialed, and it keeps asking.
+        answer = { _ in nil }
+        fail(pixelConnection!, "Stream stopped responding")
+        asked = []
+        for round in 1...20 {
+            retryNow()
+            try await settle("round \(round)") { asked.count == round && retryDate != nil }
+            precondition(pixelConnection == nil && canRetry && retryAttempt > round, "dialed a wrong Mac")
+        }
+        answer = { $0 }
+        retryNow()
+        try await settle("no ordinary retry") { pixelConnection?.endpoint == second }
+
+        // A press during the outage and the question is gone, not kept for later.
+        holds = true
+        for (name, end) in [("disconnect", { self.disconnect() }), ("background", { self.handleBackground() })] {
+            connect(host: "127.0.0.1", port: 9000)
+            try await present(ours)
+            identify(.verified, for: ours)
+            answer = { _ in second }
+            fail(pixelConnection!, "Stream stopped responding")
+            release = nil
+            retryNow()
+            try await settle("no question") { release != nil }
+            sentPackets = []
+            precondition(pressEverything() == 0)
+            end()
+            release?.resume()
+            try await Task.sleep(for: .milliseconds(80))
+            precondition(pixelConnection == nil && sentPackets.isEmpty, "\(name) did not end the move")
+        }
+        holds = false
+        handleForeground()
+        try await settle("no dial after returning") { pixelConnection?.endpoint == second }
+        try await present(ours)
+        identify(.verified, for: ours)
+        precondition(gate.owed.isEmpty || !videoReady)
+
+        // A frozen picture on a session that still counts as connected. The old
+        // address is let go of first, and Retry now asks like every other retry.
+        for wrongMac in [false, true] {
+            disconnect()
+            connect(host: "127.0.0.1", port: 9000)
+            try await present(ours)
+            identify(.verified, for: ours)
+            try await waitForHold()
+            precondition(state == .connected && canRetry)
+            answer = { _ in wrongMac ? nil : second }
+            (asked, attempts, holds, release) = ([], [], true, nil)
+            retryNow()
+            retryNow()
+            precondition(pixelConnection == nil && state == .connecting && !canRetry, "dialed before asking")
+            try await settle("Retry now did not ask") { release != nil }
+            sentPackets = []
+            precondition(asked == [first] && attempts == [1] && pressEverything() == 0 && inputHold == .waiting)
+            holds = false
+            release?.resume()
+            if wrongMac {
+                try await settle("no reason to show") { retryDate != nil }
+                guard case .failed = state else { preconditionFailure("still says it is connecting") }
+                precondition(pixelConnection == nil && canRetry && asked.count == 1, "dialed a wrong Mac")
+            } else {
+                try await settle("Retry now did not move") { pixelConnection?.endpoint == second }
+                precondition(state == .connecting && asked.count == 1)
+            }
+        }
+        answer = { $0 }
+        retryNow()
+        try await settle("no ordinary retry after a wrong Mac") { pixelConnection?.endpoint == first }
+
+        // The person's own choice of address.
+        move(to: first)
+        precondition(pixelConnection?.endpoint == first && identity.phase == .unpaired && !videoReady && pressEverything() == 0)
+        disconnect()
+        move(to: second)
+        precondition(pixelConnection == nil && state == .disconnected, "a closed session came back")
+        print("Passed routes: one question per retry, new address closed, 20 wrong Macs undialed, cancelled moves")
     }
 
     /// Every way a person's input can leave this device.
@@ -312,6 +430,17 @@ private extension StreamSession {
         try await wait("The iPad's own picture is fine") { checkFreshness(at: ProcessInfo.processInfo.systemUptime); return freshness.acceptsInput }
         precondition(acceptsNewInput && !target.admitInput() && !target.sendViewerInput(.textInput(text: "draft")),
                      "The iPad's session answered for the monitor's")
+
+        // Retry now on the monitor's card. Its address counts only while the
+        // iPad's own connection still hears from the Mac there.
+        lastReceiveTime = ProcessInfo.processInfo.systemUptime - 1
+        monitor.retryNow()
+        try await Task.sleep(for: .milliseconds(300))
+        precondition(monitor.pixelConnection == nil && monitor.state == .connecting, "The monitor dialed an address nobody answers at")
+        lastReceiveTime = ProcessInfo.processInfo.systemUptime + 1
+        try await wait("The monitor did not dial the same Mac") { monitor.pixelConnection != nil }
+        ready(monitor)
+        precondition(monitor.inputHold == .waiting)
 
         fail(pixelConnection!, "Stream stopped responding")
         try await wait("The monitor did not stand down") { monitor.state == .disconnected }

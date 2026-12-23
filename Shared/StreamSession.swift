@@ -64,6 +64,9 @@ public final class StreamSession: ObservableObject {
     /// Whether an address has a pairing to check against. Set before connect().
     /// A viewer without pairing (macOS) leaves it nil and is labelled unverified.
     var requiresIdentity: ((_ address: String?) -> Bool)?
+    /// Where a retry should go, for a viewer that knows several addresses of
+    /// this Mac. nil dials nothing this time, because another device answered.
+    var routeForRetry: ((_ endpoint: NWEndpoint, _ attempt: Int) async -> NWEndpoint?)?
     /// From the Welcome of a Mac that is not verified yet.
     private var heldTailscaleAddress: String?
 
@@ -865,12 +868,7 @@ public final class StreamSession: ObservableObject {
             if !isBackgrounded {
                 let delay = reconnectDelay
                 reconnectDelay = min(delay * 2, 8)
-                retryDate = Date().addingTimeInterval(delay)
-                reconnectTask = Task { @MainActor [weak self] in
-                    try? await Task.sleep(for: .seconds(delay))
-                    guard !Task.isCancelled else { return }
-                    self?.reconnect()
-                }
+                scheduleRetry(after: delay)
             }
         } else {
             // A transport error during a prompt needs a fresh user action.
@@ -910,6 +908,69 @@ public final class StreamSession: ObservableObject {
         guard canRetry else { return }
         reconnectDelay = 0.5
         if retryAttempt == 0 { retryAttempt = 1 }
+        // A frozen session can still count as connected. Its address has to be
+        // asked about like any other, so let go of it first.
+        if state == .connected, routeForRetry != nil {
+            stopTransport()
+            state = .connecting
+        }
+        redial()
+    }
+
+    private func scheduleRetry(after delay: TimeInterval) {
+        cancelRetry()
+        retryDate = Date().addingTimeInterval(delay)
+        reconnectTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            self?.redial()
+        }
+    }
+
+    /// Dials again, but asks for a route first if this Mac has several.
+    /// Whatever ends a retry cancels the question too.
+    private func redial() {
+        guard let routeForRetry, let endpoint = lastEndpoint else { reconnect(); return }
+        cancelRetry()
+        let attempt = retryAttempt
+        reconnectTask = Task { @MainActor [weak self] in
+            let route = await routeForRetry(endpoint, attempt)
+            // The dial that a short trip to the background interrupted may have made it.
+            guard !Task.isCancelled, let self, self.state != .connected else { return }
+            guard let route else {
+                self.retryAttempt += 1
+                self.scheduleRetry(after: 8)
+                // The card gives its reasons only for a failed session.
+                if self.state == .connecting { self.state = .failed("Stream stopped responding") }
+                return
+            }
+            if route != endpoint { self.follow(route) }
+            self.reconnect()
+        }
+    }
+
+    /// Waits for something new on this connection. A Mac answers a ping every 2 s.
+    func hearsFromMac() async -> Bool {
+        let asked = ProcessInfo.processInfo.systemUptime
+        while !Task.isCancelled, state == .connected, ProcessInfo.processInfo.systemUptime - asked < 5 {
+            if pipeline.withLock({ $0.lastReceiveTime }) > asked { return true }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return false
+    }
+
+    /// Nothing granted to the previous address carries over to this one.
+    private func follow(_ route: NWEndpoint) {
+        lastEndpoint = route
+        identity.dial(retrying: false)
+        forgetRefusals()
+    }
+
+    /// Moves a session to another address of the same Mac, which has to have
+    /// proved itself first. See ViewerRoutes.
+    func move(to route: NWEndpoint) {
+        guard lastEndpoint != nil, !isBackgrounded, !awaitingTrust else { return }
+        follow(route)
         reconnect()
     }
 
@@ -934,7 +995,7 @@ public final class StreamSession: ObservableObject {
         case .failed where retryAttempt == 0:
             break // TLS or interrupted verification requires an explicit retry.
         case .failed, .connecting:
-            reconnect()
+            redial()
         case .connected:
             let now = ProcessInfo.processInfo.systemUptime
             foregroundProbe = now

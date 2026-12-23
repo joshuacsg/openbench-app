@@ -246,6 +246,10 @@
 		8E83954A1209519F5598F996 /* Handoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4DB1145A7020DA4FB96D23F /* Handoff.swift */; };
 		89C8CD60C0D63846209FBDB2 /* Handoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4DB1145A7020DA4FB96D23F /* Handoff.swift */; };
 		721A2D3E44C0921E7D11AE1A /* ViewerHandoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = C690D53302BD6D737A2C4579 /* ViewerHandoff.swift */; };
+		A5B971A0590F338208873A49 /* PairedMacs.swift in Sources */ = {isa = PBXBuildFile; fileRef = E30FCF4BCE561FBA8C0DE7A2 /* PairedMacs.swift */; };
+		B9BB7C6C7E140D9BFFF04A66 /* RouteProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 801E6C7D6AD06FC17B721D66 /* RouteProbe.swift */; };
+		67F3EBC11B2A15406B2D9622 /* ViewerNetworks.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13CE5DD5EBE0281D7E34025 /* ViewerNetworks.swift */; };
+		10A4FA67B20F652580EE1CBD /* ViewerRoutes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B81BDD829F91412E6D00F47D /* ViewerRoutes.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -494,6 +498,10 @@
 		2DC0B06208E8A42850792F3B /* DeviceIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/DeviceIdentity.swift"; sourceTree = SOURCE_ROOT; };
 		F4DB1145A7020DA4FB96D23F /* Handoff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/Handoff.swift"; sourceTree = SOURCE_ROOT; };
 		C690D53302BD6D737A2C4579 /* ViewerHandoff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerHandoff.swift"; sourceTree = SOURCE_ROOT; };
+		E30FCF4BCE561FBA8C0DE7A2 /* PairedMacs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/PairedMacs.swift"; sourceTree = SOURCE_ROOT; };
+		801E6C7D6AD06FC17B721D66 /* RouteProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/RouteProbe.swift"; sourceTree = SOURCE_ROOT; };
+		D13CE5DD5EBE0281D7E34025 /* ViewerNetworks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerNetworks.swift"; sourceTree = SOURCE_ROOT; };
+		B81BDD829F91412E6D00F47D /* ViewerRoutes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/ViewerRoutes.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -619,6 +627,8 @@
 				1C3ABF49D386E73188A498D7 /* PowerSection.swift */,
 				4912AF0B25172315E1091A18 /* ViewerPower.swift */,
 				C690D53302BD6D737A2C4579 /* ViewerHandoff.swift */,
+				D13CE5DD5EBE0281D7E34025 /* ViewerNetworks.swift */,
+				B81BDD829F91412E6D00F47D /* ViewerRoutes.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -666,6 +676,8 @@
 				9484840688E2A8007F24729C /* PowerLink.swift */,
 				2DC0B06208E8A42850792F3B /* DeviceIdentity.swift */,
 				F4DB1145A7020DA4FB96D23F /* Handoff.swift */,
+				E30FCF4BCE561FBA8C0DE7A2 /* PairedMacs.swift */,
+				801E6C7D6AD06FC17B721D66 /* RouteProbe.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -1077,6 +1089,10 @@
 				2ACAA3E50DB771870646A1C4 /* DeviceIdentity.swift in Sources */,
 				8E83954A1209519F5598F996 /* Handoff.swift in Sources */,
 				721A2D3E44C0921E7D11AE1A /* ViewerHandoff.swift in Sources */,
+				A5B971A0590F338208873A49 /* PairedMacs.swift in Sources */,
+				B9BB7C6C7E140D9BFFF04A66 /* RouteProbe.swift in Sources */,
+				67F3EBC11B2A15406B2D9622 /* ViewerNetworks.swift in Sources */,
+				10A4FA67B20F652580EE1CBD /* ViewerRoutes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

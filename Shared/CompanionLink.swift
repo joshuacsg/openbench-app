@@ -219,6 +219,8 @@ final class CompanionLink {
     private var outstanding = 0
     private var pendingAudio = 0
     private(set) var ready = false
+    /// Why the network ended it. nil if this end closed it, or nothing answered.
+    private(set) var failure: NWError?
 
     var onReady: (() -> Void)?
     var onMessage: ((CompanionMessage) -> Void)?
@@ -254,7 +256,10 @@ final class CompanionLink {
                     self.lastContact = .now
                     self.onReady?()
                     self.receive()
-                case .failed, .cancelled, .waiting: self.close()
+                case .failed(let error), .waiting(let error):
+                    self.failure = error
+                    self.close()
+                case .cancelled: self.close()
                 default: break
                 }
             }
