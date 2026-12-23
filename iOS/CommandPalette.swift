@@ -301,17 +301,15 @@ final class ShortcutRunner {
             runMenu(path, bundle)
         case .keys(_, let steps):
             // Never suspend between down and up. InputManager owns release retries.
-            func tap(_ step: ShortcutStep) {
-                input.keyDown(step.key, modifiers: step.modifiers)
-                input.keyUp(step.key, modifiers: step.modifiers)
-            }
-            tap(steps[0])
-            guard steps.count > 1 else { return }
+            // A refused step or another destination ends the sequence for good.
+            // The rest must not reach the Mac once input is allowed again.
+            let route = input.routeID
+            guard input.tapKey(steps[0].key, modifiers: steps[0].modifiers), steps.count > 1 else { return }
             pending = Task { @MainActor in
                 for step in steps.dropFirst() {
                     do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
-                    guard !Task.isCancelled else { return }
-                    tap(step)
+                    guard !Task.isCancelled, input.routeID == route,
+                          input.tapKey(step.key, modifiers: step.modifiers) else { return }
                 }
             }
         }

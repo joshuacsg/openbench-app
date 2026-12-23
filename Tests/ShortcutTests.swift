@@ -19,6 +19,7 @@ private enum ShortcutTests {
         recorder()
         try recording()
         await execution()
+        await refusals()
         print("Shortcut checks passed")
     }
 
@@ -247,5 +248,54 @@ private enum ShortcutTests {
             precondition(edges[index + 1] == "-" + edge.dropFirst())
         }
         precondition(calls == [menu])
+    }
+
+    /// The gate refuses one step and is open again for the next. What is left of
+    /// the sequence must stay unsent, whichever step it was.
+    static func refusals() async {
+        let input = InputManager()
+        let runner = ShortcutRunner()
+        var gate = InputGate()
+        var tries = 0, refused = 0
+        var accepted: [String] = [], released: [String] = [], elsewhere: [String] = []
+        func connect() {
+            input.route { message in
+                guard case .keyEvent(let key, _, let down) = message else {
+                    preconditionFailure("Only key events are permitted")
+                }
+                if down { tries += 1 }
+                let open = !down || tries != refused
+                guard gate.admits(message, open: open, at: ProcessInfo.processInfo.systemUptime) else { return false }
+                if down { accepted.append(key) } else { released.append(key) }
+                return true
+            }
+        }
+        func play(refusing step: Int) {
+            (tries, refused, accepted, released) = (0, step, [], [])
+            runner.run(sequence, connected: true, menu: [], input: input) { _, _ in preconditionFailure() }
+        }
+        connect()
+        for (step, sent) in [(1, []), (2, ["a"]), (3, ["a", "c"])] {
+            play(refusing: step)
+            try? await Task.sleep(for: .milliseconds(900))
+            precondition(tries == step && accepted == sent, "Step \(step) was refused, then \(accepted) of \(tries) went out")
+            precondition(Set(released).isSuperset(of: sent), "An accepted step stayed down")
+        }
+        // The next tap on the shortcut starts over and is complete.
+        play(refusing: 0)
+        for _ in 0..<100 where accepted.count < 3 { try? await Task.sleep(for: .milliseconds(50)) }
+        precondition(accepted == ["a", "c", "v"], "\(accepted)")
+
+        // Input moves to another display's connection between two steps.
+        play(refusing: 0)
+        input.route { message in
+            if case .keyEvent(let key, _, true) = message { elsewhere.append(key) }
+            return true
+        }
+        try? await Task.sleep(for: .milliseconds(900))
+        precondition(accepted == ["a"] && elsewhere.isEmpty, "The rest went to another destination: \(elsewhere)")
+
+        input.sendControl = nil
+        precondition(!input.tapKey("a", modifiers: 8), "Nothing takes a key without a destination")
     }
 }

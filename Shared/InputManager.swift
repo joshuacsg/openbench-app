@@ -274,6 +274,15 @@ public final class InputManager: ObservableObject {
     }
     /// A held input or delayed gesture belongs to one installation of sendControl.
     private(set) var routeID: UUID?
+    private var refusals = 0
+
+    /// Installs a `sendControl` that says whether each message was accepted.
+    func route(to send: @escaping @MainActor (ControlMessage) -> Bool) {
+        sendControl = { [weak self] message in
+            if !send(message) { self?.refusals &+= 1 }
+        }
+    }
+
     private let controlRepeater = ControlMessageRepeater()
     private var trackpadEdges: [String: UUID] = [:]
 
@@ -407,6 +416,17 @@ public final class InputManager: ObservableObject {
         guard let sendControl else { return }
         keysDown.removeValue(forKey: key)
         controlRepeater.send(.keyEvent(key: key, modifiers: modifiers, pressed: false), using: sendControl)
+    }
+
+    /// Press and release at once. False when the press was refused, so nothing
+    /// that depends on it may follow. The release goes out either way.
+    func tapKey(_ key: String, modifiers: UInt16) -> Bool {
+        guard sendControl != nil else { return false }
+        let before = refusals
+        keyDown(key, modifiers: modifiers)
+        let accepted = refusals == before
+        keyUp(key, modifiers: modifiers)
+        return accepted
     }
 
     public func textInput(_ text: String) {

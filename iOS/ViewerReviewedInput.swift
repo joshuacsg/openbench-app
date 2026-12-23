@@ -25,7 +25,7 @@ final class ViewerReviewedInput: ObservableObject {
     @Published private(set) var pending = PendingSubmission()
     private weak var companion: ViewerCompanion?
     private let patience: Duration
-    private var asked: (id: UUID, accept: Bool, reply: ((Destination) -> Void)?)?
+    private var asked: (id: UUID, accept: Bool, unchecked: Bool, reply: ((Destination) -> Void)?)?
     @Published private var waiting: (id: UUID, done: (PendingSubmission.State) -> Void)?
     private var timer: Task<Void, Never>?
     private var watching: AnyCancellable?
@@ -56,6 +56,8 @@ final class ViewerReviewedInput: ObservableObject {
     /// The Mac checks every send. False for an unpaired viewer or an older host.
     var supported: Bool { companion?.supports(ReviewedInput.feature) == true }
     var sending: Bool { waiting != nil }
+    /// A draft goes out unchecked if the Mac's next answer allows it.
+    var lookingBeforeUnchecked: Bool { asked?.unchecked == true }
 
     init(patience: Duration = .seconds(10)) { self.patience = patience }
 
@@ -77,9 +79,9 @@ final class ViewerReviewedInput: ObservableObject {
 
     /// `accept` is only for opening an empty or new draft. After a refusal or
     /// an interruption the person confirms the new target.
-    func findTarget(accept: Bool, reply: ((Destination) -> Void)? = nil) {
+    func findTarget(accept: Bool, beforeUnchecked: Bool = false, reply: ((Destination) -> Void)? = nil) {
         let id = UUID()
-        asked = (id, accept, reply)
+        asked = (id, accept, beforeUnchecked, reply)
         destination = .checking
         guard companion?.send(ReviewedInput.Request.bind(id: id), to: ReviewedInput.feature) == true else {
             settle(.none)
@@ -98,6 +100,11 @@ final class ViewerReviewedInput: ObservableObject {
     func dropTarget() {
         asked = nil
         destination = .none
+    }
+
+    /// The sheet is closing. A late answer must not send its draft.
+    func cancelUnchecked() {
+        if lookingBeforeUnchecked { dropTarget() }
     }
 
     private func settle(_ value: Destination) {

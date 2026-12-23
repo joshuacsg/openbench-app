@@ -227,13 +227,14 @@ struct PasteModalView: View {
                 }
             }
             .disabled(copying || reviewed.sending)
-            .interactiveDismissDisabled(copying || reviewed.sending)
+            // A swipe reports its end too late to stop an answer. Cancel stops it at once.
+            .interactiveDismissDisabled(copying || reviewed.sending || reviewed.lookingBeforeUnchecked)
             .padding()
             .privacySensitive()
             .navigationTitle("Review text")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(copying || reviewed.sending) }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { cancel() }.disabled(copying || reviewed.sending) }
                 if companion.ready {
                     ToolbarItem(placement: .confirmationAction) {
                         Button {
@@ -297,7 +298,7 @@ struct PasteModalView: View {
                 // A recovered answer arrives long after the tap that caused it.
                 if !reviewed.sending, let summary = pending.item?.state.summary { announce(summary) }
             }
-            .onDisappear { voice.stop() }
+            .onDisappear { voice.stop(); reviewed.cancelUnchecked() }
             .onChange(of: voice.draft) { refused = false }
             .onChange(of: session.inputHold) { refused = false }
         }
@@ -448,15 +449,23 @@ struct PasteModalView: View {
         dismiss()
     }
 
+    private func cancel() {
+        reviewed.cancelUnchecked()
+        dismiss()
+    }
+
     /// Look once more first. The focus may have reached a password field or a
-    /// field the Mac can check since the refusal.
+    /// field the Mac can check since the refusal. The answer can take seconds,
+    /// so it only sends the draft that was confirmed.
     private func typeUnchecked() {
         if reviewed.path == .lost, canType, !voice.draft.contains(where: \.isNewline) {
             sendUnchecked(returnKey: false)
             return
         }
-        reviewed.findTarget(accept: false) { found in
-            guard found == .refused(.unsupported), canType, !voice.draft.contains(where: \.isNewline) else { return }
+        let text = voice.draft
+        reviewed.findTarget(accept: false, beforeUnchecked: true) { found in
+            guard found == .refused(.unsupported), voice.draft == text, canType,
+                  !voice.draft.contains(where: \.isNewline) else { return }
             sendUnchecked(returnKey: false)
         }
     }

@@ -753,6 +753,16 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     /// Call before replacing a session's sendControl closure in place.
     public func cancelInput() { suspendInput() }
 
+    /// The view is gone for good. A cursor it left on the linked display would
+    /// keep input there, with no view left to bring it back.
+    func dismantle() {
+        cancelInput()
+        // The view that takes over reports its own pointer.
+        onPointerMoved = nil
+        onCanvasPointerMoved = nil
+        returnFromLinkedDisplay()
+    }
+
     public override var isHidden: Bool {
         didSet { if isHidden && !oldValue { suspendInput() } }
     }

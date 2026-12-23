@@ -49,6 +49,7 @@ private enum InputRoutingTests {
         glides()
         pencil()
         overlay()
+        linkedDisplay()
         print("Input routing checks passed")
     }
 
@@ -164,6 +165,77 @@ private enum InputRoutingTests {
                 assist.nudge.close()
             }
         }
+    }
+
+    /// The trackpad cursor crosses onto a monitor and its view goes away there,
+    /// as when the workspace is rebuilt or the iPad becomes the monitor's pad.
+    private static func linkedDisplay() {
+        let manager = InputManager(), assist = InputAssist()
+        var onMonitor = false, changes = 0
+        var ipad = [ControlMessage](), monitor = [ControlMessage]()
+        // As StreamView does: a route is bound to one session when it is installed.
+        func route() {
+            if onMonitor { manager.route { monitor.append($0); return true } }
+            else { manager.route { ipad.append($0); return true } }
+        }
+        func makeView() -> InputCaptureView {
+            let view = InputCaptureView(frame: CGRect(x: 0, y: 0, width: 374, height: 442))
+            view.isInFront = { true }
+            view.inputManager = manager
+            view.canvasSize = CGSize(width: 1920, height: 1248)
+            view.trackpadGestures = true
+            view.trackpadMode = true
+            view.adopt(OneHandPreferences(), assist: assist)
+            view.trackpadLink = .init(localRect: CGRect(x: 0, y: 0, width: 1920, height: 1248),
+                                      remoteRect: CGRect(x: 0, y: -1080, width: 1920, height: 1080),
+                                      remoteCanvasSize: CGSize(width: 1920, height: 1080))
+            view.onLinkedDisplayActive = { onMonitor = $0; changes += 1; route() }
+            view.layoutIfNeeded()
+            return view
+        }
+        func cross(_ view: InputCaptureView) -> FakeTouch {
+            let touch = FakeTouch(CGPoint(x: 180, y: 400))
+            view.touchesBegan([touch], with: nil)
+            for step in 1...3 {
+                touch.move(by: -60, after: 0.02 * Double(step))
+                view.touchesMoved([touch], with: nil)
+            }
+            return touch
+        }
+        func remove(_ view: InputCaptureView) { InputCaptureViewRepresentable.dismantleUIView(view, coordinator: ()) }
+        func types(_ text: String, on destination: () -> [ControlMessage]) -> Bool {
+            manager.textInput(text)
+            if case .textInput(text)? = destination().last { return true } else { return false }
+        }
+        route()
+
+        let first = makeView()
+        let touch = cross(first)
+        precondition(onMonitor && changes == 1 && assist.pointerElsewhere, "The cursor did not cross")
+        precondition(types("over there", on: { monitor }))
+        // A button that is still down belongs to the monitor's session.
+        touch.lift()
+        first.touchesEnded([touch], with: nil)
+        manager.mouseButton(0, pressed: true)
+        let pointers = NSMutableArray()
+        first.onPointerMoved = { pointers.add($0 as Any) }
+        remove(first)
+        precondition(!onMonitor && changes == 2 && !assist.pointerElsewhere, "Input stayed on the monitor without a view")
+        precondition(types("back here", on: { ipad }), "Text still went to the monitor")
+        precondition(pointers.count == 0, "A removed view moved the pointer")
+
+        // The new view starts on the iPad. Removing the old one again, or any
+        // view that never crossed, must not move a cursor that is not theirs.
+        let second = makeView(), idle = makeView()
+        manager.mouseMove(x: 5, y: 5)
+        if case .mouseMove(5, 5, _)? = ipad.last {} else { preconditionFailure("The new view does not drive the iPad") }
+        _ = cross(second)
+        precondition(onMonitor && changes == 3)
+        remove(first)
+        remove(idle)
+        precondition(onMonitor && changes == 3 && types("still there", on: { monitor }), "Another view took the cursor back")
+        remove(second)
+        precondition(!onMonitor && changes == 4 && types("home", on: { ipad }))
     }
 
     private static func pencil() {

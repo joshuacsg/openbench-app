@@ -75,6 +75,12 @@ final class InputManager {
     var events: [String] = []
     func keyDown(_ key: String, modifiers: UInt16) { events.append("down \(modifiers) \(key)") }
     func keyUp(_ key: String, modifiers: UInt16) { events.append("up \(modifiers) \(key)") }
+    let routeID: UUID? = UUID()
+    func tapKey(_ key: String, modifiers: UInt16) -> Bool {
+        keyDown(key, modifiers: modifiers)
+        keyUp(key, modifiers: modifiers)
+        return true
+    }
 }
 
 @MainActor
