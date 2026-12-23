@@ -18768,61 +18768,61 @@
         }
       }
     },
-    "Lock requested" : {
+    "Lock requested. FastPort can’t confirm that the Mac locked. Check it before you leave." : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sperren angefordert"
+            "value" : "Sperren angefordert. FastPort kann nicht bestätigen, dass der Mac gesperrt wurde. Prüfe ihn, bevor du gehst."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lock requested"
+            "value" : "Lock requested. FastPort can’t confirm that the Mac locked. Check it before you leave."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bloqueo solicitado"
+            "value" : "Bloqueo solicitado. FastPort no puede confirmar que el Mac se haya bloqueado. Revísalo antes de irte."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verrouillage demandé"
+            "value" : "Verrouillage demandé. FastPort ne peut pas confirmer que le Mac s’est verrouillé. Vérifiez-le avant de partir."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "लॉक करने का अनुरोध किया गया"
+            "value" : "लॉक करने का अनुरोध किया गया। FastPort इसकी पुष्टि नहीं कर सकता कि Mac लॉक हुआ। जाने से पहले उसे देख लें।"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Blocco richiesto"
+            "value" : "Blocco richiesto. FastPort non può confermare che il Mac si sia bloccato. Controllalo prima di andartene."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ロックを要求しました"
+            "value" : "ロックを要求しました。Macがロックされたかどうかは、FastPortでは確認できません。離れる前にMacを確認してください。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bloqueio solicitado"
+            "value" : "Bloqueio solicitado. O FastPort não pode confirmar que o Mac foi bloqueado. Confira antes de sair."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已请求锁定"
+            "value" : "已请求锁定。FastPort 无法确认 Mac 是否已锁定。离开前请检查。"
           }
         }
       }
@@ -19295,65 +19295,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac 按键"
-          }
-        }
-      }
-    },
-    "Mac locked" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac gesperrt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac locked"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac bloqueado"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac verrouillé"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac लॉक हो गया"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac bloccato"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macがロックされました"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac bloqueado"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mac 已锁定"
           }
         }
       }

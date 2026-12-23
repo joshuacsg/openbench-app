@@ -62,7 +62,6 @@ struct PowerLinkTests {
 
     static func main() async throws {
         var limits = PowerRunner.Limits()
-        limits.lockConfirmation = .milliseconds(200)
         limits.look = .milliseconds(10)
         let runner = PowerRunner(system: system, limits: limits) { clock }
         let listener = HostPowerListener(runner: runner, port: .any, lifetime: .seconds(2))
@@ -126,23 +125,22 @@ struct PowerLinkTests {
         ticket = await peer.ticket(id)
         state = await peer.state(.run(id: id, ticket: ticket))
         precondition(state == .requested && system.locks == 1)
-        await wait("confirmation") { peer.replies.last == .state(id: id, state: .confirmed) }
         state = await peer.state(.run(id: id, ticket: ticket))
         precondition(state == .expired && system.locks == 1, "replayed")
         precondition(peer.others == 0)
         await wait("an idle link to end", .seconds(3)) { peer.closed }
 
-        // The phone's side: one attempt, and only "locked" when macOS says so.
+        // The phone's side: one attempt, and never a claim that the Mac locked.
         var result = await PowerLinkRequest.lock(host: local, port: port, key: powerKey)
         precondition(result == .notSent && system.locks == 1, "ignored the pace")
         clock += .seconds(10)
-        system.isLocked = false
         result = await PowerLinkRequest.lock(host: local, port: port, key: powerKey)
-        precondition(result == .locked && system.locks == 2)
+        precondition(result == .unconfirmed && system.locks == 2, "claimed more than a request")
         clock += .seconds(10)
-        (system.isLocked, system.obeys) = (false, false)
+        system.accepts = false
         result = await PowerLinkRequest.lock(host: local, port: port, key: powerKey)
         precondition(result == .unconfirmed && system.locks == 3)
+        system.accepts = true
         clock += .seconds(10)
         system.canLock = false
         result = await PowerLinkRequest.lock(host: local, port: port, key: powerKey)

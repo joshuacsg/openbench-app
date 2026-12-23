@@ -14,8 +14,7 @@ enum PowerLink {
 @MainActor
 final class PowerLinkRequest {
     enum Result: Equatable {
-        case locked
-        /// The Mac was told to lock, or may have been. Nothing confirmed it.
+        /// The Mac was told to lock, or may have been. Nothing can confirm it.
         case unconfirmed
         /// Certain: the Mac was not told to lock.
         case notSent
@@ -60,9 +59,7 @@ final class PowerLinkRequest {
         case .ticket(id, let ticket) where !ran:
             ran = true
             send(.run(id: id, ticket: ticket))
-        case .state(id, .requested): break
-        case .state(id, .confirmed): end(.locked)
-        case .state(id, .failed): end(.unconfirmed)
+        case .state(id, .requested), .state(id, .failed): end(.unconfirmed)
         case .state(id, _): end(.notSent)
         default: end(nil)
         }

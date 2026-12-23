@@ -2,22 +2,16 @@ import ApplicationServices
 import Carbon.HIToolbox
 import IOKit.pwr_mgt
 
-/// The real Mac. Nothing here runs in a test, apart from the key lookup and
-/// building the events.
+/// The real Mac. Nothing here runs in a test, apart from the clocks, the key
+/// lookup and building the events.
 @MainActor
 final class MacPowerSystem: PowerSystem {
     /// Posting keys to other apps needs Accessibility.
     var canLock: Bool { AXIsProcessTrusted() }
 
-    /// The function is public, the key is not documented. macOS leaves it out
-    /// while the screen is unlocked, so its absence never confirms anything.
-    var isLocked: Bool {
-        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-        return (session?["CGSSessionScreenIsLocked"] as? NSNumber)?.boolValue ?? false
-    }
-
-    /// There is no public call that locks the screen. This presses the Lock
-    /// Screen shortcut from the Apple menu.
+    /// There is no public call that locks the screen, and none that tells
+    /// whether it is locked. This presses the Lock Screen shortcut from the
+    /// Apple menu. True means that it was pressed, not that the Mac locked.
     func lock() -> Bool {
         guard let events = Self.lockShortcut(key: Self.currentLayout.flatMap { Self.keyCode(typing: "q", in: $0) })
         else { return false }

@@ -5,8 +5,8 @@ import Foundation
 @MainActor
 protocol PowerSystem: AnyObject {
     var canLock: Bool { get }
-    /// macOS says so only while the screen is locked.
-    var isLocked: Bool { get }
+    /// Whether the request went out. macOS has no supported way to tell that the
+    /// screen is locked, so there is nothing here to ask.
     func lock() -> Bool
     func sleep() -> Bool
     /// Grows while the Mac sleeps. Awake, it still moves by a clock tick or more
@@ -22,7 +22,6 @@ final class PowerRunner {
     struct Limits {
         var ticket: Duration = .seconds(5)
         var between: Duration = .seconds(10)
-        var lockConfirmation: Duration = .seconds(3)
         /// Lets the answer leave before the network goes down.
         var beforeSleep: Duration = .milliseconds(250)
         /// macOS gives apps up to 30 seconds before it sleeps.
@@ -75,7 +74,9 @@ final class PowerRunner {
         last = now()
         running?.cancel()
         switch ticket.action {
-        case .lock: lock(id, answer)
+        // The best answer there is. Nothing confirms a lock, so nothing waits
+        // for it, and a Mac that is locked already gets the shortcut as well.
+        case .lock: answer(.state(id: id, state: system.lock() ? .requested : .failed))
         case .sleep: sleep(id, allowed, answer)
         }
     }
@@ -93,18 +94,6 @@ final class PowerRunner {
         guard possible(allowed()).contains(action) else { return .refused }
         if let last, last.duration(to: now()) < limits.between { return .tooSoon }
         return nil
-    }
-
-    private func lock(_ id: UUID, _ answer: @escaping Answer) {
-        // The shortcut would go to the lock screen.
-        guard !system.isLocked else { answer(.state(id: id, state: .confirmed)); return }
-        guard system.lock() else { answer(.state(id: id, state: .failed)); return }
-        answer(.state(id: id, state: .requested))
-        running = Task { [weak self, limits] in
-            let confirmed = await Self.wait(limits.lockConfirmation, limits.look) { self?.system.isLocked ?? true }
-            guard let confirmed, self != nil else { return }
-            answer(.state(id: id, state: confirmed ? .confirmed : .failed))
-        }
     }
 
     private func sleep(_ id: UUID, _ allowed: @escaping Allowed, _ answer: @escaping Answer) {
