@@ -1,0 +1,50 @@
+# The Mac companion goes from a phone to an iPad and back, always by consent.
+# Needs a guest: Scripts/simulator-rig.sh up "iPhone 17" "iPad Pro 11-inch (M5)"
+# A simulator gives its own name where a device says only iPhone or iPad.
+fresh
+pair
+connect
+tap Got it
+guest pair
+guest connect
+guest see Got it
+guest tap Got it
+guest tap Mac companion and connection status
+guest see In use on FastPort Rig
+guest shot F23-asks
+
+# Yes: the iPad has it, and the phone stops acting on the Mac.
+guest tap Ask to move it here
+see FastPort Rig guest wants to use the Mac companion.
+shot F23-question
+guest shot F23-waits
+sleep 1.2
+tap Move to FastPort Rig guest
+see Moved to FastPort Rig guest
+shot F23-moved
+guest gone In use on FastPort Rig
+guest shot F23-arrived
+guest tap Done
+click 0.5 0.6 => 0
+guest click 0.5 0.6 => 1
+
+# Back again, asked from the card on the phone.
+tap Ask for it back
+guest see FastPort Rig wants to use the Mac companion.
+guest shot F23-back-question
+guest sleep 1.2
+guest tap Move to FastPort Rig
+gone Moved to FastPort Rig guest
+guest see Moved to FastPort Rig
+guest shot F23-back
+click 0.5 0.6 => 1
+
+# No: nothing changes, and the iPad can't ask again at once.
+guest tap Ask for it back
+see FastPort Rig guest wants to use the Mac companion.
+sleep 1.2
+tap Keep here
+guest see FastPort Rig kept the Mac companion. You can ask again in a minute.
+gone FastPort Rig guest wants to use the Mac companion.
+guest shot F23-kept
+click 0.5 0.6 => 1
