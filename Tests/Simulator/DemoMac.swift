@@ -515,6 +515,8 @@ private final class DemoMac {
         write(2, CGSize(width: 1600, height: 900)) { bounds in
             Self.desktop(bounds, tint: NSColor(red: 0.30, green: 0.18, blue: 0.36, alpha: 1), app: "Numbers")
             Self.window(CGRect(x: 160, y: 120, width: 900, height: 600), "Second display", ["Region   North   South", "Q1       12.4    9.8"])
+            // What a held room picture must never show.
+            if self.scene == "secret" { NSColor.magenta.setFill(); bounds.fill() }
         }
     }
 

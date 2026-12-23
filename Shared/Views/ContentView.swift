@@ -1645,7 +1645,7 @@ struct StreamView: View {
         }
         .overlay {
             if pillSession.pictureReady, let held = heldSession {
-                PictureHoldCard(session: held, onMonitor: held !== session, close: disconnectViewer,
+                PictureHoldCard(session: held, onMonitor: held !== session && !roomHeld, close: disconnectViewer,
                                 resume: resumeHeld)
                     .transition(.opacity)
             }
@@ -2002,6 +2002,8 @@ struct StreamView: View {
 
     /// An external monitor is attached (its menu is in the control bar).
     private var monitorAttached: Bool { external.isMonitorConnected }
+    /// The monitor keeps an older picture. The current one is on the iPad.
+    private var roomHeld: Bool { external.room.state.engaged }
 
     /// Session whose stats the status pill shows.
     private var pillSession: StreamSession {
@@ -2020,6 +2022,7 @@ struct StreamView: View {
 #else
     private var monitorDrivesInput: Bool { false }
     private var monitorAttached: Bool { false }
+    private var roomHeld: Bool { false }
     private var pillSession: StreamSession { session }
     private var inputSession: StreamSession { session }
 #endif

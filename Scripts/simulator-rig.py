@@ -36,13 +36,18 @@ A walk is a text file with one step per line. `#` starts a comment.
   aged SECONDS                      move the widget's Mac reading back in time
   reading yes|no                    whether there is one
   on home|app                       which one the next steps look at and touch
+  room NAME                         a shot of the iPad's external display, see F24-hold.walk
+  room keep                         remember what it shows
+  room same, room changed           it still shows that, or shows something else by now
+  room watch                        film it
+  room unseen                       stop, and fail if one frame was magenta
   sleep SECONDS
   STEP {check}                      with what the Mac's remote check window asks for
   guest STEP                        the same on the second device, see simulator-rig.sh up
 
 RIG_SEAT=guest runs a whole walk on the second device.
 """
-import json, os, pathlib, re, shlex, socket, subprocess, sys, time, uuid
+import json, os, pathlib, re, shlex, signal, socket, subprocess, sys, time, uuid
 
 rig = pathlib.Path(os.environ.get("RIG_HOME", pathlib.Path.home() / "Library/Caches/FastPortRig"))
 run = rig / "run"
@@ -197,6 +202,8 @@ def step(line):
         reading["date"] -= float(value)
         file.write_text(json.dumps(reading))
         return "ok"
+    if name == "room":
+        return room(value)
     if name == "fresh":
         subprocess.run([pathlib.Path(__file__).with_suffix(".sh"), "fresh"], check=True)
         drive("rotate portrait")
@@ -208,6 +215,64 @@ def step(line):
             step(inner)
         return "ok"
     return drive(line)
+
+
+def monitor(kind, file):
+    device = (seat / "device").read_text().strip()
+    shot = subprocess.run(["xcrun", "simctl", "io", device, "screenshot", f"--type={kind}", "--display=external", str(file)],
+                          capture_output=True, text=True)
+    if shot.returncode:
+        raise Failed("no external display. In Simulator, choose I/O > External Displays > 720x480 for the iPad")
+    return file
+
+
+def room(value):
+    kept, film = run / "room.bmp", run / "room.mov"
+    if value == "keep":
+        monitor("bmp", kept)
+    elif value in ("same", "changed"):
+        # Uncompressed, so bytes at the same place are the same dot.
+        limit = time.time() + (4 if value == "same" else 15)
+        while True:
+            now = monitor("bmp", run / "room-now.bmp").read_bytes()
+            before = kept.read_bytes()
+            spots = range(200, min(len(now), len(before)), 997)
+            apart = sum(abs(now[at] - before[at]) > 24 for at in spots) / len(spots)
+            differs = len(now) != len(before) or apart > 0.01
+            if differs == (value == "changed") and (differs or time.time() > limit):
+                return "ok"
+            if differs or time.time() > limit:
+                raise Failed(f"the external display {'changed' if differs else 'stayed the same'} ({apart:.0%})")
+    elif value == "watch":
+        device = (seat / "device").read_text().strip()
+        film.unlink(missing_ok=True)
+        # It lives on after this step, and ends with SIGINT.
+        with open(run / "room.log", "w") as log:
+            filming = subprocess.Popen(["xcrun", "simctl", "io", device, "recordVideo", "--display=external", "--force", str(film)],
+                                       stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True)
+        (run / "room.pid").write_text(str(filming.pid))
+        limit = time.time() + 20
+        while "Recording started" not in (run / "room.log").read_text():
+            if time.time() > limit:
+                raise Failed("the external display could not be filmed")
+            time.sleep(0.2)
+    elif value in ("unseen", "seen"):
+        os.killpg(int((run / "room.pid").read_text()), signal.SIGINT)
+        limit = time.time() + 30
+        while "Wrote video" not in (run / "room.log").read_text():
+            if time.time() > limit:
+                raise Failed("the film was not finished: " + (run / "room.log").read_text())
+            time.sleep(0.2)
+        source, counter = pathlib.Path(__file__).parent.parent / "Tests/Simulator/Film.swift", rig / "film"
+        if not counter.exists() or counter.stat().st_mtime < source.stat().st_mtime:
+            subprocess.run(["swiftc", "-O", str(source), "-o", str(counter)], check=True)
+        frames, magenta = map(int, subprocess.run([counter, film], capture_output=True, check=True, text=True).stdout.split())
+        if not frames or (magenta > 0) != (value == "seen"):
+            raise Failed(f"magenta in {magenta} of {frames} frames")
+        return f"{frames} frames, {magenta} magenta"
+    else:
+        monitor("png", run / "shots" / f"{value}.png")
+    return "ok"
 
 
 def container():

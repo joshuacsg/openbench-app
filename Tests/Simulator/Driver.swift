@@ -100,7 +100,7 @@ final class Driver: XCTestCase {
             // Hold one thing and drop it on another.
             let ends = value.components(separatedBy: " => ")
             guard ends.count == 2, let from = find(ends[0], within: 4), let to = find(ends[1], within: 4) else { return "FAILED carry A => B" }
-            from.press(forDuration: 0.6, thenDragTo: to)
+            from.press(forDuration: 0.8, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.4)
         case "order":
             let ends = value.components(separatedBy: " => ")
             guard ends.count == 2, let first = find(ends[0], within: 4)?.frame, let second = find(ends[1], within: 4)?.frame else { return "FAILED order A => B" }

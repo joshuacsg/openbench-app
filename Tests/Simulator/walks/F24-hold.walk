@@ -1,0 +1,84 @@
+# Hold the picture on the room's monitor while the Mac shows something private.
+# Needs an iPad with a simulated monitor. Start the rig with an iPad as the
+# phone or the guest, open Simulator, and with the iPad's window in front choose
+# I/O > External Displays > 720x480. iOS there never uses a larger mode, so a
+# larger one leaves the picture small in a corner.
+# With the iPad as the guest: RIG_SEAT=guest Scripts/simulator-rig.py walk ...
+fresh
+pair
+connect
+see Controlling the external display
+sleep 4
+room F24-live
+
+# Trackpad: the live preview sits above the pad, the room keeps its picture.
+tap External monitor
+tap Hold picture
+see Room display held
+see Keep FastPort open. Switching apps can change the room display.
+sleep 2
+room keep
+room F24-held
+room watch
+mac picture secret
+sleep 3
+shot F24-pad
+room same
+rotate landscape
+sleep 2
+shot F24-pad-wide
+rotate portrait
+sleep 1
+room same
+
+# The Mac goes away and comes back.
+mac stop
+sleep 6
+shot F24-lost
+mac start
+sleep 12
+room same
+room unseen
+
+# Only the tap shows it to the room. Input waits for Resume on top of that.
+see Picture is current. Check it, then resume.
+gone Check the picture on the monitor, then resume on this device.
+tap Resume
+room same
+room watch
+tap Show this to the room
+gone Room display held
+room changed
+sleep 1
+room seen
+room F24-shown
+
+# The iPad as a second screen: the preview is a sheet.
+mac picture plan
+sleep 3
+tap External monitor
+tap Built-in Display
+gone Controlling the external display
+sleep 2
+tap External monitor
+tap Hold picture
+see Room display held
+sleep 2
+room keep
+room watch
+mac picture secret
+sleep 3
+shot F24-second
+tap Preview and resume
+see The room will see what is live when you tap.
+shot F24-sheet
+tap Keep holding
+gone The room will see what is live when you tap.
+see Room display held
+room same
+tap Preview and resume
+room unseen
+tap Show this to the room
+gone Room display held
+room changed
+mac picture plan

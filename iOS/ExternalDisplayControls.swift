@@ -167,6 +167,9 @@ struct ExternalDisplayMenu: View, Equatable {
             .foregroundStyle(.white.opacity(0.85))
         }
         .menuStyle(.borderlessButton)
+        // Otherwise VoiceOver reads the symbol's name, which is "Mac".
+        .accessibilityLabel("External monitor")
+        .accessibilityValue(statusLine)
     }
 
     private var isFailed: Bool {

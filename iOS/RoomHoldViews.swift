@@ -67,6 +67,7 @@ struct RoomPreview: View {
     @ObservedObject var room: RoomHoldModel
     /// Above the pad there is no other way back, so nothing to dismiss.
     var abovePad = false
+    @Environment(\.colorScheme) private var colorScheme
 
     init(controller: ExternalDisplayController, abovePad: Bool = false) {
         self.controller = controller
@@ -100,6 +101,8 @@ struct RoomPreview: View {
                 VStack(spacing: 8) { buttons }
             }
         }
+        // The pad around it is black, whatever the iPad's appearance.
+        .environment(\.colorScheme, abovePad ? .dark : colorScheme)
         .onAppear { room.preview() }
         .onDisappear { room.keepHolding() }
     }

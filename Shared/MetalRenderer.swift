@@ -111,7 +111,10 @@ public final class MetalRenderer {
             var image: CGImage?
             if let submitted { VTCreateCGImageFromCVPixelBuffer(submitted, options: nil, imageOut: &image) }
             submitted = nil
-            done(image)
+            // The layer shows the frame's values as they are. The image comes
+            // labelled as video, which would be drawn a little lighter.
+            let screen = CGColorSpace(name: CGColorSpace.sRGB)
+            done(screen.flatMap { image?.copy(colorSpace: $0) } ?? image)
         }
     }
 
