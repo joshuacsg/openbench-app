@@ -164,7 +164,7 @@ private struct RigView: View {
                 .overlay {
                     if rig.minimap {
                         GeometryReader { pane in
-                            MinimapView(thumbnail: nil, viewportScale: 2, viewportOffset: .zero, viewBounds: pane.size,
+                            MinimapView(meter: StreamMeter(), viewportScale: 2, viewportOffset: .zero, viewBounds: pane.size,
                                         canvasSize: session.canvasSize, onPanNormalized: { _, _ in }, onZoomChanged: { _ in },
                                         isVisible: $rig.minimap, assist: rig.assist)
                         }

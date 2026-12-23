@@ -82,18 +82,22 @@ struct MinimapLayout {
 import SwiftUI
 import UIKit
 
-/// Equatable, because each new picture redraws the overview, and rebuilding an
-/// open menu loses the tap on its item.
-private struct ZoomMenu: View, Equatable {
-    let scale: CGFloat
-    /// The action keeps the visible center, so it depends on these.
-    let bounds: CGSize
-    let canvas: CGSize
-    let choose: (CGFloat) -> Void
+/// Only this follows the thumbnail. If each new one redrew the whole overview,
+/// an open menu in it would be rebuilt and lose the tap on its item.
+private struct MinimapPicture: View {
+    @ObservedObject var meter: StreamMeter
 
-    static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.scale == rhs.scale && lhs.bounds == rhs.bounds && lhs.canvas == rhs.canvas
+    var body: some View {
+        if let thumbnail = meter.thumbnail {
+            Image(uiImage: thumbnail).resizable().scaledToFit()
+                .accessibilityHidden(true)
+        }
     }
+}
+
+private struct ZoomMenu: View {
+    let scale: CGFloat
+    let choose: (CGFloat) -> Void
 
     var body: some View {
         Menu {
@@ -118,7 +122,7 @@ private struct ZoomMenu: View, Equatable {
 }
 
 struct MinimapView: View {
-    let thumbnail: UIImage?
+    let meter: StreamMeter
     let viewportScale: CGFloat
     let viewportOffset: CGPoint
     let viewBounds: CGSize
@@ -180,8 +184,7 @@ struct MinimapView: View {
                         preview(size: layout.picture)
                         HStack(spacing: 5) {
                             zoom
-                            ZoomMenu(scale: viewportScale, bounds: viewBounds, canvas: canvasSize, choose: onZoomChanged)
-                                .equatable()
+                            ZoomMenu(scale: viewportScale, choose: onZoomChanged)
                                 .fixedSize(horizontal: true, vertical: false)
                         }
                         .frame(height: 44)
@@ -212,10 +215,7 @@ struct MinimapView: View {
     private func preview(size: CGSize) -> some View {
         ZStack {
             Color.black.opacity(0.32)
-            if let thumbnail {
-                Image(uiImage: thumbnail).resizable().scaledToFit()
-                    .accessibilityHidden(true)
-            }
+            MinimapPicture(meter: meter)
             if viewportScale > 1.01 {
                 let viewport = TouchViewport(bounds: CGRect(origin: .zero, size: viewBounds),
                                              canvas: canvasSize, zoom: viewportScale, offset: viewportOffset)

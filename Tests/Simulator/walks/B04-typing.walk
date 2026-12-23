@@ -21,9 +21,7 @@ see teh
 tap Cancel
 tap More
 tap Controls
-reach Correct reviewed text
-sleep 1
-switch Correct reviewed text
+reach Capitalize sentences in reviewed text
 switch Capitalize sentences in reviewed text
 tap Done
 tap Send to Mac
@@ -36,8 +34,26 @@ tap e
 tap h
 tap space
 sleep 1
+shot B04-capitals
+see Teh
+tap Cancel
+tap Controls
+reach Correct reviewed text
+switch Correct reviewed text
+tap Done
+tap Send to Mac
+sleep 1
+tap Type or dictate
+see space
+sleep 1
+# iOS writes its own correction small, as in any other text field here.
+tap T
+tap e
+tap h
+tap space
+sleep 1
 shot B04-on
-see The
+see the
 tap Cancel
 tap Controls
 reach Keyboard language, Last used

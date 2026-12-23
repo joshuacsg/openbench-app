@@ -1861,32 +1861,30 @@ struct StreamView: View {
 #if canImport(UIKit)
         .overlay {
             if showMinimap && !monitorDrivesInput {
-                MeterReading(meter: session.meter) {
-                    MinimapView(
-                        thumbnail: session.thumbnail,
-                        viewportScale: viewportScale,
-                        viewportOffset: viewportOffset,
-                        viewBounds: pictureSize,
-                        canvasSize: session.canvasSize,
-                        onPanNormalized: { nx, ny in
-                            let zoomed = fittedSize(scale: viewportScale)
-                            viewportOffset = minimapOffset(for: CGPoint(x: (0.5 - nx) * zoomed.width,
-                                                                       y: (0.5 - ny) * zoomed.height),
-                                                           scale: viewportScale)
-                        },
-                        onZoomChanged: { newScale in
-                            // Preserve the visible center as we zoom, even
-                            // when returning from a far corner of the map.
-                            let ratio = newScale / viewportScale
-                            let proposed = CGPoint(x: viewportOffset.x * ratio, y: viewportOffset.y * ratio)
-                            viewportOffset = minimapOffset(for: proposed, scale: newScale)
-                            viewportScale = newScale
-                        },
-                        isVisible: $showMinimap,
-                        assist: assist,
-                        recall: recall
-                    )
-                }
+                MinimapView(
+                    meter: session.meter,
+                    viewportScale: viewportScale,
+                    viewportOffset: viewportOffset,
+                    viewBounds: pictureSize,
+                    canvasSize: session.canvasSize,
+                    onPanNormalized: { nx, ny in
+                        let zoomed = fittedSize(scale: viewportScale)
+                        viewportOffset = minimapOffset(for: CGPoint(x: (0.5 - nx) * zoomed.width,
+                                                                   y: (0.5 - ny) * zoomed.height),
+                                                       scale: viewportScale)
+                    },
+                    onZoomChanged: { newScale in
+                        // Preserve the visible center as we zoom, even
+                        // when returning from a far corner of the map.
+                        let ratio = newScale / viewportScale
+                        let proposed = CGPoint(x: viewportOffset.x * ratio, y: viewportOffset.y * ratio)
+                        viewportOffset = minimapOffset(for: proposed, scale: newScale)
+                        viewportScale = newScale
+                    },
+                    isVisible: $showMinimap,
+                    assist: assist,
+                    recall: recall
+                )
                 .onAppear { assist.minimapOpen = true }
                 .onDisappear { assist.minimapOpen = false }
                 .transition(.opacity)
