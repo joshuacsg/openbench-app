@@ -40,7 +40,7 @@ swift_test AdaptiveRequest iOS/ViewerCompanion.swift Tests/AdaptiveRequestTests.
 swift_test MacCommands Host/MacCommands.swift Tests/MacCommandTests.swift
 
 display=(-import-objc-header Host/CGVirtualDisplayPrivate.h Host/{VirtualDisplay,VirtualDisplayManager}.swift)
-host=("${display[@]}" Shared/CompanionLink.swift Shared/HostIdentity.swift Host/{HostCompanion,MacAudioSource,MicrophoneOutput,MacCommands}.swift)
+host=(@Tests/offline/HostCompanion.sources)
 swift_test AdaptiveDisplay "${display[@]}" Tests/AdaptiveDisplayTests.swift
 swift_test StreamAttachment "${host[@]}" Tests/StreamAttachmentTests.swift
 swift_test Clipboard "${host[@]}" Shared/ClipboardUndoWire.swift Host/{ClipboardUndo,MacClipboardBridge}.swift Tests/ClipboardTests.swift

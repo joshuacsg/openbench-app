@@ -1,15 +1,6 @@
--import-objc-header
-Host/CGVirtualDisplayPrivate.h
-Host/VirtualDisplay.swift
-Host/VirtualDisplayManager.swift
-Shared/CompanionLink.swift
-Shared/HostIdentity.swift
+@Tests/offline/HostCompanion.sources
 Shared/InputManager.swift
 Shared/KeyboardLayoutMap.swift
-Host/HostCompanion.swift
-Host/MacAudioSource.swift
-Host/MicrophoneOutput.swift
-Host/MacCommands.swift
 Host/KeyboardLayoutSource.swift
 iOS/ViewerKeyboardLayout.swift
 Tests/KeyboardLayoutTests.swift
