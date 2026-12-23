@@ -390,6 +390,7 @@ private final class DemoMac {
         case "typing": app.slowness = value == "slow" ? 40 : 1
         case "check": value == "close" ? desk.windowClosed() : desk.windowOpened()
         case "covered": surface.targetExposed = !on
+        case "select": app.range = NSRange(location: Int(value) ?? 0, length: Int(rest) ?? 0)
         case "focus": app.focus = value; focused = UInt32(value)
         case "app":
             MacCommands.app = (bundleID: value, name: rest, textFocused: true)

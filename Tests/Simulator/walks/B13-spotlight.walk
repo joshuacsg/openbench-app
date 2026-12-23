@@ -1,0 +1,28 @@
+# The Spotlight button starts hidden. Once shown it sends Command-Space once.
+fresh
+pair
+connect
+tap Got it
+tap More
+see Fewer controls
+gone Spotlight
+tap Controls
+reach Four-finger tap opens Spotlight
+shot B13-setting
+reach Customize toolbar
+tap Customize toolbar
+reach Spotlight
+sleep 1
+switch Spotlight
+shot B13-editor
+tap BackButton
+tap Done
+sleep 1
+drag 0.9 0.16 0.05 0.16
+drag 0.9 0.16 0.05 0.16
+sleep 1
+mac input clear
+tap Spotlight
+macsees input => key: "Space", modifiers: 8, pressed: true
+macsees input => key: "Space", modifiers: 8, pressed: false
+shot B13-bar

@@ -1,0 +1,29 @@
+# Steps move one end of the Mac's own selection, holding repeats, and a change
+# made on the Mac stops them.
+fresh
+pair
+connect
+tap Got it
+tap More
+see Fewer controls
+drag 0.9 0.16 0.05 0.16
+sleep 1
+tap Adjust selection
+see Characters selected: 5
+shot F27-open
+mac log clear
+tap Next word
+macsees log => select 4
+gone Characters selected: 5
+tap Start of selection
+tap Previous character
+macsees log => select 3
+mac log clear
+tap End of selection
+hold Previous character
+macsees log => select 3
+shot F27-held
+mac select 0 2
+tap Next character
+sleep 1
+shot F27-changed
