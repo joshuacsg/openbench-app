@@ -1,0 +1,26 @@
+# Swift 6.3.3 crashes on Host/HostFileControls.swift in Swift 6 mode. The app builds it as Swift 5.
+-swift-version
+5
+-import-objc-header
+Host/CGVirtualDisplayPrivate.h
+Host/VirtualDisplay.swift
+Host/VirtualDisplayManager.swift
+Shared/CompanionLink.swift
+Shared/HostIdentity.swift
+Shared/FileTransfer.swift
+Shared/ScreenCoverMessage.swift
+Host/HostCompanion.swift
+Host/MacAudioSource.swift
+Host/MicrophoneOutput.swift
+Host/MacCommands.swift
+Host/EngineEvents.swift
+Host/SharingSummary.swift
+Host/HostSharing.swift
+Host/FileInbox.swift
+Host/FileOutbox.swift
+Host/FinderSelection.swift
+Host/SharedJob.swift
+Host/HostFileControls.swift
+Host/HostJobControls.swift
+Host/ScreenCover.swift
+Tests/SharingControlsTests.swift

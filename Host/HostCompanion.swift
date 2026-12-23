@@ -164,7 +164,8 @@ final class HostCompanion: ObservableObject {
 
     private var attachment = StreamAttachment()
     private var commands = MacCommands()
-    private let output = MicrophoneOutput()
+    /// The only microphone writer in this app. The driver test uses it too.
+    let output: MicrophoneOutput
     private let audio = MacAudioSource()
     /// Runs before the viewer hears that audio is unavailable.
     var onAudioStop: ((Error) -> Void)?
@@ -181,8 +182,8 @@ final class HostCompanion: ObservableObject {
     @Published private(set) var status = CompanionStatus()
     @Published private(set) var notice: String?
 
-    init(displays: VirtualDisplayManager) {
-        self.displays = displays
+    init(displays: VirtualDisplayManager, output: MicrophoneOutput? = nil) {
+        (self.displays, self.output) = (displays, output ?? MicrophoneOutput())
         if UserDefaults.standard.bool(forKey: Self.enabledKey) {
             key = CompanionKey.load(account: Self.keyAccount)
             enabled = key != nil
@@ -193,7 +194,7 @@ final class HostCompanion: ObservableObject {
             self?.onAudioStop?(error)
             self?.report(.audioUnavailable)
         }
-        output.onDeviceLost = { [weak self] in
+        self.output.onDeviceLost = { [weak self] in
             self?.stopMicrophone()
             self?.status.supportsMicrophone = false
             self?.report(.microphoneUnavailable)

@@ -1,7 +1,7 @@
 import Foundation
 
 enum SharingItem: String, Codable, CodingKeyRepresentable, CaseIterable, Sendable {
-    case screen, audio, microphone, clipboard, display
+    case screen, audio, microphone, clipboard, display, cover, fileToMac, fileFromMac, job
 }
 
 /// What leaves or changes this Mac right now, from the owner's point of view.
@@ -25,6 +25,13 @@ struct SharingState: Equatable {
     var defaultInput = false
     var clipboard = false
     var display = false
+    /// The Mac's own screens are covered for the viewer.
+    var cover = false
+    /// Bytes are moving now. A chosen folder or an unanswered offer isn't a transfer.
+    var fileToMac = false
+    var fileFromMac = false
+    /// The owner shared a job's output. It outlives a run of Stream.
+    var job = false
 
     func isActive(_ item: SharingItem) -> Bool {
         switch item {
@@ -33,6 +40,11 @@ struct SharingState: Equatable {
         case .microphone: microphone
         case .clipboard: clipboard
         case .display: display
+        case .cover: cover
+        case .fileToMac: fileToMac
+        case .fileFromMac: fileFromMac
+        // Nobody can reach it without a stream.
+        case .job: job && streaming
         }
     }
 
@@ -55,7 +67,14 @@ struct SharingState: Equatable {
 
     /// A stream nobody watched shared nothing.
     var used: [SharingItem] {
-        SharingItem.allCases.filter { $0 == .screen ? viewers != .none || attached : isActive($0) }
+        SharingItem.allCases.filter {
+            switch $0 {
+            case .screen: viewers != .none || attached
+            // Only the paired viewer can ask for it.
+            case .job: isActive(.job) && attached
+            default: isActive($0)
+            }
+        }
     }
 }
 

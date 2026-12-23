@@ -7,6 +7,8 @@ import os
 final class MicrophoneOutput {
     private let hal: any MicrophoneHAL
     private var session: MicrophoneSession?
+    /// `start` is still opening its session. Core Audio may call back meanwhile.
+    private var starting = false
     private var monitor: Task<Void, Never>?
     /// The input a session replaced, kept until it is selected again.
     private var replacedInput: String?
@@ -33,6 +35,8 @@ final class MicrophoneOutput {
     func start(useAsDefault: Bool) throws {
         if stop() { replacedInput = nil }
         guard let device = hal.microphone() else { throw MicrophoneError.unavailable }
+        starting = true
+        defer { starting = false }
         let next = try MicrophoneSession(hal: hal, device: device, useAsDefault: useAsDefault)
         session = next
         replacedInput = next.previousUID ?? replacedInput
@@ -50,9 +54,10 @@ final class MicrophoneOutput {
     }
 
     /// Opens and closes one session without audio or a change of input. nil when
-    /// the driver is missing or this instance is already sharing.
+    /// the driver is missing or this instance is sharing. It knows only its own
+    /// session, so call it on the instance that also carries the viewer's audio.
     func probe() -> OSStatus? {
-        guard session == nil, let device = hal.microphone() else { return nil }
+        guard session == nil, !starting, let device = hal.microphone() else { return nil }
         do {
             try MicrophoneSession(hal: hal, device: device, useAsDefault: false).close()
             return noErr

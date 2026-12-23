@@ -14,10 +14,10 @@ final class HostFileTransfers {
     private var pairing: AnyCancellable?
 
     init(defaults: UserDefaults = .standard, journal: URL? = nil, finder: (any FileSelectionSource)? = nil,
-         windows: (any JobWindowSource)? = nil, now: @escaping () -> Date = { Date() }) {
+         outbox: FileOutbox = FileOutbox(), windows: (any JobWindowSource)? = nil, now: @escaping () -> Date = { Date() }) {
         inbox = FileInboxFeature(defaults: defaults, journal: journal ?? URL.applicationSupportDirectory
             .appending(path: "FastPort Host/saved-files.json"))
-        fetch = FileFetchFeature(finder: finder ?? FinderSelection(), defaults: defaults)
+        fetch = FileFetchFeature(finder: finder ?? FinderSelection(), defaults: defaults, outbox: outbox)
         jobs = SharedJobFeature(fetch: fetch, windows: windows ?? AccessibilityWindows(), now: now)
     }
 

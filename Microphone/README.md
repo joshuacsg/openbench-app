@@ -6,7 +6,7 @@ Optional macOS 14+ CoreAudio HAL plug-in. It publishes one input named **FastPor
 
 Both macOS host targets compile `Host/MicrophoneOutput.swift`. The driver is built separately. No driver artifact is needed to build or run the app.
 
-Keep one `MicrophoneOutput()` on the main actor. Check `isInstalled` for availability, then call `try output.start(useAsDefault: false)` on explicit enable. Pass `true` only for a separate user choice to change the Mac's default input. Feed `output.push(pcm)` in order at capture cadence (raw mono 24 kHz signed little-endian Int16, 1–2,400 samples per call). Call `output.stop()` on disable, disconnect, and before quitting. Use `onDeviceLost` to turn off the UI and upstream sender. A lost session requires a new start.
+Keep one `MicrophoneOutput()` on the main actor. In the app that is `HostCompanion.output`, and **Test driver** uses the same one, because `probe()` steps aside only for a session of its own instance. Check `isInstalled` for availability, then call `try output.start(useAsDefault: false)` on explicit enable. Pass `true` only for a separate user choice to change the Mac's default input. Feed `output.push(pcm)` in order at capture cadence (raw mono 24 kHz signed little-endian Int16, 1–2,400 samples per call). Call `output.stop()` on disable, disconnect, and before quitting. Use `onDeviceLost` to turn off the UI and upstream sender. A lost session requires a new start.
 
 Stop restores the prior input by UID only if FastPort is still selected and the original device is available. Restoration is best effort. After a crash, reselect the original input manually if needed.
 

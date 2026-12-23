@@ -260,7 +260,8 @@ final class FileSaver: ObservableObject {
         case .notSaved:
             set(id, .failed(reason))
             // The Mac withdrew or lost the folder. The next offer could reach a different one.
-            if sending, reason == .off || reason == .folder { failWaiting(reason) }
+            // Its owner pressing Stop means the rest of the files too.
+            if sending, reason == .off || reason == .folder || reason == .stopped { failWaiting(reason) }
             announce?(String(localized: "\(entry.name) was not saved."))
         case .unknown:
             set(id, .unknown)

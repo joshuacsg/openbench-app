@@ -51,6 +51,14 @@ struct HostSharingView: View {
             active(.clipboard, "Sharing new text copies", "doc.on.clipboard")
         case .item(.display):
             active(.display, "Temporary display in use", "display.2", stop: "Remove")
+        case .item(.cover):
+            active(.cover, "This Mac’s screens are covered", "moon.fill", stop: "Restore screens")
+        case .item(.fileToMac):
+            active(.fileToMac, "Receiving a file from the viewer", "arrow.down.doc")
+        case .item(.fileFromMac):
+            active(.fileFromMac, "Sending a file to the viewer", "arrow.up.doc")
+        case .item(.job):
+            active(.job, "Sharing a job’s output", "doc.badge.clock", stop: "Stop sharing")
         case .item(.screen): EmptyView()
         }
     }
@@ -119,6 +127,10 @@ struct HostSharingView: View {
         case .microphone: outcome == .restored ? "Microphone: previous input restored" : "Microphone: off"
         case .clipboard: "Clipboard sharing: off"
         case .display: "Temporary display: removed"
+        case .cover: "Screen covers: removed"
+        case .fileToMac: "File from viewer: transfer ended"
+        case .fileFromMac: "File to viewer: transfer ended"
+        case .job: "Shared job: not available while Stream is off"
         }
     }
 
@@ -129,6 +141,9 @@ struct HostSharingView: View {
         case .microphone: "Check this: choose your input in Sound settings."
         case .clipboard: "Check this: turn off Stream to stop sharing copies."
         case .display: "Check this: look for an extra display in Displays settings."
+        case .cover: "Check this: quit FastPort Host to remove the screen covers."
+        case .fileToMac, .fileFromMac: "Check this: quit FastPort Host to end the file transfer."
+        case .job: "Check this: stop sharing the job’s output in this menu."
         }
     }
 }
