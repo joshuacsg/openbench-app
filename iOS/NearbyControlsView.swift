@@ -21,6 +21,8 @@ final class NearbyControlsPicker: ObservableObject {
     @Published private(set) var phase = Phase.idle
     /// Where the last lookup was, so the list can stay out of its way.
     @Published private(set) var target: CGPoint?
+    /// Where the found controls and their numbers are, in window coordinates.
+    @Published var found: CGRect?
 
     private var send: ((Message.Request) -> Bool)?
     private var displayID: UInt32 = 0
@@ -75,6 +77,7 @@ final class NearbyControlsPicker: ObservableObject {
         timeout?.cancel()
         request = nil
         target = nil
+        found = nil
         phase = .idle
     }
 
@@ -229,7 +232,15 @@ struct NearbyControlsLayer: View {
                         let point = viewport.canvasPoint(value.location)
                         picker.tap(CGPoint(x: point.x / viewport.canvas.width, y: point.y / viewport.canvas.height))
                     })
-                if case .listed(let list) = picker.phase { numbers(list.items) }
+                if case .listed(let list) = picker.phase {
+                    numbers(list.items)
+                    GeometryReader { space in
+                        let taken = taken(by: list.items).offsetBy(dx: space.frame(in: .global).minX,
+                                                                   dy: space.frame(in: .global).minY)
+                        Color.clear.onChange(of: taken, initial: true) { picker.found = list.items.isEmpty ? nil : taken }
+                    }
+                    .allowsHitTesting(false)
+                }
             }
             .clipped()
             // The list says the same with full names.
@@ -244,6 +255,14 @@ struct NearbyControlsLayer: View {
         let origin = viewport.viewPoint(CGPoint(x: item.x * canvas.width, y: item.y * canvas.height))
         return CGRect(x: origin.x, y: origin.y, width: item.w * canvas.width * viewport.scale,
                       height: item.h * canvas.height * viewport.scale)
+    }
+
+    private func taken(by items: [NearbyControlsMessage.Item]) -> CGRect {
+        let frames = items.map(frame), half = NearbyBadges.size / 2
+        return NearbyBadges.centers(for: frames, in: viewport.bounds).reduce(frames.reduce(CGRect.null) { $0.union($1) }) {
+            $0.union(CGRect(x: $1.x - half, y: $1.y - half, width: half * 2, height: half * 2))
+        }
+        .intersection(viewport.bounds)
     }
 
     private func numbers(_ items: [NearbyControlsMessage.Item]) -> some View {
@@ -276,8 +295,14 @@ struct NearbyControlsLayer: View {
 struct NearbyControlsPanel: View {
     @ObservedObject var picker: NearbyControlsPicker
     let displayID: UInt32?
+    /// How tall the panel can be without covering the controls it lists.
+    let room: CGFloat
     let aim: () -> Void
     @AccessibilityFocusState private var first: Bool
+    @State private var rowsHeight: CGFloat = 0
+    @State private var restHeight: CGFloat = 0
+
+    private var listHeight: CGFloat { min(rowsHeight, max(110, min(300, room - restHeight))) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -303,7 +328,11 @@ struct NearbyControlsPanel: View {
         .padding(16)
         .frame(maxWidth: 460, alignment: .leading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .keepsTouches()
         .padding(12)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            if case .listed(let list) = picker.phase, !list.items.isEmpty { restHeight = height - listHeight }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, picker.cancel)
     }
@@ -323,11 +352,12 @@ struct NearbyControlsPanel: View {
         if list.items.isEmpty {
             Text("No named controls found here.").font(.headline)
         } else {
-            ViewThatFits(in: .vertical) {
-                rows(list.items)
-                ScrollView { rows(list.items) }
+            // Two rows at least, or nobody sees that there is a list.
+            ScrollView {
+                rows(list.items).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowsHeight = $0 }
             }
-            .frame(maxHeight: 300)
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: listHeight)
         }
         if list.unlisted > 0 {
             Text("Controls without a short name, not listed: \(list.unlisted)")
@@ -358,7 +388,8 @@ struct NearbyControlsPanel: View {
 }
 
 /// Toolbar entries. Each one is absent unless the paired Mac offers it.
-struct MacAccessButton: View {
+/// Equatable for the reason given at SendToMacMenu.
+struct MacAccessButton: View, Equatable {
     let item: ViewerToolbarItem
     @ObservedObject var companion: ViewerCompanion
     @ObservedObject var controls: NearbyControlsPicker
@@ -366,6 +397,11 @@ struct MacAccessButton: View {
     let displayID: UInt32?
     /// Releases anything held on the Mac before the picture is covered.
     let prepare: () -> Void
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.item == b.item && a.displayID == b.displayID && a.companion === b.companion
+            && a.controls === b.controls && a.selection === b.selection
+    }
 
     var body: some View {
         if item == .adjustSelection, companion.supports(TextSelectionMessage.feature), companion.status.accessibility,
@@ -410,7 +446,7 @@ struct MacAccessButton: View {
 }
 
 /// At most one panel. It moves to the top when the lookup was in the lower half
-/// of the picture.
+/// of the picture, or when the controls found there leave it no room below.
 struct MacAccessPanels: ViewModifier {
     @ObservedObject var controls: NearbyControlsPicker
     @ObservedObject var selection: SelectionAdjuster
@@ -421,21 +457,32 @@ struct MacAccessPanels: ViewModifier {
     let aim: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    func body(content: Content) -> some View {
+    private func place(in area: CGRect) -> (high: Bool, room: CGFloat) {
         let high = controls.phase != .idle && (controls.target?.y ?? 0) > 0.5
-        content.overlay(alignment: high ? .top : .bottom) {
-            Group {
-                if !allowed {
-                    EmptyView()
-                } else if controls.phase != .idle {
-                    NearbyControlsPanel(picker: controls, displayID: displayID, aim: aim)
-                } else if selection.isOpen {
-                    SelectionPanel(model: selection)
+        guard let found = controls.found else { return (high, .infinity) }
+        let above = found.minY - area.minY - topInset, below = area.maxY - found.maxY
+        let wanted = high ? above : below, other = high ? below : above
+        return wanted < 250 && other > wanted ? (!high, other) : (high, wanted)
+    }
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            GeometryReader { space in
+                let (high, room) = place(in: space.frame(in: .global))
+                Group {
+                    if !allowed {
+                        EmptyView()
+                    } else if controls.phase != .idle {
+                        NearbyControlsPanel(picker: controls, displayID: displayID, room: room, aim: aim)
+                    } else if selection.isOpen {
+                        SelectionPanel(model: selection)
+                    }
                 }
+                .keepsClear()
+                .padding(.top, high ? topInset : 0)
+                .transition(reduceMotion ? .opacity : .move(edge: high ? .top : .bottom).combined(with: .opacity))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: high ? .top : .bottom)
             }
-            .keepsClear()
-            .padding(.top, high ? topInset : 0)
-            .transition(reduceMotion ? .opacity : .move(edge: high ? .top : .bottom).combined(with: .opacity))
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: controls.phase != .idle || selection.isOpen)
         .onChange(of: allowed) {

@@ -7,4 +7,5 @@ iOS/TouchInputManager.swift
 iOS/OneHandControls.swift
 iOS/ViewerInputDeck.swift
 Shared/Views/MinimapView.swift
+Shared/Views/OverlaySpace.swift
 Tests/ThumbControlTests.swift

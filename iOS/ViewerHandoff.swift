@@ -357,6 +357,7 @@ private struct HandoffCard<Content: View>: View {
             .padding(14)
             .frame(maxWidth: 420, alignment: .leading)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            .keepsTouches()
             .environment(\.colorScheme, .dark)
             .padding(.horizontal, 12)
             .accessibilityElement(children: .contain)

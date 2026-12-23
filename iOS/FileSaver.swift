@@ -387,7 +387,7 @@ struct FileSavePanel: View {
         .padding(saver.visible.isEmpty && !offered ? 0 : 12)
         .background {
             if !saver.visible.isEmpty || offered {
-                RoundedRectangle(cornerRadius: 20).fill(.regularMaterial)
+                RoundedRectangle(cornerRadius: 20).fill(.regularMaterial).keepsTouches()
             }
         }
         .environment(\.colorScheme, .dark)
@@ -407,7 +407,14 @@ struct FileSavePanel: View {
     }
 
     private var rows: some View {
-        VStack(alignment: .leading, spacing: 10) { ForEach(saver.visible) { row($0) } }
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(saver.visible) { entry in
+                FileSaveRow(saver: saver, entry: entry, connected: connected) {
+                    guard !saver.retry(entry.id, metered: metered) else { return }
+                    (retrying, confirming) = (entry.id, true)
+                }
+            }
+        }
     }
 
     private var offer: some View {
@@ -435,25 +442,33 @@ struct FileSavePanel: View {
             (item.id, item.blob.filename.isEmpty ? item.displayName + ".png" : item.blob.filename, item.blob.data)
         })
     }
+}
 
-    private func row(_ entry: FileSaver.Entry) -> some View {
+/// One file's progress or result, with what the person can do about it.
+struct FileSaveRow: View {
+    @ObservedObject var saver: FileSaver
+    let entry: FileSaver.Entry
+    let connected: Bool
+    let retry: () -> Void
+
+    var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            symbol(entry.state)
+            symbol
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.name).font(.subheadline.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                Text(detail(entry)).font(.footnote).foregroundStyle(.secondary)
+                Text(detail).font(.footnote).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            actions(entry)
+            actions
         }
         .buttonStyle(.bordered)
         .controlSize(.small)
     }
 
-    @ViewBuilder private func symbol(_ state: FileSaver.Entry.State) -> some View {
-        switch state {
+    @ViewBuilder private var symbol: some View {
+        switch entry.state {
         case .waiting, .sending, .checking: ProgressView().controlSize(.small)
         case .saved: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
         case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(.red).accessibilityHidden(true)
@@ -461,7 +476,7 @@ struct FileSavePanel: View {
         }
     }
 
-    private func detail(_ entry: FileSaver.Entry) -> String {
+    private var detail: String {
         switch entry.state {
         case .waiting: return String(localized: "Waiting…")
         case .sending(let percent):
@@ -473,28 +488,22 @@ struct FileSavePanel: View {
         }
     }
 
-    @ViewBuilder private func actions(_ entry: FileSaver.Entry) -> some View {
+    @ViewBuilder private var actions: some View {
         switch entry.state {
         case .waiting, .checking: EmptyView()
         case .sending(let percent):
             if percent < 100 { Button("Stop") { saver.stop() } }
-        case .saved: close(entry)
+        case .saved: close
         case .unknown:
             Button("Check") { saver.check(entry.id) }.disabled(!connected)
-            close(entry)
+            close
         case .failed:
-            if saver.canRetry(entry) {
-                Button("Try again") {
-                    guard !saver.retry(entry.id, metered: metered) else { return }
-                    (retrying, confirming) = (entry.id, true)
-                }
-                .disabled(saver.busy)
-            }
-            close(entry)
+            if saver.canRetry(entry) { Button("Try again", action: retry).disabled(saver.busy) }
+            close
         }
     }
 
-    private func close(_ entry: FileSaver.Entry) -> some View {
+    private var close: some View {
         Button { saver.dismiss(entry.id) } label: { Image(systemName: "xmark") }
             .accessibilityLabel("Dismiss \(entry.name)")
     }

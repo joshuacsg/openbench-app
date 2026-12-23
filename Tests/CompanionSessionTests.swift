@@ -2086,9 +2086,11 @@ private final class CompanionSessionTests {
                 try await wait("audio after \(cause)") { viewer.status.listening }
                 _ = viewer.resumeListening()
                 try await Task.sleep(for: .milliseconds(60))
-                try check(sent() == [.listen(enabled: true, quiet: quiet)] && viewer.status.quiet == quiet &&
+                // On a busy Mac the file features may greet each other only now.
+                let asked = sent().filter { if case .feature = $0 { false } else { true } }
+                try check(asked == [.listen(enabled: true, quiet: quiet)] && viewer.status.quiet == quiet &&
                           viewer.device.starts == starts && !viewer.sharingMicrophone && !viewer.status.microphone,
-                          "\(cause), quiet \(quiet): \(sent())")
+                          "\(cause), quiet \(quiet): \(asked)")
             }
         }
 

@@ -528,6 +528,7 @@ private struct NudgePad: View {
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(.white)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .keepsTouches()
         .accessibilityElement(children: .contain)
     }
 

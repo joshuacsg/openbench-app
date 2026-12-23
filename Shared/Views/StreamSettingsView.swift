@@ -119,14 +119,23 @@ public struct StreamSettingsView: View {
                 }
             }
         } label: {
+            #if os(iOS)
+            Image(systemName: "gearshape").font(.caption).foregroundStyle(.white)
+            #else
             Image(systemName: "gearshape")
                 .font(.caption)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background(.ultraThinMaterial, in: Capsule())
                 .foregroundStyle(.white.opacity(0.85))
+            #endif
         }
+        #if os(iOS)
+        .menuStyle(.button)
+        .buttonStyle(GlassButtonStyle())
+        #else
         .menuStyle(.borderlessButton)
+        #endif
         .accessibilityLabel("Settings")
         #if os(iOS)
         .sheet(isPresented: $practicing) {

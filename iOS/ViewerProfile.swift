@@ -189,6 +189,14 @@ struct ViewerPreferences: View {
                 }
                 Section {
                     Button("Reset controls", role: .destructive) { confirmReset = true }
+                        .confirmationDialog("Reset controls for this Mac?", isPresented: $confirmReset, titleVisibility: .visible) {
+                            Button("Reset", role: .destructive) {
+                                profile = ViewerProfile()
+                                watchPreviewEnabled = false
+                            }
+                        } message: {
+                            Text("This also restores the toolbar.")
+                        }
                 } footer: {
                     Text("These preferences apply to \(hostName) on this device.")
                 }
@@ -197,14 +205,6 @@ struct ViewerPreferences: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-            .confirmationDialog("Reset controls for this Mac?", isPresented: $confirmReset) {
-                Button("Reset", role: .destructive) {
-                    profile = ViewerProfile()
-                    watchPreviewEnabled = false
-                }
-            } message: {
-                Text("This also restores the toolbar.")
             }
         }
     }

@@ -43,6 +43,12 @@ struct DictationHistoryView: View {
                         }
                         .buttonStyle(.plain)
                         .privacySensitive()
+                        .confirmationDialog("Replace your draft?", isPresented: Binding(
+                            get: { replacement?.id == entry.id }, set: { if !$0 { replacement = nil } }),
+                            titleVisibility: .visible) {
+                            Button("Replace", role: .destructive) { use(entry) }
+                            Button("Cancel", role: .cancel) {}
+                        }
                     }
                     .onDelete { offsets in history.remove(Set(offsets.map { results[$0].id })) }
                 } footer: {
@@ -64,12 +70,6 @@ struct DictationHistoryView: View {
             .navigationTitle("Dictation history")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .confirmationDialog("Replace your draft?", isPresented: Binding(
-                get: { replacement != nil }, set: { if !$0 { replacement = nil } }),
-                titleVisibility: .visible, presenting: replacement) { entry in
-                Button("Replace", role: .destructive) { use(entry) }
-                Button("Cancel", role: .cancel) {}
-            }
             .onAppear { history.refresh() }
             .onReceive(NotificationCenter.default.publisher(
                 for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in history.refresh() }

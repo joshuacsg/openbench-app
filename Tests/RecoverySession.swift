@@ -8,6 +8,7 @@ private enum RecoveryTests {
         try await StreamSession().exerciseReceiveReplacement()
         try await StreamSession().exerciseDecoderReplacement()
         try await StreamSession().exerciseHoldAcrossReconnect()
+        try await StreamSession().exerciseExpectedRestart()
         try await StreamSession().exerciseMonitorHold()
         try await StreamSession().exerciseMonitorFollowsViewer()
         try await StreamSession().exerciseAttachmentLifecycle()
@@ -560,6 +561,80 @@ private extension StreamSession {
         controller.monitorSceneDidDisconnect()
         next.disconnect()
         print("Passed the monitor following its viewer: moved away, View only, and nothing left for the next one")
+    }
+
+    /// A new temporary display restarts the Mac's engine. The viewer asked for
+    /// it, so it dials the new one early and needs no Resume.
+    func exerciseExpectedRestart() async throws {
+        persistsStreamSettings = false
+        func wait(_ what: String, _ condition: () -> Bool) async throws {
+            for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(30)) }
+            precondition(condition(), what)
+        }
+        func open() async throws {
+            handleState(.ready, on: pixelConnection!)
+            showTestPicture()
+            try await wait("A presented picture did not open input") { acceptsNewInput }
+        }
+        // Start when I connect asks before the first picture, or even earlier.
+        connect(host: "127.0.0.1", port: 9000)
+        expectRestart(within: 8)
+        let early = pixelConnection!
+        handleState(.ready, on: early)
+        showTestPicture()
+        try await Task.sleep(for: .milliseconds(200))
+        precondition(hasVideoFrame && !acceptsNewInput && inputHold == nil, "The old engine's picture opened input")
+        try await wait("The new engine was not dialed") { pixelConnection !== early && pixelConnection != nil }
+        try await open()
+
+        // The Mac refused. The old picture has to prove itself again.
+        precondition(sendViewerInput(.mouseButton(button: 0, pressed: true)))
+        sentControls = []
+        expectRestart(within: 8)
+        precondition(!acceptsNewInput && inputHold == nil && !acceptsViewerInput(.textInput(text: "test")))
+        precondition(sentControls.contains { if case .mouseButton(0, false) = $0 { true } else { false } },
+                     "A held button was not released before the restart")
+        cancelExpectedRestart()
+        precondition(restartDeadline == nil && !acceptsNewInput && state == .connected)
+        showTestPicture()
+        try await wait("A refused resize kept input closed") { acceptsNewInput }
+
+        // An engine that answers wasn't restarted, so nothing is dialed again.
+        let original = pixelConnection!
+        expectRestart(within: 8)
+        for nonce in 1...8 {
+            precondition(inject(#"{"Pong":{"nonce":\#(nonce)}}"#, on: original))
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        precondition(pixelConnection === original && state == .connected && inputHold == nil && !acceptsNewInput)
+
+        // Silence is the restart.
+        let silent = ProcessInfo.processInfo.systemUptime
+        try await wait("The new engine was not dialed") { pixelConnection !== original }
+        precondition(ProcessInfo.processInfo.systemUptime - silent < 2.5, "Waited for the whole liveness limit")
+        try await wait("The new engine was not dialed") { pixelConnection != nil }
+        precondition(inputHold == nil && !acceptsNewInput && restartDeadline == nil)
+        try await open()
+        precondition(inputHold == nil, "A restart this viewer asked for needed Resume")
+
+        // Nothing restarted in time, so the picture has to prove itself again.
+        let kept = pixelConnection!
+        expectRestart(within: 8)
+        expectRestart(within: 0.3)
+        for nonce in 1...4 {
+            precondition(inject(#"{"Pong":{"nonce":\#(nonce)}}"#, on: kept))
+            try await Task.sleep(for: .milliseconds(150))
+        }
+        precondition(restartDeadline == nil && pixelConnection === kept)
+        showTestPicture()
+        try await wait("A display that was already there kept input closed") { acceptsNewInput }
+
+        // It never ends a hold that is already on screen.
+        try await wait("A dead picture did not stop input") { freshness.input(at: ProcessInfo.processInfo.systemUptime); return inputHold == .waiting }
+        expectRestart(within: 8)
+        precondition(restartDeadline == nil && inputHold == .waiting)
+        disconnect()
+        print("Passed a restart this viewer asked for")
     }
 
     func showTestPicture() {

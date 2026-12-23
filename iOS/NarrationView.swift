@@ -20,6 +20,44 @@ extension NarrationTake: Transferable {
     }
 }
 
+/// The Mac that takes can be saved to. The recorder outlives a session, so
+/// there is none while no Mac is connected.
+@MainActor
+final class TakeDestination: ObservableObject {
+    static let shared = TakeDestination()
+
+    struct Mac {
+        let name: String
+        let saver: FileSaver
+        let metered: () -> Bool
+    }
+
+    @Published var mac: Mac?
+    /// What the results of a take's saves are filed under.
+    private var items: [URL: UUID] = [:]
+
+    func item(for take: NarrationTake) -> UUID {
+        if let known = items[take.url] { return known }
+        let item = UUID()
+        items[take.url] = item
+        return item
+    }
+
+    /// Sends a WAV copy with a receipt, like any file from the tray. False when it couldn't be read.
+    func save(_ take: NarrationTake) async -> Bool {
+        guard let saver = mac?.saver else { return false }
+        let copy = try? await Task.detached(priority: .userInitiated) {
+            let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).wav")
+            defer { try? FileManager.default.removeItem(at: file) }
+            try take.exportWAV(to: file)
+            return try Data(contentsOf: file)
+        }.value
+        guard let copy else { return false }
+        saver.save([(item(for: take), take.fileName, copy)])
+        return true
+    }
+}
+
 /// Floats over the stream and the host list, so Stop stays in reach when the
 /// controls are collapsed or the session has closed.
 struct NarrationOverlay: ViewModifier {
@@ -65,6 +103,7 @@ struct NarrationPanel: View {
         .padding(14)
         .frame(maxWidth: 420, alignment: .leading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .keepsTouches()
         .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
         .environment(\.colorScheme, .dark)
         .foregroundStyle(.white)
@@ -137,16 +176,16 @@ struct NarrationPanel: View {
                 VStack(alignment: .leading) { reviewButtons(take) }
             }
         }
-        .confirmationDialog("Discard this take?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
-            Button("Discard", role: .destructive) { recorder.delete(take) }
-            Button("Cancel", role: .cancel) {}
-        }
     }
 
     @ViewBuilder private func reviewButtons(_ take: NarrationTake) -> some View {
         PlayTakeButton(recorder: recorder, take: take).buttonStyle(.bordered)
         Button("Keep") { recorder.keep() }.buttonStyle(.borderedProminent)
         Button("Discard", role: .destructive) { confirmingDiscard = true }.buttonStyle(.bordered)
+            .confirmationDialog("Discard this take?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
+                Button("Discard", role: .destructive) { recorder.delete(take) }
+                Button("Cancel", role: .cancel) {}
+            }
     }
 }
 
@@ -164,6 +203,7 @@ private struct PlayTakeButton: View {
 
 struct NarrationTakesView: View {
     @ObservedObject private var recorder = NarrationRecorder.shared
+    @ObservedObject private var destination = TakeDestination.shared
     @State private var deleting: NarrationTake?
 
     var body: some View {
@@ -183,10 +223,16 @@ struct NarrationTakesView: View {
                         ShareLink(item: take, preview: SharePreview(take.fileName))
                         Spacer()
                         Button(role: .destructive) { deleting = take } label: { Label("Remove", systemImage: "trash") }
+                            .confirmationDialog("Discard this take?", isPresented: Binding(
+                                get: { deleting?.id == take.id }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+                                Button("Discard", role: .destructive) { recorder.delete(take) }
+                                Button("Cancel", role: .cancel) {}
+                            }
                     }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .frame(minHeight: 44)
+                    if let mac = destination.mac { SaveTakeRow(saver: mac.saver, mac: mac, take: take) }
                 }
             }
         }
@@ -197,10 +243,71 @@ struct NarrationTakesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { recorder.refresh() }
         .onDisappear { recorder.stopPlaying() }
-        .confirmationDialog("Discard this take?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible, presenting: deleting) { take in
-            Button("Discard", role: .destructive) { recorder.delete(take) }
+    }
+}
+
+/// Shown only while the paired Mac has a folder for files from this device.
+private struct SaveTakeRow: View {
+    @ObservedObject var saver: FileSaver
+    let mac: TakeDestination.Mac
+    let take: NarrationTake
+    @State private var confirming = false
+    @State private var reading = false
+    @State private var unreadable = false
+
+    private var entry: FileSaver.Entry? {
+        let item = TakeDestination.shared.item(for: take)
+        return saver.visible.last { $0.item == item }
+    }
+    private var tooLarge: Bool { Int64(take.bytes) > FileTransfer.saveLimit }
+
+    var body: some View {
+        if let entry {
+            FileSaveRow(saver: saver, entry: entry, connected: saver.folder != nil) {
+                if !saver.retry(entry.id, metered: mac.metered()) { confirming = true }
+            }
+            .modifier(MeteredQuestion(isPresented: $confirming) { _ = saver.retry(entry.id, metered: false) })
+        } else if let folder = saver.folder {
+            VStack(alignment: .leading, spacing: 6) {
+                Button {
+                    if mac.metered() { confirming = true } else { save() }
+                } label: {
+                    Label("Save to Mac", systemImage: "tray.and.arrow.down").frame(minHeight: 32)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!saver.usable || saver.busy || reading || tooLarge)
+                .modifier(MeteredQuestion(isPresented: $confirming, send: save))
+                Group {
+                    if tooLarge { Text("This take is over 50 MiB, too large to save to the Mac. Share it instead.") }
+                    else if unreadable { Text("This take couldn’t be read.") }
+                    else if saver.usable { Text("Saves to \(folder) on \(mac.name).") }
+                    else { Text("The Mac can’t write to its chosen folder.") }
+                }
+                .font(.footnote).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func save() {
+        reading = true
+        Task {
+            unreadable = await !TakeDestination.shared.save(take)
+            reading = false
+        }
+    }
+}
+
+private struct MeteredQuestion: ViewModifier {
+    @Binding var isPresented: Bool
+    let send: () -> Void
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Send over cellular?", isPresented: $isPresented, titleVisibility: .visible) {
+            Button("Send anyway", action: send)
             Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("You're on a metered connection — this may use significant data.")
         }
     }
 }

@@ -479,7 +479,11 @@ private struct CommandPalette: View {
         inlineDraft = nil
     }
 
-    private var palette: some View {
+    @ViewBuilder private var palette: some View {
+        if let menuSearch { sheet.modifier(MenuRunQuestion(search: menuSearch, app: appTitle)) } else { sheet }
+    }
+
+    private var sheet: some View {
         NavigationStack {
             List {
                 if session.inputHold != nil {
@@ -547,7 +551,7 @@ private struct CommandPalette: View {
                 else { Text("Suggested for \(appTitle)") }
             }
         }
-        if automatic {
+        if automatic && (query.isEmpty || !menu.isEmpty) {
             Section {
                 ForEach(menu, id: \.self) { row($0, scope: nil) }
                 if context.menu.isEmpty {
@@ -707,7 +711,8 @@ private struct ShortcutEditor: View {
                 } footer: {
                     if duplicate { Text("Already pinned here.") }
                     else if draft.name.count > 60 { Text("Use up to 60 characters.") }
-                    else { Text("Choose a key and at least one modifier for each step.") }
+                    else if !draft.steps.allSatisfy(\.valid) { Text("Choose a key and at least one modifier for each step.") }
+                    else if !draft.item.valid { Text("Enter a name to save this shortcut.") }
                 }
                 recorder
                 if recording.recorder == nil {
@@ -776,6 +781,7 @@ private struct ShortcutEditor: View {
                     .font(.title3.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 32)
                     .background { ShortcutCapture(recording: recording) }
+                    .listRowSeparator(.hidden)
                     .accessibilityLabel(Text(verbatim: recorded(recorder, spoken: true)))
                 if recording.last == .needsModifier {
                     Text("Hold Command, Option, Control or Shift with a key.").font(.footnote)

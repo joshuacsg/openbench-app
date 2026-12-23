@@ -111,6 +111,9 @@ final class ViewerCompanion: ObservableObject {
     /// What the paired Mac says about the certificate on the video connection.
     var onIdentity: ((_ verdict: HostIdentity.Verdict, _ fingerprint: String) -> Void)?
     var onForget: (() -> Void)?
+    /// The Mac was asked to change the temporary display, which restarts its
+    /// stream within so many seconds. Nil when it refused.
+    var onRestart: ((_ limit: TimeInterval?) -> Void)?
     var verifiedHosts = VerifiedHosts.shared
     private var verifying: Task<Void, Never>?
     private var answering: Task<Void, Never>?
@@ -495,6 +498,7 @@ final class ViewerCompanion: ObservableObject {
         resizing = true
         displayChanged = .now
         link.send(.resize(longEdge: request.longEdge, aspect: request.aspect))
+        onRestart?(8)
         return true
     }
 
@@ -510,6 +514,7 @@ final class ViewerCompanion: ObservableObject {
         resizing = true
         displayChanged = .now
         link?.send(.restore)
+        onRestart?(8)
     }
 
     func setListening(_ enabled: Bool, quiet: Bool) {
@@ -681,6 +686,8 @@ final class ViewerCompanion: ObservableObject {
             if value.bundleID != status.bundleID { menuPaths = [] }
             // A status sent just before a start arrives still says no display.
             if value.displayID == nil, !ready || !resizing || status.displayID != nil { appliedRequest = nil }
+            // The display is ready. The restart follows at once.
+            if resizing { onRestart?(2) }
             resizing = false
             status = value
             let attached = state != .ready
@@ -747,6 +754,7 @@ final class ViewerCompanion: ObservableObject {
             appliedRequest = replacedRequest
             displayChanged = nil
             show(String(localized: "The Mac couldn’t create the temporary display."))
+            onRestart?(nil)
         case .audioUnavailable:
             // Hosts before audio-stop use this for every failure, so without
             // a report there is no reason to blame a permission.
@@ -764,7 +772,17 @@ final class ViewerCompanion: ObservableObject {
     func show(_ text: String) {
         notice = text
         UIAccessibility.post(notification: .announcement, argument: text)
+        expireNotice()
+    }
+
+    /// The hold card hides notices. One that is up or arrives meanwhile gets its time afterwards.
+    var keepsNotice = false {
+        didSet { if keepsNotice != oldValue, notice != nil { expireNotice() } }
+    }
+
+    private func expireNotice() {
         issueTimer?.cancel()
+        guard !keepsNotice else { return }
         issueTimer = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(6)) } catch { return }
             self?.notice = nil

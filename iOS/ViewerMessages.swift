@@ -59,6 +59,7 @@ struct ViewerMessages<Top: View>: ViewModifier {
                     }
                 }
             }
+            .onChange(of: scene.held, initial: true) { _, held in companion.keepsNotice = held }
             // Here, because a message can move or make room without being new.
             .onChange(of: clipboardUndo.offer) { _, offer in
                 guard offer != nil else { return }

@@ -637,7 +637,7 @@ private struct ConnectionFeedback: View {
         case .connecting: Button("Cancel", action: close).buttonStyle(.bordered)
         case .unverified:
             VStack {
-                HStack {
+                SideBySide {
                     Button("Close", action: close).buttonStyle(.bordered)
                     Button("Try again", action: verifyAgain).buttonStyle(.borderedProminent)
                 }
@@ -645,12 +645,24 @@ private struct ConnectionFeedback: View {
                     .buttonStyle(.borderless)
             }
         default:
-            HStack {
+            SideBySide {
                 Button("Close", action: close).buttonStyle(.bordered)
                 if session.canRetry && phase != .checking && (phase != .waiting || waiting) {
                     Button("Retry now") { session.retryNow() }.buttonStyle(.borderedProminent)
                 }
             }
+        }
+    }
+}
+
+/// Buttons in a row, or above each other when a large text size would break their words.
+private struct SideBySide<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack { content.fixedSize() }
+            VStack { content }
         }
     }
 }
@@ -1353,6 +1365,11 @@ struct StreamView: View {
                 session?.identify(verdict, for: fingerprint)
             }
             companion.onForget = { [weak session] in session?.forgetIdentity() }
+            companion.onRestart = { [weak session, weak external] limit in
+                for shown in [session, external?.monitorSession].compactMap({ $0 }) {
+                    if let limit { shown.expectRestart(within: limit) } else { shown.cancelExpectedRestart() }
+                }
+            }
 #endif
             session.connect(endpoint: host.endpoint, hostName: host.name, penPort: host.penPort)
 
@@ -1413,13 +1430,17 @@ struct StreamView: View {
 #else
             let suggest: (String) -> Void = { _ in }
 #endif
+            let nickname = host.nickname
             session.onTailscaleAddress = { tsIP in
                 suggest(tsIP)
-                SavedHostsStore.shared.add(
+                let store = SavedHostsStore.shared
+                let known = store.hosts.first { $0.host == tsIP && $0.pixelPort == pixelPort }
+                store.add(
                     name: hostName,
                     host: tsIP,
                     pixelPort: pixelPort,
-                    penPort: penPort
+                    penPort: penPort,
+                    nickname: known?.nickname ?? nickname
                 )
             }
 
@@ -1456,6 +1477,9 @@ struct StreamView: View {
             macLayout.use(companion, input: inputManager)
             session.onPong = { [weak reviewed] _ in reviewed?.hostReplied() }
             macFiles.connect(companion, key: ViewerProfile.key(for: host))
+            TakeDestination.shared.mac = .init(name: host.displayName, saver: macFiles.saver) { [weak session] in
+                session?.isExpensivePath ?? true
+            }
             menuSearch.connect(companion)
             selectionAdjuster.connect(companion)
             nearbyControls.connect(companion)
@@ -1494,6 +1518,8 @@ struct StreamView: View {
             session.onPong = nil
             reviewed.sessionEnded()
             macFiles.disconnect(companion)
+            // The next session may have appeared already.
+            if TakeDestination.shared.mac?.saver === macFiles.saver { TakeDestination.shared.mac = nil }
             macLayout.ended()
             CompanionBridge.shared.removeSession(watchSessionID)
             external.detachPrimary(session)
@@ -1553,12 +1579,6 @@ struct StreamView: View {
         } message: {
             Text("Keep the combined size of attachments below 50 MiB.")
         }
-        .confirmationDialog("Send over cellular?", isPresented: $showPasteCellularConfirm, titleVisibility: .visible) {
-            Button("Send anyway") { dispatchPendingPasteItems() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("You're on a metered connection — this may use significant data.")
-        }
         .overlayPreferenceValue(ClearOfMessages.self) { clear in
             InFreeSpace(clear: clear) {
             VStack(spacing: 8) {
@@ -1579,6 +1599,12 @@ struct StreamView: View {
                     }
                 )
                 .keepsClear()
+                .confirmationDialog("Send over cellular?", isPresented: $showPasteCellularConfirm, titleVisibility: .visible) {
+                    Button("Send anyway") { dispatchPendingPasteItems() }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("You're on a metered connection — this may use significant data.")
+                }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 14)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -1666,6 +1692,7 @@ struct StreamView: View {
         }
         .padding(12)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .keepsTouches()
         .keepsClear()
         .padding()
         .environment(\.colorScheme, .dark)
@@ -2382,7 +2409,7 @@ struct StreamView: View {
                 draftResumed = false
                 showPasteModal = true
             }, paste: handlePasteToHost, stage: stageAttachment, prepareCamera: companion.stopMedia,
-                          fetch: macFiles.request)
+                          fetch: macFiles.request).equatable()
 
         case .shortcuts:
             ViewerCommandBar(hostKey: ViewerProfile.key(for: host),
@@ -2401,6 +2428,7 @@ struct StreamView: View {
                 showKeyboard = false
                 showKeys = false
             }
+            .equatable()
 
         case .narration:
             Button { NarrationRecorder.shared.showsPanel = true } label: {
@@ -2427,12 +2455,13 @@ struct StreamView: View {
         case .nextSpace: hostAction("SpaceRight", item)
         case .missionControl: hostAction("MissionControl", item)
         case .launchpad: hostAction("Launchpad", item)
+        case .spotlight: hostAction("Space", modifiers: 8, item)
         }
     }
 
-    private func hostAction(_ name: String, _ item: ViewerToolbarItem) -> some View {
+    private func hostAction(_ name: String, modifiers: UInt16 = 0, _ item: ViewerToolbarItem) -> some View {
         Button {
-            inputManager.tapHostAction(name)
+            _ = inputManager.tapKey(name, modifiers: modifiers)
         } label: {
             Image(systemName: item.symbol)
                 .font(.caption)

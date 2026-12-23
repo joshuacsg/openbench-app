@@ -6,6 +6,7 @@ enum ViewerToolbarItem: String, CaseIterable {
     case pointerMode, trackpad, macKeys, systemKeyboard, send, shortcuts
     case adjustSelection, nearbyControls, narration
     case overview, previousSpace, nextSpace, missionControl, launchpad
+    case spotlight
 
     /// These act on the picture, which is hidden while a monitor takes input.
     fileprivate var needsPicture: Bool {
@@ -15,14 +16,17 @@ enum ViewerToolbarItem: String, CaseIterable {
     /// No use while the Mac's owner blocks input.
     var actsOnMac: Bool { ![.pointerMode, .overview, .narration].contains(self) }
 
+    /// Offered in the editor, and only there until someone turns it on.
+    fileprivate var startsHidden: Bool { self == .spotlight }
+
     fileprivate var position: Int { Self.allCases.firstIndex(of: self)! }
 }
 
 /// The order and visibility of the toolbar buttons for one Mac.
 struct ToolbarLayout: Equatable {
     // Raw names, so a button saved by a newer build survives a visit to this one.
-    private var shownNames = ViewerToolbarItem.allCases.map(\.rawValue)
-    private var hiddenNames: [String] = []
+    private var shownNames = ViewerToolbarItem.allCases.filter { !$0.startsHidden }.map(\.rawValue)
+    private var hiddenNames = ViewerToolbarItem.allCases.filter(\.startsHidden).map(\.rawValue)
 
     init() {}
 
@@ -32,7 +36,9 @@ struct ToolbarLayout: Equatable {
         var seen = Set<String>()
         shownNames = shown.filter { seen.insert($0).inserted }
         hiddenNames = hidden.filter { seen.insert($0).inserted }
-        for item in ViewerToolbarItem.allCases where !seen.contains(item.rawValue) { insert(item) }
+        for item in ViewerToolbarItem.allCases where !seen.contains(item.rawValue) {
+            if item.startsHidden { hiddenNames.append(item.rawValue) } else { insert(item) }
+        }
     }
 
     var saved: (shown: [String], hidden: [String]) { (shownNames, hiddenNames) }

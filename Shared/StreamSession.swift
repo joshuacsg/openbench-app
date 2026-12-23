@@ -266,6 +266,8 @@ public final class StreamSession: ObservableObject {
     private var lastStylus: StylusSampleData?
     private(set) var keepsHold = false
     private var freshnessTimer: Timer?
+    /// Set while the Mac is about to restart its engine because this viewer asked.
+    private var restartDeadline: TimeInterval?
 
     /// Whether a sheet or another window covers the picture, so it may never
     /// reach the glass. A decoded frame has to do until it is visible again.
@@ -590,7 +592,7 @@ public final class StreamSession: ObservableObject {
                         self.canvasSize = size
                         if !self.hasVideoFrame {
                             self.hasVideoFrame = true
-                            if !self.isBackgrounded {
+                            if !self.isBackgrounded, self.restartDeadline == nil {
                                 self.freshness.begin(at: decoded)
                             }
                         }
@@ -723,11 +725,55 @@ public final class StreamSession: ObservableObject {
             guard let self else { timer.invalidate(); return }
             MainActor.assumeIsolated {
                 guard self.pixelConnection === conn else { return }
-                self.checkFreshness(at: ProcessInfo.processInfo.systemUptime)
+                let now = ProcessInfo.processInfo.systemUptime
+                self.followRestart(at: now)
+                self.checkFreshness(at: now)
             }
         }
         RunLoop.main.add(timer, forMode: .common)
         freshnessTimer = timer
+    }
+
+    /// The Mac restarts its engine to add, resize or remove the temporary
+    /// display. This viewer asked for that, so the gap isn't a frozen picture.
+    /// Input stops at once. The new engine is dialed as soon as the old one is
+    /// silent, and its first current picture opens input without Resume.
+    func expectRestart(within limit: TimeInterval) {
+        guard state == .connected || state == .connecting, !isDecodePaused, !isBackgrounded, !freshness.isHeld else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let first = restartDeadline == nil
+        restartDeadline = now + limit
+        guard first, state == .connected else { return }
+        // Release what is held while the old engine still listens.
+        gate.freeze(at: now)
+        repeatReleases()
+        freshness.suspend()
+        publishFreshness()
+        sendPing()
+    }
+
+    /// The Mac refused, or its engine kept answering.
+    func cancelExpectedRestart() {
+        guard restartDeadline != nil else { return }
+        restartDeadline = nil
+        guard hasVideoFrame else { return }
+        freshness.begin(at: ProcessInfo.processInfo.systemUptime, probeNow: true)
+        publishFreshness()
+    }
+
+    private func followRestart(at now: TimeInterval) {
+        guard let restartDeadline else { return }
+        // A still picture may send nothing, so keep asking.
+        if now - (pendingPingTime ?? 0) >= 0.4 { sendPing() }
+        let silence = now - pipeline.withLock { $0.lastReceiveTime }
+        if silence >= 1.2 + Double(rttMs ?? 300) / 1000 {
+            reconnectDelay = 0.5
+            stopTransport()
+            state = .connecting
+            redial()
+        } else if now >= restartDeadline, silence < 0.6 {
+            cancelExpectedRestart()
+        }
     }
 
     /// The renderer calls this off the main thread once a frame was on the glass.
@@ -984,6 +1030,7 @@ public final class StreamSession: ObservableObject {
         cancelClipboardTransfer()
         cancelRetry()
         foregroundProbe = nil
+        restartDeadline = nil
         freshness.suspend()
         publishFreshness()
     }
@@ -1258,6 +1305,7 @@ public final class StreamSession: ObservableObject {
 
     private func stopTransport() {
         cancelRetry()
+        restartDeadline = nil
         watchdog?.invalidate()
         watchdog = nil
         foregroundProbe = nil

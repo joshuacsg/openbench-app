@@ -62,6 +62,9 @@ struct CompanionSettings: View {
                 if companion.state != .unpaired && companion.state != .missingCertificate {
                     Section {
                         Button("Forget pairing", role: .destructive) { confirmingForget = true }
+                            .confirmationDialog("Forget this pairing?", isPresented: $confirmingForget, titleVisibility: .visible) {
+                                Button("Forget pairing", role: .destructive) { companion.forget() }
+                            }
                     } footer: {
                         Text("Removing this pairing stops shared audio and releases the temporary display. The video stream stays available.")
                     }
@@ -79,9 +82,6 @@ struct CompanionSettings: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-            .confirmationDialog("Forget this pairing?", isPresented: $confirmingForget) {
-                Button("Forget pairing", role: .destructive) { companion.forget() }
             }
             .onAppear {
                 asDefault = companion.status.defaultInput

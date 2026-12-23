@@ -63,7 +63,7 @@ struct ConnectionAnnouncer {
     private var outage = false
     private var saidOutage = false
     private var saidStillTrying = false
-    /// A loss was spoken and no picture has followed yet.
+    /// The loss of a connection was spoken and no picture has followed yet.
     private var recovering = false
 
     mutating func observe(_ snapshot: Snapshot, at now: TimeInterval) {
@@ -106,7 +106,7 @@ struct ConnectionAnnouncer {
             guard outage else { return fresh ? .init(message: .connecting, focus: .card) : nil }
             if !saidOutage {
                 saidOutage = true
-                recovering = true
+                recovering = everConnected
                 return .init(message: everConnected ? .lost : .unreachable, focus: .card, urgent: true)
             }
             guard current.attempt >= 5, !saidStillTrying else { return nil }

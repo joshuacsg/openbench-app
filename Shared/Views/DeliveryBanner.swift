@@ -27,6 +27,7 @@ struct DeliveryBanner: View {
         .padding(14)
         .frame(maxWidth: 440, alignment: .leading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .keepsTouches()
         .padding(.horizontal, 12)
         .onAppear { announce() }
         .onChange(of: state) { _, _ in announce() }

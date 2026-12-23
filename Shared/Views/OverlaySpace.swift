@@ -112,6 +112,14 @@ extension View {
         }
     }
 
+    /// For a card with buttons over the picture. Without it, a tap that misses
+    /// a button goes through the card and clicks on the Mac.
+    func keepsTouches() -> some View {
+        background {
+            Color.clear.contentShape(Rectangle()).onTapGesture {}.accessibilityHidden(true)
+        }
+    }
+
     /// For what is hidden, which nothing has to avoid.
     func dropsClear(_ dropped: Bool) -> some View {
         transformPreference(ClearOfMessages.self) { if dropped { $0 = [] } }

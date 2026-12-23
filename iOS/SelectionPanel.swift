@@ -147,7 +147,9 @@ struct SelectionPanel: View {
             HStack {
                 Text("Adjust selection").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Done", action: model.close).font(.headline).frame(minWidth: 44, minHeight: 44)
+                Button(action: model.close) {
+                    Text("Done").font(.headline).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
             }
             Picker("Adjust selection", selection: $model.edge) {
                 Text("Start of selection").tag(TextSelectionMessage.Edge.start)
@@ -178,6 +180,7 @@ struct SelectionPanel: View {
         .padding(16)
         .frame(maxWidth: 460)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .keepsTouches()
         .padding(12)
         .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         .sensoryFeedback(.impact(weight: .light), trigger: model.limits)

@@ -1,3 +1,4 @@
 Shared/FileTransfer.swift
 iOS/FileSaver.swift
+Shared/Views/OverlaySpace.swift
 Tests/FileSaverTests.swift

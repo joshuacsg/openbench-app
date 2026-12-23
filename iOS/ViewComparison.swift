@@ -227,12 +227,12 @@ struct ViewComparisonScreen: View {
                     Button(role: .destructive) { confirmingDelete = true } label: {
                         Label("Delete saved view", systemImage: "trash")
                     }
+                    .confirmationDialog("Delete saved view", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                        Button("Delete saved view", role: .destructive, action: delete)
+                        Button("Cancel", role: .cancel) {}
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-            .confirmationDialog("Delete saved view", isPresented: $confirmingDelete, titleVisibility: .visible) {
-                Button("Delete saved view", role: .destructive, action: delete)
-                Button("Cancel", role: .cancel) {}
             }
         }
         // Keep the Mac's picture out of the app switcher.
@@ -316,8 +316,9 @@ struct ViewComparisonScreen: View {
                 } label: {
                     Label("Fit", systemImage: "arrow.down.right.and.arrow.up.left").font(.subheadline.weight(.medium))
                 }
-                .buttonStyle(GlassButtonStyle())
-                .foregroundStyle(.white)
+                // The picture under it can be any color.
+                .buttonStyle(.borderedProminent)
+                .tint(.black.opacity(0.7))
                 .padding(8)
             }
         }

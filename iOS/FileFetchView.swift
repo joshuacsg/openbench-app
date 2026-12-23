@@ -234,6 +234,8 @@ struct FileFetchView: View {
                 }
         }
         .presentationDetents([.medium, .large])
+        // At half height iOS lets the picture shine through, which makes the details hard to read.
+        .presentationBackground(Color(uiColor: .systemGroupedBackground))
         .interactiveDismissDisabled(receiving)
         .quickLookPreview($preview)
         .fileExporter(isPresented: $exporting, document: copy.map(FetchedDocument.init), contentType: .data,

@@ -15,6 +15,8 @@ final class ViewerMenuSearch: ObservableObject {
     @Published private(set) var phase = Phase.idle
     @Published private(set) var note: String?
     @Published private(set) var running = false
+    /// Waits for Run or Cancel.
+    @Published var asking: Message.Item?
     /// A picture is on screen. A Mac can attach again before its first frame,
     /// and nobody may act on a Mac they can't see.
     @Published var live = false {
@@ -70,6 +72,7 @@ final class ViewerMenuSearch: ObservableObject {
         runID = nil
         shown = nil
         running = false
+        asking = nil
         phase = .idle
         note = nil
     }
@@ -187,7 +190,6 @@ private struct MenuSearchResults: View {
     let query: String
     let app: String
     let bundle: String
-    @State private var confirming: MenuSearchMessage.Item?
 
     var body: some View {
         if MenuSearchSection.covers(query, search) {
@@ -224,7 +226,7 @@ private struct MenuSearchResults: View {
 
     private func row(_ item: MenuSearchMessage.Item) -> some View {
         Button {
-            if item.curated { search.run(item) } else { confirming = item }
+            if item.curated { search.run(item) } else { search.asking = item }
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: item.path.last ?? "").foregroundStyle(item.enabled ? .primary : .secondary)
@@ -238,8 +240,18 @@ private struct MenuSearchResults: View {
         .disabled(!item.enabled || search.running)
         .accessibilityLabel(Text(verbatim: item.path.last ?? ""))
         .accessibilityValue(Text(verbatim: item.path.dropLast().joined(separator: ", ")))
-        .alert("Run \(item.path.joined(separator: " › ")) in \(app)?", isPresented: Binding(
-            get: { confirming?.token == item.token }, set: { if !$0 { confirming = nil } })) {
+    }
+}
+
+/// Belongs outside the searched list. Asked from one of its rows, the question
+/// closed on Run without running anything.
+struct MenuRunQuestion: ViewModifier {
+    @ObservedObject var search: ViewerMenuSearch
+    let app: String
+
+    func body(content: Content) -> some View {
+        content.alert("Run \(search.asking?.path.joined(separator: " › ") ?? "") in \(app)?", isPresented: Binding(
+            get: { search.asking != nil }, set: { if !$0 { search.asking = nil } }), presenting: search.asking) { item in
             Button("Run") { search.run(item) }
             Button("Cancel", role: .cancel) {}
         }

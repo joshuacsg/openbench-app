@@ -2,4 +2,5 @@ Shared/MacAccessMessages.swift
 iOS/ViewerMenuSearch.swift
 iOS/SelectionPanel.swift
 iOS/NearbyControlsView.swift
+Shared/Views/OverlaySpace.swift
 Tests/MacAccessViewerTests.swift

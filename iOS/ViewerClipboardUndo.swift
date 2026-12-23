@@ -65,6 +65,7 @@ struct ClipboardUndoBanner: View {
         }
         .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 6)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .keepsTouches()
         .padding(.horizontal, 12)
     }
 }

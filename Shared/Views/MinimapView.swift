@@ -172,6 +172,7 @@ struct MinimapView: View {
                 .frame(width: layout.panel.width, height: layout.panel.height)
                 .foregroundStyle(.white)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 15))
+                .keepsTouches()
                 .overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(.white.opacity(0.15)) }
                 .environment(\.colorScheme, .dark)
                 .shadow(color: .black.opacity(0.2), radius: 7, y: 3)

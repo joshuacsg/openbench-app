@@ -57,6 +57,7 @@ struct PastePreviewTray: View {
         }
         .padding(12)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .keepsTouches()
         .shadow(color: .black.opacity(0.3), radius: 14, y: 5)
         .environment(\.colorScheme, .dark)
     }
@@ -266,7 +267,9 @@ private struct CameraSheet: UIViewControllerRepresentable {
     }
 }
 
-struct SendToMacMenu: View {
+/// Equatable like StreamSettingsMenu. Each update of the stream view would
+/// rebuild the open menu, which then starts again and drops taps.
+struct SendToMacMenu: View, Equatable {
     let compose: () -> Void
     let paste: () -> Void
     let stage: (PastePreviewItem) -> Void
@@ -280,6 +283,8 @@ struct SendToMacMenu: View {
     @State private var camera = false
     @State private var warning: String?
     @State private var loading = false
+
+    static func == (a: Self, b: Self) -> Bool { (a.fetch == nil) == (b.fetch == nil) }
 
     var body: some View {
         Menu {

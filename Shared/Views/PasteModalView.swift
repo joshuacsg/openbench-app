@@ -106,9 +106,10 @@ struct PasteModalView: View {
                         .foregroundStyle(.secondary)
                 }
                 row {
-                    Button("Type") { prepare(returnKey: false) }.buttonStyle(.bordered)
+                    questions(Button("Type") { prepare(returnKey: false) }.buttonStyle(.bordered), returnKey: false)
                     if !stacked { Spacer() }
-                    Button("Type and Return") { prepare(returnKey: true) }.buttonStyle(.borderedProminent)
+                    questions(Button("Type and Return") { prepare(returnKey: true) }.buttonStyle(.borderedProminent),
+                              returnKey: true)
                 }
                 .disabled(!canSend)
             }
@@ -129,7 +130,7 @@ struct PasteModalView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { cancel() }.disabled(copying || reviewed.sending) }
                 if companion.ready {
-                    ToolbarItem(placement: .confirmationAction) {
+                    ToolbarItem(placement: .primaryAction) {
                         Button {
                             reviewed.cancelUnchecked()
                             copying = true
@@ -148,27 +149,6 @@ struct PasteModalView: View {
             }
             .alert("The Mac didn’t confirm the copy.", isPresented: $copyFailed) {
                 Button("OK", role: .cancel) {}
-            }
-            .confirmationDialog("Line breaks press Return on the Mac and may submit commands.", isPresented: $confirmNewlines, titleVisibility: .visible) {
-                Button("Send with line breaks") { send() }
-                Button("Cancel", role: .cancel) {}
-            }
-            .confirmationDialog("Replace the unresolved draft?", isPresented: $confirmReplace, titleVisibility: .visible) {
-                Button("Replace", role: .destructive) { send() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                if voice.draft.contains(where: \.isNewline) {
-                    Text("Line breaks press Return on the Mac and may submit commands.")
-                } else {
-                    Text("Check the Mac before sending this again.")
-                }
-            }
-            .confirmationDialog("The Mac can’t check where this text goes. Return is never sent.",
-                                isPresented: $confirmUnchecked, titleVisibility: .visible) {
-                Button("Type without checking") { typeUnchecked() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                if reviewed.pending.unresolved { Text("Check the Mac before sending this again.") }
             }
             .sheet(isPresented: $showHistory) {
                 DictationHistoryView(history: history, draftIsEmpty: voice.draft.isEmpty) { voice.draft = $0 }
@@ -236,10 +216,42 @@ struct PasteModalView: View {
         .font(.footnote)
     }
 
+    /// Each question points at the button that asked it.
+    private func questions(_ button: some View, returnKey: Bool) -> some View {
+        func asked(_ flag: Binding<Bool>) -> Binding<Bool> {
+            Binding(get: { flag.wrappedValue && appendReturn == returnKey }, set: { flag.wrappedValue = $0 })
+        }
+        return button
+            .confirmationDialog("Line breaks press Return on the Mac and may submit commands.",
+                                isPresented: asked($confirmNewlines), titleVisibility: .visible) {
+                Button("Send with line breaks") { send() }
+                Button("Cancel", role: .cancel) {}
+            }
+            .confirmationDialog("Replace the unresolved draft?", isPresented: asked($confirmReplace), titleVisibility: .visible) {
+                Button("Replace", role: .destructive) { send() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                if voice.draft.contains(where: \.isNewline) {
+                    Text("Line breaks press Return on the Mac and may submit commands.")
+                } else {
+                    Text("Check the Mac before sending this again.")
+                }
+            }
+    }
+
     @ViewBuilder private var uncheckedChoice: some View {
         Button("Type without checking") { confirmUnchecked = true }
             .buttonStyle(.bordered)
             .disabled(!canType || voice.draft.contains(where: \.isNewline))
+            .confirmationDialog("The Mac can’t check where this text goes. Return is never sent.",
+                                isPresented: $confirmUnchecked, titleVisibility: .visible) {
+                Button("Type without checking") { typeUnchecked() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                if reviewed.pending.unresolved { Text("Check the Mac before sending this again.") }
+            }
+            // The link came back, so the question is out of date.
+            .onDisappear { confirmUnchecked = false }
         if voice.draft.contains(where: \.isNewline) {
             Text("Remove line breaks to type without checking.").foregroundStyle(.secondary)
         }

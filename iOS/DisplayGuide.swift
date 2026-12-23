@@ -119,6 +119,7 @@ struct DisplayNotices: View {
                 ListeningCard(companion: companion)
                     .padding(14)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+                    .keepsTouches()
             }
         }
         .frame(maxWidth: 440)
@@ -137,26 +138,30 @@ struct DisplayNotices: View {
             Text("Preparing your display…").font(.callout.weight(.medium))
             // Once the Mac has the request there is nothing left to skip.
             if guide.start.phase == .waiting {
-                Button("Skip") { guide.cancelStart() }
-                    .font(.callout.weight(.semibold))
-                    .frame(minHeight: 44)
+                Button { guide.cancelStart() } label: {
+                    Text("Skip").font(.callout.weight(.semibold))
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
             }
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 44)
         .background(.regularMaterial, in: Capsule())
+        .keepsTouches()
     }
 
     private var hint: some View {
         HStack(spacing: 4) {
             if let suggestion {
                 Button(action: follow) {
-                    Label(suggestion, systemImage: "display.2").frame(minHeight: 44)
+                    Label(suggestion, systemImage: "display.2")
+                        .frame(minHeight: 44).contentShape(Rectangle())
                 }
             }
             if guide.hint.back != nil {
                 Button(action: goBack) {
-                    Label("Back", systemImage: "arrow.uturn.backward").frame(minHeight: 44)
+                    Label("Back", systemImage: "arrow.uturn.backward")
+                        .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .padding(.leading, suggestion == nil ? 0 : 12)
             }
@@ -173,6 +178,7 @@ struct DisplayNotices: View {
         .padding(.leading, 16)
         .padding(.trailing, suggestion == nil ? 16 : 2)
         .background(.regularMaterial, in: Capsule())
+        .keepsTouches()
     }
 }
 

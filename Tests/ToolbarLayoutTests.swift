@@ -2,16 +2,18 @@ import Foundation
 
 @main
 enum ToolbarLayoutTests {
-    static let all = ViewerToolbarItem.allCases
+    static let every = ViewerToolbarItem.allCases
+    /// Spotlight waits in the editor until someone turns it on.
+    static let all = every.filter { $0 != .spotlight }
 
     static func complete(_ layout: ToolbarLayout) -> Bool {
         let items = layout.shown + layout.hidden
-        return items.count == all.count && Set(items) == Set(all)
+        return items.count == every.count && Set(items) == Set(every)
     }
 
     static func main() {
         let standard = ToolbarLayout()
-        precondition(all.count == 14 && standard.shown == all && standard.hidden.isEmpty)
+        precondition(all.count == 14 && standard.shown == all && standard.hidden == [.spotlight])
         precondition(ToolbarLayout(shown: nil, hidden: nil) == standard)
         for (shown, hidden) in [(["send"], nil), (nil, ["send"]), ("send", ["send"]), ([1, 2], ["send"]), (["send"], 4)] as [(Any?, Any?)] {
             precondition(ToolbarLayout(shown: shown, hidden: hidden) == standard)
@@ -20,18 +22,18 @@ enum ToolbarLayoutTests {
         // Duplicates keep the first place. A button missing from both lists
         // came with an update and appears behind its default neighbour.
         var layout = ToolbarLayout(shown: ["launchpad", "send", "launchpad", "pointerMode"], hidden: ["send", "overview", "overview"])
-        precondition(complete(layout) && layout.hidden == [.overview])
+        precondition(complete(layout) && layout.hidden == [.overview, .spotlight])
         precondition(layout.shown.first == .launchpad)
         precondition(layout.shown.firstIndex(of: .shortcuts) == layout.shown.firstIndex(of: .send)! + 1)
         precondition(layout.shown.firstIndex(of: .trackpad) == layout.shown.firstIndex(of: .pointerMode)! + 1)
 
         // Buttons from a newer build are ignored here, kept in place and saved.
         layout = ToolbarLayout(shown: ["future"] + all.map(\.rawValue) + ["later"], hidden: ["hiddenFuture"])
-        precondition(layout.shown == all && layout.hidden.isEmpty)
+        precondition(layout.shown == all && layout.hidden == [.spotlight])
         layout.move(from: [0], to: 3)
         layout.setHidden(.launchpad, true)
         precondition(layout.saved.shown.first == "future" && layout.saved.shown.last == "later")
-        precondition(layout.saved.hidden == ["hiddenFuture", "launchpad"])
+        precondition(layout.saved.hidden == ["hiddenFuture", "spotlight", "launchpad"])
         precondition(ToolbarLayout(shown: layout.saved.shown, hidden: layout.saved.hidden) == layout)
 
         // The same result as SwiftUI's own move, and nothing on bad offsets.
@@ -48,10 +50,17 @@ enum ToolbarLayoutTests {
 
         layout = standard
         for item in all { layout.setHidden(item, true); layout.setHidden(item, true) }
-        precondition(layout.shown.isEmpty && layout.hidden == all)
+        precondition(layout.shown.isEmpty && layout.hidden == every)
         precondition(layout.visible(monitorDrivesInput: false, keyboardUp: false).isEmpty)
         for item in all.shuffled() { layout.setHidden(item, false) }
-        precondition(complete(layout) && layout.hidden.isEmpty)
+        precondition(complete(layout) && layout.hidden == [.spotlight])
+        // Turned on, it goes to the end. Hidden again, the toolbar is the default one.
+        layout = standard
+        layout.setHidden(.spotlight, false)
+        precondition(layout.shown == every && layout.hidden.isEmpty && layout != standard)
+        precondition(ToolbarLayout(shown: layout.saved.shown, hidden: layout.saved.hidden) == layout)
+        layout.setHidden(.spotlight, true)
+        precondition(layout == standard)
 
         // A hidden keyboard button returns while the keyboard needs closing.
         layout = standard

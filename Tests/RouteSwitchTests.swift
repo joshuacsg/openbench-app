@@ -14,6 +14,9 @@ private final class Relay {
     var target: NWEndpoint?
     /// QUIC handshakes that started here, or accepted TCP connections.
     private(set) var dials = 0
+    /// Connection IDs of handshakes seen so far. A connection made earlier can
+    /// send its first packet again a second later, also after a cut.
+    private var handshakes: Set<Data> = []
     /// Keeps connections open and stops moving bytes, like a lost network.
     var frozen = false
     private var flows: [NWConnection] = []
@@ -47,7 +50,10 @@ private final class Relay {
             MainActor.assumeIsolated {
                 guard let self, let data else { return }
                 // A long header of type Initial. Anything else is left over from before the cut.
-                if let byte = data.first, byte & 0xF0 == 0xC0 { self.dials += 1 }
+                if data.count > 6, data[data.startIndex] & 0xF0 == 0xC0,
+                   self.handshakes.insert(Data(data.dropFirst(6).prefix(Int(data[data.startIndex + 5])))).inserted {
+                    self.dials += 1
+                }
                 guard let target = self.target else { connection.cancel(); return }
                 self.join(connection, to: target, first: data)
             }

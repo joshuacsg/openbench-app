@@ -17,6 +17,7 @@ extension ViewerToolbarItem {
         case .nextSpace: "Next Space"
         case .missionControl: "Mission Control"
         case .launchpad: "Launchpad"
+        case .spotlight: "Spotlight"
         }
     }
 
@@ -36,6 +37,7 @@ extension ViewerToolbarItem {
         case .nextSpace: "rectangle.righthalf.inset.filled.arrow.right"
         case .missionControl: "rectangle.3.group"
         case .launchpad: "square.grid.3x3"
+        case .spotlight: "magnifyingglass"
         }
     }
 }

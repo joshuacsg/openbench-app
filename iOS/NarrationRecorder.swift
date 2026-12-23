@@ -78,10 +78,9 @@ final class NarrationRecorder: ObservableObject {
     var isRecording: Bool { phase == .recording }
     var isOnScreen: Bool { showsPanel || phase != .idle }
 
-    private var freeSpace: Int64 { Self.freeSpace(at: directory) }
-    private nonisolated static func freeSpace(at url: URL) -> Int64 {
-        // Ask the parent. The folder itself may not exist yet.
-        let values = try? url.deletingLastPathComponent().resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+    private nonisolated static var freeSpace: Int64 {
+        // A new install has no Application Support folder yet, and asking about one that is missing fails.
+        let values = try? URL.homeDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         return values?.volumeAvailableCapacityForImportantUsage ?? 0
     }
 
@@ -98,7 +97,7 @@ final class NarrationRecorder: ObservableObject {
                 : String(localized: "Turn off the Mac microphone to record.")
             return
         }
-        guard freeSpace >= 200_000_000 else {
+        guard Self.freeSpace >= 200_000_000 else {
             notice = String(localized: "Free up at least 200 MB on this device to record.")
             return
         }
@@ -116,9 +115,8 @@ final class NarrationRecorder: ObservableObject {
                 try NarrationWriter.makeFolder(directory)
                 let url = directory.appending(path: "\(UUID().uuidString).caf")
                 file = url
-                let folder = directory
                 let pipeline = try NarrationPipeline(writer: NarrationWriter(url: url), format: format,
-                                                     freeSpace: { Self.freeSpace(at: folder) }) { [weak self] failure in
+                                                     freeSpace: { Self.freeSpace }) { [weak self] failure in
                     Task { @MainActor in self?.pipelineFailed(failure) }
                 }
                 self.pipeline = pipeline
