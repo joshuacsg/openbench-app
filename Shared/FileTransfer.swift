@@ -41,6 +41,8 @@ enum FileReceipt: String, Codable, Sendable { case saved, notSaved, unknown }
 
 enum FileSaveFailure: String, Codable, Sendable, Error {
     case off, folder, space, damaged, busy, tooLarge, conflict, disconnected, stopped, failed
+    /// The Mac's owner turned on View only.
+    case blocked
 
     init(from decoder: any Decoder) throws {
         self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .failed
@@ -81,6 +83,8 @@ enum FileFetchReply: Codable, Equatable, Sendable {
 enum FileRefusal: String, Codable, Sendable, Error {
     case off, nothingSelected, severalSelected, unsupported, notDownloaded, tooLarge
     case permission, selectionChanged, changed, expired, busy, missing, ended, stopped, unreadable
+    /// The Mac's owner turned on View only.
+    case blocked
     // Raised on the phone only.
     case disconnected, damaged, space
 

@@ -1,9 +1,8 @@
 import AppKit
-import Combine
 import SwiftUI
 
-/// The three file features this Mac offers. Each has its own switch, and
-/// revoking the pairing turns all of them off.
+/// The three file features this Mac offers. Each has its own switch, and each
+/// turns it off in `pairingEnded`.
 @MainActor
 final class HostFileTransfers {
     static let shared = HostFileTransfers()
@@ -11,7 +10,6 @@ final class HostFileTransfers {
     let inbox: FileInboxFeature
     let fetch: FileFetchFeature
     let jobs: SharedJobFeature
-    private var pairing: AnyCancellable?
 
     init(defaults: UserDefaults = .standard, journal: URL? = nil, finder: (any FileSelectionSource)? = nil,
          windows: (any JobWindowSource)? = nil, now: @escaping () -> Date = { Date() }) {
@@ -25,16 +23,6 @@ final class HostFileTransfers {
         companion.register(inbox)
         companion.register(fetch)
         companion.register(jobs)
-        // A new pairing must not inherit what the owner allowed the old one.
-        // The value at launch is not a change: a locked Keychain also reads as off.
-        // Turning on later means a new key, even when the old one was never revoked.
-        pairing = companion.$enabled.removeDuplicates().dropFirst().sink { [weak self] _ in self?.withdraw() }
-    }
-
-    private func withdraw() {
-        jobs.end()
-        fetch.allowFinder(false)
-        inbox.choose(nil)
     }
 }
 

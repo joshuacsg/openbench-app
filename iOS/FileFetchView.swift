@@ -185,6 +185,7 @@ extension FileRefusal {
         case .stopped: return String(localized: "The transfer was stopped.")
         case .unreadable: return String(localized: "The Mac couldn’t read this file.")
         case .disconnected: return String(localized: "The connection ended before the whole file arrived.")
+        case .blocked: return String(localized: "The Mac’s owner turned on View only before the whole file arrived.")
         case .damaged: return String(localized: "The file arrived damaged and was deleted.")
         case .space: return String(localized: "There isn’t enough space on this device.")
         }

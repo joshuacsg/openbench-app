@@ -99,6 +99,8 @@ final class ScreenCoverFeature: HostFeature {
     /// The viewer could no longer ask for this itself.
     func controlBlocked() { cover.restore(nil) }
 
+    func pairingEnded() { cover.allowed = false }
+
     private func publish(_ reason: ScreenCoverReason?) {
         guard let reply else { return }
         let state = ScreenCoverState(allowed: cover.allowed, ready: ready, dark: cover.covered > 0,

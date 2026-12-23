@@ -207,6 +207,8 @@ final class SharedJobFeature: ObservableObject, HostFeature {
         watching?.cancel()
     }
 
+    func pairingEnded() { end() }
+
     private var active: SharedJob? {
         if let job, now() >= job.expires { end() }
         return job

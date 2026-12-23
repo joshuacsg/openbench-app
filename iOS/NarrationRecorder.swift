@@ -98,7 +98,6 @@ final class NarrationRecorder: ObservableObject {
                 : String(localized: "Turn off the Mac microphone to record.")
             return
         }
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         guard freeSpace >= 200_000_000 else {
             notice = String(localized: "Free up at least 200 MB on this device to record.")
             return
@@ -112,8 +111,9 @@ final class NarrationRecorder: ObservableObject {
             do {
                 let format = try await input.prepare()
                 // The permission prompt can outlast this attempt.
-                guard current == attempt, phase == .starting else { return }
+                guard current == attempt, phase == .starting else { return releaseUnused() }
                 guard UIApplication.shared.applicationState == .active else { throw CancellationError() }
+                try NarrationWriter.makeFolder(directory)
                 let url = directory.appending(path: "\(UUID().uuidString).caf")
                 file = url
                 let folder = directory
@@ -130,7 +130,7 @@ final class NarrationRecorder: ObservableObject {
                 UIApplication.shared.isIdleTimerDisabled = true
                 watchLevel()
             } catch {
-                guard current == attempt, phase == .starting else { return }
+                guard current == attempt, phase == .starting else { return releaseUnused() }
                 abandon()
                 if error is MicrophoneInput.Denied {
                     deniedMicrophone = true
@@ -140,6 +140,12 @@ final class NarrationRecorder: ObservableObject {
                 }
             }
         }
+    }
+
+    /// An abandoned attempt can still take the audio session once its prompt is
+    /// answered. Give it back, unless a newer attempt is using it.
+    private func releaseUnused() {
+        if phase != .starting, phase != .recording { input.stop() }
     }
 
     private func abandon() {

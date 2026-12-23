@@ -260,7 +260,8 @@ final class FileSaver: ObservableObject {
         case .notSaved:
             set(id, .failed(reason))
             // The Mac withdrew or lost the folder. The next offer could reach a different one.
-            if sending, reason == .off || reason == .folder { failWaiting(reason) }
+            // While input is blocked, it would get no answer at all.
+            if sending, reason == .off || reason == .folder || reason == .blocked { failWaiting(reason) }
             announce?(String(localized: "\(entry.name) was not saved."))
         case .unknown:
             set(id, .unknown)
@@ -349,6 +350,7 @@ extension FileSaveFailure {
         case .tooLarge: return String(localized: "Choose a smaller attachment. Each transfer can contain up to 50 MiB.")
         case .disconnected: return String(localized: "The connection ended before the whole file arrived.")
         case .stopped: return String(localized: "Stopped before the whole file arrived.")
+        case .blocked: return String(localized: "The Mac’s owner turned on View only before the whole file arrived.")
         case .conflict, .failed: return String(localized: "The Mac couldn’t save this file.")
         }
     }

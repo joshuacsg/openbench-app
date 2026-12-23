@@ -1,7 +1,6 @@
 // Synthetic targets only. The live adapter compiles here, but the only part that
 // runs builds key events and reads them back. None is posted, and there is no
 // Accessibility request, pasteboard or pairing.
-import Combine
 import CoreGraphics
 import Foundation
 
@@ -344,13 +343,10 @@ private enum ReviewedInputTests {
 
     @MainActor static func revoked() async {
         let desk = Desk()
-        let access = CurrentValueSubject<Bool, Never>(false)
-        desk.feature.clear(whenRevoked: access)
-        access.send(true)
         desk.attach()
         guard let bound = try? desk.bind() else { preconditionFailure() }
         let id = UUID()
-        desk.mac.onPause = { if $0 == 1 { access.send(false) } }
+        desk.mac.onPause = { [weak feature = desk.feature] in if $0 == 1 { feature?.pairingEnded() } }
         try? desk.ask(.send(id: id, token: bound.token, binding: bound.binding,
                             text: String(repeating: "d", count: 90), returnKey: true))
         for _ in 0..<200 { await Task.yield() }
@@ -497,7 +493,7 @@ private enum ReviewedInputTests {
         precondition(state == .unknown)
 
         let revoked = try await unanswered()
-        revoked.desk.feature.forget()
+        revoked.desk.feature.pairingEnded()
         state = try revoked.recover()
         precondition(state == .unknown)
         _ = try revoked.desk.bind()

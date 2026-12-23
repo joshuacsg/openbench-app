@@ -92,11 +92,9 @@ final class ClipboardUndo: ObservableObject, HostFeature {
             .sink { [weak self] _ in self?.clear() }.store(in: &watching)
     }
 
-    /// `detached` can't tell a revoked pairing from a lost link.
-    func clear(whenRevoked enabled: some Publisher<Bool, Never>) {
-        enabled.removeDuplicates().dropFirst()
-            .sink { [weak self] enabled in if !enabled { self?.clear() } }.store(in: &watching)
-    }
+    /// An ordinary disconnect keeps the Mac's restore button. A replacement
+    /// pairing must never inherit saved text or permission to retain it.
+    func pairingEnded() { setEnabled(false) }
 
     func setEnabled(_ value: Bool) {
         enabled = value

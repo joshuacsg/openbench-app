@@ -220,6 +220,11 @@ final class NearbyControls: HostFeature {
         forget()
     }
 
+    /// A press may still be waiting for its last check.
+    func controlBlocked() { forget() }
+
+    func pairingEnded() { option.isOn = false }
+
     private func optionChanged() {
         if !option.isOn { forget() }
         send?(.offered(option.isOn))
@@ -301,7 +306,7 @@ final class NearbyControls: HostFeature {
             send?(.pressed(id: id, outcome: .expired))
             return
         }
-        // Cancelled by a detach, a new lookup or the option turned off.
+        // Cancelled by a detach, a new lookup, View only or the option turned off.
         let walk = MacWalk()
         self.walk = walk
         let outcome = await access.press(listing.place, control, walk)

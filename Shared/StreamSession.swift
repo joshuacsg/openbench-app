@@ -939,7 +939,9 @@ public final class StreamSession: ObservableObject {
             let now = ProcessInfo.processInfo.systemUptime
             foregroundProbe = now
             hostClock = HostClock() // Either clock can stop during sleep.
-            if videoReady {
+            // Also while the Mac is unverified. Nothing else starts these checks
+            // again once it is.
+            if hasVideoFrame, !isDecodePaused {
                 // A frame from before may still wait for the screen.
                 output.withLock { $0.forgetFrames() }
                 awaitsReturnPong = true

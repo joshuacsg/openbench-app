@@ -141,6 +141,9 @@ private final class HandoffTests {
         try await comingBack()
         try await olderViewer()
         try await stopping()
+        try check(KnownDevices(defaults: defaults).contains(pad.identity.id), "device not recorded")
+        host.revoke()
+        try check(!KnownDevices(defaults: defaults).contains(pad.identity.id), "device survived a revoked pairing")
     }
 
     func firstMove() async throws {

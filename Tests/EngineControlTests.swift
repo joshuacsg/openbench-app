@@ -19,6 +19,7 @@ private enum EngineControlTests {
         try await earlyExit()
         try await pairedOnly()
         try await savedSwitches()
+        try await newPairing()
         print("EngineControl checks passed")
     }
 
@@ -187,6 +188,21 @@ private enum EngineControlTests {
         mute.control.revoke()
         try await until("engine kept running") { !mute.process.isRunning }
         precondition(mute.failures.count == 1)
+
+        // The Keychain may lock after the initial check but before the engine
+        // receives its settings. No command may start an unpaired stream.
+        let withheldLog = work.appendingPathComponent("withheld").path
+        var readOnce = false
+        let withheld = try await launch("key-unavailable", body: Self.recording(withheldLog)) {
+            $0.pairedOnly = true
+            $0.viewerKey = {
+                defer { readOnce = true }
+                return readOnce ? nil : key
+            }
+        }
+        defer { withheld.finish() }
+        try await until("key vanished but the stream started") { !withheld.process.isRunning }
+        precondition(withheld.failures.count == 1 && ((try? lines(withheldLog)) ?? []).isEmpty)
         print("Passed: the key travels once, only through the pipe, and revoking is confirmed")
     }
 
@@ -203,6 +219,76 @@ private enum EngineControlTests {
         guard case .refused(let reason) = second.prepare(binary: engine, resume: {}) else { fatalError("no key") }
         precondition(reason.hasPrefix("Pair a viewer first"))
         print("Passed saved switches")
+    }
+
+    /// A new pairing is protected as soon as the engine is known to manage it,
+    /// and only then. An older pairing keeps its setting.
+    static func newPairing() async throws {
+        let able = try script("able", help: Self.help, body: Self.answering)
+        let old = try script("unable", help: "--fps", body: "sleep 30")
+        let key = Data(repeating: 7, count: 32)
+
+        // Paired while the engine is still being asked. The launch that waits
+        // for the same answer already has the switch.
+        let early = make()
+        early.viewerKey = { key }
+        var resumed = false
+        precondition(early.prepare(binary: able, resume: { resumed = early.pairedOnly }) == .checking)
+        early.protectNewPairing()
+        precondition(!early.pairedOnly && !early.keepsOthersOut, "claimed a protection nobody confirmed")
+        try await until("no answer") { early.support != nil }
+        precondition(resumed && early.pairedOnly && early.keepsOthersOut)
+
+        // macOS held up the first launch, so the first answer was none. Pairing
+        // asks again without waiting for Stream.
+        let slow = work.appendingPathComponent("slow").path
+        let late = make()
+        _ = try write("late", "[ -e '\(slow)' ] || { touch '\(slow)'; exit 1; }; echo '\(Self.help)'")
+        let path = work.appendingPathComponent("late").path
+        try await probe(late, path)
+        precondition(late.support?.viewerAuth == false && !late.pairedOnly)
+        late.protectNewPairing()
+        try await until("not asked again") { late.pairedOnly }
+
+        // Still no answer when the app quits. The next launch settles it.
+        let defaults = VolatileDefaults()
+        let first = EngineControl(defaults: defaults)
+        try await probe(first, try write("dead", "exit 1"))
+        first.protectNewPairing()
+        try await until("no second answer") { first.check(binary: work.appendingPathComponent("dead").path) != nil }
+        precondition(!first.pairedOnly, "on for an engine that never answered")
+        guard case .refused = first.prepare(binary: work.appendingPathComponent("dead").path, resume: {}) else {
+            preconditionFailure("an unanswered capability check started an unprotected new pairing")
+        }
+        let second = EngineControl(defaults: defaults)
+        try await probe(second, able)
+        precondition(second.pairedOnly)
+
+        // An engine that can't: off, and the pairing is an old one from then on.
+        let unable = make()
+        unable.protectNewPairing()
+        try await probe(unable, old)
+        precondition(!unable.pairedOnly && !unable.keepsOthersOut)
+        try await probe(unable, able)
+        precondition(!unable.pairedOnly, "switched on for an older pairing")
+
+        // Nothing was paired here, or the pairing is gone, or the owner decided.
+        let untouched = make()
+        try await probe(untouched, able)
+        precondition(!untouched.pairedOnly)
+        for change in [{ (control: EngineControl) in control.revoke() },
+                       { control in control.pairedOnly = true; control.pairedOnly = false }] {
+            let control = make()
+            control.protectNewPairing()
+            change(control)
+            try await probe(control, able)
+            precondition(!control.pairedOnly)
+        }
+        let known = make()
+        try await probe(known, able)
+        known.protectNewPairing()
+        precondition(known.pairedOnly)
+        print("Passed: a new pairing is protected once the engine answers, an older one never")
     }
 
     // MARK: - Stand-in engine

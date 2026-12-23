@@ -28,7 +28,8 @@ final class HostManager: ObservableObject {
     private var autostarting = false
     @Published var currentFps: Int = 0
     @Published var bitrateMbps: Double = 0
-    @Published var statusMessage: String = "Idle"
+    static let idleStatus = String(localized: "Idle")
+    @Published var statusMessage = HostManager.idleStatus
     /// Every viewer the engine reports, paired or not.
     @Published private(set) var viewers = EngineViewers()
     /// Receives each complete engine line, without color codes, in order.
@@ -180,15 +181,15 @@ final class HostManager: ObservableObject {
     func autostart() {
         guard !isRunning else { return }
         guard hasScreenRecordingPermission || engineOverride != nil else {
-            statusMessage = "Autostart blocked: no screen recording permission"
+            statusMessage = String(localized: "Autostart blocked: no screen recording permission")
             return
         }
         guard !onHold else {
-            statusMessage = "Sharing is on hold after a lost device."
+            statusMessage = String(localized: "Sharing is on hold after a lost device.")
             return
         }
         guard !period.hasPassed else {
-            statusMessage = "Sharing stays off because its end time passed."
+            statusMessage = String(localized: "Sharing stays off because its end time passed.")
             return
         }
         autostarting = true
@@ -262,7 +263,7 @@ final class HostManager: ObservableObject {
 
     private func restartDebounced() {
         guard isRunning else { return }
-        statusMessage = "Applying settings…"
+        statusMessage = String(localized: "Applying settings…")
         restartWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.isRunning else { return }
@@ -295,13 +296,13 @@ final class HostManager: ObservableObject {
         guard process == nil else { return }
         guard !onHold else {
             isRunning = false
-            statusMessage = "Sharing is on hold after a lost device."
+            statusMessage = String(localized: "Sharing is on hold after a lost device.")
             return
         }
         guard leftover == nil, exitingProcesses.isEmpty else {
             // The old engine still holds the ports.
             startWhenStopped = true
-            statusMessage = "Starting…"
+            statusMessage = String(localized: "Starting…")
             return
         }
         intentionalStop = false
@@ -317,7 +318,7 @@ final class HostManager: ObservableObject {
         guard let binary else {
             // Switching off resets the message, so set it afterwards.
             isRunning = false
-            statusMessage = "flux-host binary not found"
+            statusMessage = String(localized: "flux-host binary not found")
             return
         }
         // The companion supplies the key, so make sure it is wired up.
@@ -326,7 +327,7 @@ final class HostManager: ObservableObject {
             if self?.isRunning == true { self?.start() }
         }) {
         case .checking:
-            statusMessage = "Starting…"
+            statusMessage = String(localized: "Starting…")
             return
         case .refused(let reason):
             isRunning = false
@@ -417,7 +418,7 @@ final class HostManager: ObservableObject {
                 self.livePenPort = nil
                 if self.isRunning && !self.intentionalStop {
                     self.isRunning = false
-                    self.statusMessage = "Stopped (exit \(proc.terminationStatus))"
+                    self.statusMessage = String(localized: "Stopped (exit \(proc.terminationStatus))")
                 }
             }
         }
@@ -431,16 +432,16 @@ final class HostManager: ObservableObject {
             if let record = EngineRecord(pid: proc.processIdentifier), let data = try? JSONEncoder().encode(record) {
                 UserDefaults.standard.set(data, forKey: EngineRecord.key)
             }
-            engine.started(proc)
+            guard engine.started(proc) else { return }
             certificateURL = certificate
             if companion.enabled { _ = sharedText }
             companion.start(certificateURL: certificate)
-            statusMessage = "Starting…"
+            statusMessage = String(localized: "Starting…")
             localIP = Self.localIPv4Address()
         } catch {
             print("[HostManager] launch failed: \(error)")
             isRunning = false
-            statusMessage = "Failed: \(error.localizedDescription)"
+            statusMessage = String(localized: "Failed: \(error.localizedDescription)")
         }
     }
 
@@ -453,7 +454,7 @@ final class HostManager: ObservableObject {
         bitrateMbps = 0
         livePixelPort = nil
         livePenPort = nil
-        statusMessage = "Idle"
+        statusMessage = Self.idleStatus
         sharing.finish()
     }
 
@@ -527,10 +528,10 @@ final class HostManager: ObservableObject {
             // Most lines come from a viewer already counted. Don't redraw for them.
             if next != viewers { viewers = next }
             if viewers.count == .none, before != .none {
-                statusMessage = "Client disconnected"
+                statusMessage = String(localized: "Client disconnected")
                 currentFps = 0
                 bitrateMbps = 0
-            } else if case .connected = event { statusMessage = "Client connected" }
+            } else if case .connected = event { statusMessage = String(localized: "Client connected") }
             switch event {
             case .stats(let fps, let mbps):
                 // The report after the last viewer left still counts its
@@ -539,11 +540,11 @@ final class HostManager: ObservableObject {
                 currentFps = fps
                 bitrateMbps = mbps
             case .listening(let port):
-                statusMessage = "Listening"
+                statusMessage = String(localized: "Listening")
                 livePixelPort = port
             case .penListening(let port): livePenPort = port
             case .advertising:
-                if viewers.count == .none { statusMessage = "Advertising" }
+                if viewers.count == .none { statusMessage = String(localized: "Advertising") }
             case .settings(let fps, let bitrate, let dimension):
                 // A preset lasts for one viewer's session. Keep the Mac's own.
                 if companion.feature(StreamPriorityFeature.self)?.covers(fps: fps, maxDimension: dimension) == true { break }

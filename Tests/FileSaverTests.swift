@@ -19,6 +19,7 @@ private enum FileSaverTests {
         try await withdrawn()
         try await metered()
         try await checking()
+        try await laterReason()
         print("File saver passed (folder withdrawn, changed and unusable, metered retry)")
     }
 
@@ -56,6 +57,8 @@ private enum FileSaverTests {
             (.folder(name: nil, usable: false), .off, .off),
             (.folder(name: "Other", usable: true), .folder, .folder),
             (.folder(name: "Inbox", usable: false), nil, .folder),
+            // View only: the Mac no longer answers offers, so none may wait for it.
+            (.folder(name: "Inbox", usable: true), .blocked, .blocked),
             // The Mac had already answered the first file when the owner chose again.
             (.folder(name: nil, usable: false), nil, .off),
             (.folder(name: "Other", usable: true), nil, .stopped),
@@ -80,6 +83,20 @@ private enum FileSaverTests {
         try await three(saver)
         try answer(saver, .folder(name: "Inbox", usable: true))
         try check(saver.entries.dropFirst().allSatisfy { $0.state == .waiting }, "the same folder stopped the queue")
+    }
+
+    /// A reason from a newer Mac still ends the transfer.
+    static func laterReason() async throws {
+        let saver = try saver()
+        saver.save([(UUID(), "a.txt", Data("a".utf8))])
+        try await offered(1)
+        let known = FileSaveReply.receipt(id: offers[0], state: .notSaved, name: nil, reason: .blocked)
+        let text = String(decoding: try JSONEncoder().encode(known), as: UTF8.self)
+        try check(text.contains("\"blocked\""), text)
+        saver.receive(Data(text.replacingOccurrences(of: "\"blocked\"", with: "\"notYetInvented\"").utf8))
+        try check(!saver.busy && saver.entries.first?.state == .failed(.failed), "\(saver.entries)")
+        let refusal = try JSONDecoder().decode([FileRefusal].self, from: Data("[\"blocked\",\"notYetInvented\"]".utf8))
+        try check(refusal == [.blocked, .unreadable], "\(refusal)")
     }
 
     /// Sending the whole file again needs the same consent as the first time.

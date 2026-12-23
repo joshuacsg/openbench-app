@@ -52,14 +52,23 @@ protocol HostFeature: AnyObject {
     /// Whether `receive` still runs in View only. Say so only for a feature
     /// that can't change anything on this Mac.
     static var worksInViewOnly: Bool { get }
+    /// The same rule for one message, for a feature that also has harmless ones.
+    /// Follows `worksInViewOnly` unless a feature says otherwise.
+    func worksInViewOnly(_ payload: Data) -> Bool
     /// View only was just switched on. Stop anything that is still acting on
     /// this Mac. The engine stops its own input, not what this app posts.
     func controlBlocked()
+    /// The pairing was removed, or a new one is about to replace it. Withdraw
+    /// what the owner allowed, so the next device doesn't inherit it. Not called
+    /// at launch: a locked Keychain also looks like no pairing.
+    func pairingEnded()
 }
 
 extension HostFeature {
     static var worksInViewOnly: Bool { false }
+    func worksInViewOnly(_ payload: Data) -> Bool { Self.worksInViewOnly }
     func controlBlocked() {}
+    func pairingEnded() {}
 }
 
 /// Sends to the viewer that was attached when this value was created. It goes
@@ -182,9 +191,9 @@ final class HostCompanion: ObservableObject {
         case .microphone(true, _): report(.microphoneUnavailable)
         case .clipboard(let id, _): link?.send(.clipboardReceipt(id: id, copied: false))
         case .feature(CompanionMessage.featureHello, _): return false // Features carry the notice itself.
-        case .feature(let name, _):
+        case .feature(let name, let payload):
             guard let entry = features.first(where: { $0.name == name }) else { return true }
-            return !type(of: entry.feature).worksInViewOnly
+            return !entry.feature.worksInViewOnly(payload)
         default: return false
         }
         return true
@@ -240,6 +249,8 @@ final class HostCompanion: ObservableObject {
                 notice = String(localized: "Couldn’t save a pairing key. Check Keychain access and app signing.")
                 return nil
             }
+            // The old key may have been unreadable, and so never revoked.
+            endPairing()
             key = created
             enabled = true
             UserDefaults.standard.set(true, forKey: Self.enabledKey)
@@ -257,8 +268,13 @@ final class HostCompanion: ObservableObject {
         UserDefaults.standard.removeObject(forKey: Self.enabledKey)
         key = nil
         onRevoke?()
+        endPairing()
         shutDownListener()
         return deleteKey()
+    }
+
+    private func endPairing() {
+        for entry in features { entry.feature.pairingEnded() }
     }
 
     /// Access is already off. A locked Keychain only delays the deletion, so

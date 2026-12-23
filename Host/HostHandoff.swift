@@ -38,7 +38,6 @@ final class HostHandoff: ObservableObject, SessionDoor {
     private var waiting: Waiting?
     private var known: KnownDevices
     private var timer: Task<Void, Never>?
-    private var revoked: AnyCancellable?
     private let now: () -> ContinuousClock.Instant
 
     init(companion: HostCompanion, known: KnownDevices = KnownDevices(),
@@ -46,9 +45,7 @@ final class HostHandoff: ObservableObject, SessionDoor {
         (self.companion, self.known, self.now) = (companion, known, now)
     }
 
-    func forget(whenRevoked enabled: some Publisher<Bool, Never>) {
-        revoked = enabled.dropFirst().sink { [weak self] in if !$0 { self?.known.forget() } }
-    }
+    func pairingEnded() { known.forget() }
 
     // MARK: - The attached viewer
 

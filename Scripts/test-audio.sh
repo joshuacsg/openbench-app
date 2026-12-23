@@ -12,4 +12,11 @@ for version in 5 6; do
     xcrun swiftc "${flags[@]}" -sdk "$mac" -target "$(uname -m)-apple-macos14.0" \
         Host/MacAudioSource.swift iOS/ViewerAudio.swift Tests/AudioOffline.swift -o "$work/test"
     "$work/test"
+    # The real recorder without its two device classes, which need iOS audio.
+    sed -e '/^import UIKit$/d' -e '/^\/\/\/ AVAudioPlayer with its own short-lived session.$/,$d' \
+        iOS/NarrationRecorder.swift > "$work/NarrationRecorder.swift"
+    xcrun swiftc "${flags[@]}" -sdk "$mac" -target "$(uname -m)-apple-macos14.0" \
+        "$work/NarrationRecorder.swift" iOS/{AudioDesk,NarrationWriter}.swift Tests/NarrationRecorderOffline.swift \
+        -o "$work/recorder"
+    "$work/recorder"
 done

@@ -352,6 +352,35 @@ private enum NearbyControlsTests {
         answer = try await ask(.press(id: id, token: items[0].token))
         precondition(answer == .pressed(id: id, outcome: .expired) && mac.presses.count == 1)
 
+        // View only cancels a press that still waits for its last check.
+        let held = HostOption("controls.held", defaults: defaults)
+        held.isOn = true
+        var slow = mac.access
+        var walk: MacWalk?
+        slow.press = { _, _, current in
+            walk = current
+            for _ in 0..<100 where !current.cancelled { try? await Task.sleep(for: .milliseconds(5)) }
+            return current.cancelled ? .expired : .done
+        }
+        let blocked = NearbyControls(access: slow, option: held)
+        var replies: [NearbyControlsMessage.Reply] = []
+        blocked.attach { replies.append($0) }
+        blocked.receive(try JSONEncoder().encode(NearbyControlsMessage.Request
+            .find(id: id, displayID: 1, x: 208.0 / 1_600, y: 208.0 / 1_000)))
+        for _ in 0..<200 where replies.count < 2 { try await Task.sleep(for: .milliseconds(2)) }
+        guard case .found(_, let listed, _, _)? = replies.last else { preconditionFailure("nothing found") }
+        blocked.receive(try JSONEncoder().encode(NearbyControlsMessage.Request.press(id: id, token: listed[0].token)))
+        for _ in 0..<200 where walk == nil { try await Task.sleep(for: .milliseconds(2)) }
+        blocked.controlBlocked()
+        for _ in 0..<400 where replies.count < 3 { try await Task.sleep(for: .milliseconds(5)) }
+        precondition(replies.last == .pressed(id: id, outcome: .expired), "pressed after the block")
+
+        // The next pairing doesn't inherit this one's permission.
+        sent = []
+        feature.pairingEnded()
+        precondition(sent == [.offered(false)] && !option.isOn && !HostOption("controls", defaults: defaults).isOn)
+        option.isOn = true
+
         // The pointer, here and on another display.
         mac.pointer = CGPoint(x: 208, y: 208)
         items = try await find(nil, nil)

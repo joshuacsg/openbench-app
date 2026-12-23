@@ -167,6 +167,11 @@ final class MenuSearch: HostFeature {
         forget()
     }
 
+    /// A search still under way would send its titles after the block.
+    func controlBlocked() { forget() }
+
+    func pairingEnded() { option.isOn = false }
+
     private func optionChanged() {
         if !option.isOn { forget() }
         send?(.offered(option.isOn))

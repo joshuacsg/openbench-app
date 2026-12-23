@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 
 /// Types one reviewed draft while the bound target stays put. Generic so tests
@@ -112,6 +111,12 @@ struct ReviewedTyper<Target> {
 final class ReviewedInputFeature<Target>: HostFeature {
     static var name: String { ReviewedInput.feature }
 
+    /// Asking what became of an earlier draft types nothing. A new target and a
+    /// new draft stay refused.
+    func worksInViewOnly(_ payload: Data) -> Bool {
+        if case .query? = try? JSONDecoder().decode(ReviewedInput.Request.self, from: payload) { true } else { false }
+    }
+
     typealias Bound = (target: Target, appName: String, windowTitle: String)
     private typealias Record = (id: UUID, result: ReviewedInput.Result, date: ContinuousClock.Instant, binding: Int)
 
@@ -128,20 +133,12 @@ final class ReviewedInputFeature<Target>: HostFeature {
     private var issued = 0
     /// The record of a send to this target, or to an earlier one, may be gone.
     private var discarded = 0
-    private var access: AnyCancellable?
 
     init(typer: ReviewedTyper<Target>, now: @escaping () -> ContinuousClock.Instant = { .now },
          bind: @escaping () -> Swift.Result<Bound, ReviewedInputError>) {
         self.typer = typer
         self.now = now
         self.bind = bind
-    }
-
-    /// `detached` can't tell a revoked pairing from a lost link.
-    func clear(whenRevoked enabled: some Publisher<Bool, Never>) {
-        access = enabled.removeDuplicates().dropFirst().sink { [weak self] enabled in
-            if !enabled { self?.forget() }
-        }
     }
 
     func attached(_ reply: HostFeatureReply) { attached { reply.send($0) } }
@@ -164,7 +161,7 @@ final class ReviewedInputFeature<Target>: HostFeature {
         running?.task.cancel()
     }
 
-    func forget() {
+    func pairingEnded() {
         detached()
         running = nil
         records = []

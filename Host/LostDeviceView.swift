@@ -2,12 +2,13 @@ import SwiftUI
 
 struct LostDeviceButton: View {
     @ObservedObject var lostDevice: LostDevice
+    let engine: EngineControl
     @State private var open = false
 
     var body: some View {
         Button("Lost a device?") { open = true }
             .popover(isPresented: $open) {
-                LostDeviceView(lostDevice: lostDevice, open: $open)
+                LostDeviceView(lostDevice: lostDevice, engine: engine, open: $open)
             }
             .onChange(of: open) { _, open in if !open { lostDevice.dismiss() } }
     }
@@ -15,6 +16,7 @@ struct LostDeviceButton: View {
 
 private struct LostDeviceView: View {
     @ObservedObject var lostDevice: LostDevice
+    let engine: EngineControl
     @Binding var open: Bool
 
     var body: some View {
@@ -39,7 +41,7 @@ private struct LostDeviceView: View {
                       "Something still answers on TCP 9003. Quit FastPort Host.")
                 check("Old pairing key deleted", result.keyDeleted, "Unlock Keychain to delete the old key.")
                 Divider()
-                LostDeviceLimit()
+                LostDeviceLimit(engine: engine)
                 Text("Files and text already copied to the lost device can’t be removed from here. Use Find My to lock or erase it.")
                 HStack {
                     Spacer()
@@ -65,12 +67,21 @@ private struct LostDeviceView: View {
     }
 }
 
-/// The base stream asks nobody who they are, so removing a pairing can't keep a
-/// device out. Say it here and once more when Stream is switched on again.
+/// Unless the engine keeps unpaired viewers out, the base stream asks nobody who
+/// they are, so removing a pairing can't keep a device out. Say which it is here
+/// and once more when Stream is switched on again.
 struct LostDeviceLimit: View {
+    @ObservedObject var engine: EngineControl
+
     var body: some View {
-        Text("If you turn Stream on again, a device that can reach this Mac may still connect without pairing. Keep Stream off, or change your Wi-Fi or VPN access first.")
-            .fixedSize(horizontal: false, vertical: true)
+        Text(text).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var text: LocalizedStringKey {
+        if engine.keepsOthersOut {
+            return "Only paired viewers can connect is on, so the lost device can’t connect again. Pair the devices you still have before you turn Stream on."
+        }
+        return "If you turn Stream on again, a device that can reach this Mac may still connect without pairing. Keep Stream off, or change your Wi-Fi or VPN access first."
     }
 }
 
@@ -87,7 +98,7 @@ struct StreamSwitch: View {
         .popover(isPresented: $confirming) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Turn Stream on again?").font(.headline)
-                LostDeviceLimit()
+                LostDeviceLimit(engine: manager.engine)
                 HStack {
                     Spacer()
                     Button("Cancel") { confirming = false }.keyboardShortcut(.cancelAction)

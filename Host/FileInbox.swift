@@ -454,7 +454,9 @@ final class FileInboxFeature: ObservableObject, HostFeature {
     }
 
     /// Leaves no part of an unfinished file behind.
-    func controlBlocked() { events.yield(.leave(.disconnected)) }
+    func controlBlocked() { events.yield(.leave(.blocked)) }
+
+    func pairingEnded() { choose(nil) }
 
     private func process(_ event: Event) async {
         switch event {

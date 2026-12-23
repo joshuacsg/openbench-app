@@ -180,9 +180,10 @@ private extension CompanionSessionTests {
             }
             return forward?(request) ?? false
         }
-        saver.save([(UUID(), "Blocked.bin", FileFixtures.data(FileTransfer.chunk * 100, 9))])
+        saver.save([(UUID(), "Blocked.bin", FileFixtures.data(FileTransfer.chunk * 100, 9)),
+                    (UUID(), "Next.txt", Data("next".utf8))])
         try await wait("blocked save") { !saver.busy && viewer.viewOnly }
-        try check(saver.entries.last?.state == .failed(.disconnected), "\(String(describing: saver.entries.last?.state))")
+        try check(saver.entries.suffix(2).allSatisfy { $0.state == .failed(.blocked) }, "\(saver.entries.map(\.state))")
         try await wait("partial file removed after the block") { !FileFixtures.saved().contains { $0.hasSuffix(".part") } }
         try check(!FileFixtures.saved().contains("Blocked.bin"), "a blocked save was published")
         try await wait("file requests hidden") { FileFixtures.phone.blocked }
@@ -317,6 +318,14 @@ private extension CompanionSessionTests {
         try check(copy.lastPathComponent == "Result.pdf" && (try Data(contentsOf: copy)) == contents, "copy differs")
         fetcher.close()
         try check(!partialCopies, "copy after closing")
+        // View only ends the transfer, and says why.
+        try await review()
+        fetcher.confirm()
+        engine.viewOnly = true
+        try await wait("blocked fetch") { fetcher.phase == .failed(.blocked) }
+        try check(!partialCopies, "partial copy after the block")
+        engine.viewOnly = false
+        try await wait("requests after the block") { !FileFixtures.phone.blocked && FileFixtures.phone.canFetch }
         // Turning the switch off in the middle stops the transfer.
         try await review()
         fetcher.confirm()

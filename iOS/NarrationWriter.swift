@@ -13,6 +13,15 @@ final class NarrationWriter {
     private let file: FileHandle
     private var unsynced = 0
 
+    /// Takes stay on this device, so a backup must not carry them away.
+    static func makeFolder(_ url: URL) throws {
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        var folder = url
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try folder.setResourceValues(values)
+    }
+
     init(url: URL) throws {
         self.url = url
         var data = Data()

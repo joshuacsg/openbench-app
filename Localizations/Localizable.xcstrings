@@ -24078,6 +24078,65 @@
         }
       }
     },
+    "Only paired viewers can connect is on, so the lost device can’t connect again. Pair the devices you still have before you turn Stream on." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Nur gekoppelte Viewer dürfen sich verbinden“ ist aktiviert, daher kann sich das verlorene Gerät nicht mehr verbinden. Kopple die Geräte, die du noch hast, bevor du „Streamen“ einschaltest."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only paired viewers can connect is on, so the lost device can’t connect again. Pair the devices you still have before you turn Stream on."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La opción Solo pueden conectarse visores enlazados está activada, así que el dispositivo perdido no puede volver a conectarse. Enlaza los dispositivos que aún tienes antes de activar «Transmitir»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« Seuls les visualiseurs jumelés peuvent se connecter » est activé : l’appareil perdu ne peut donc plus se connecter. Jumelez les appareils que vous avez encore avant d’activer « Diffuser »."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“केवल पेयर किए गए व्यूअर कनेक्ट कर सकते हैं” चालू है, इसलिए खोया हुआ डिवाइस फिर से कनेक्ट नहीं हो सकता। “स्ट्रीम करें” चालू करने से पहले वे डिवाइस पेयर करें जो अब भी आपके पास हैं।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Solo i visualizzatori abbinati possono connettersi” è attivo, quindi il dispositivo perso non può più connettersi. Abbina i dispositivi che hai ancora prima di attivare “Trasmetti”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「ペアリング済みのビューアのみ接続可能」がオンのため、紛失したデバイスは再接続できません。「配信」をオンにする前に、手元にあるデバイスをペアリングしてください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Somente visualizadores emparelhados podem se conectar” está ativado, então o dispositivo perdido não pode se conectar de novo. Emparelhe os dispositivos que você ainda tem antes de ativar “Transmitir”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“仅允许已配对的查看器连接”已打开，因此丢失的设备无法再次连接。请先配对你仍持有的设备，再打开“串流”。"
+          }
+        }
+      }
+    },
     "Open draft" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39709,6 +39768,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法确认 Mac 的身份。"
+          }
+        }
+      }
+    },
+    "The Mac’s owner turned on View only before the whole file arrived." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Besitzer des Mac hat „Nur ansehen“ aktiviert, bevor die ganze Datei angekommen war."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac’s owner turned on View only before the whole file arrived."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El dueño del Mac activó Solo ver antes de que llegara el archivo completo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le propriétaire du Mac a activé « Lecture seule » avant l’arrivée du fichier complet."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पूरी फ़ाइल पहुँचने से पहले Mac के मालिक ने “केवल देखें” चालू कर दिया।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il proprietario del Mac ha attivato “Solo visualizzazione” prima dell’arrivo dell’intero file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイル全体が届く前に、Macの所有者が「表示のみ」をオンにしました。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O dono do Mac ativou “Somente visualização” antes de o arquivo inteiro chegar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在整个文件送达之前，Mac 的主人打开了“仅查看”。"
           }
         }
       }

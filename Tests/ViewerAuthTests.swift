@@ -116,6 +116,7 @@ private enum ViewerAuthTests {
         try await until("not blocked") { engine.control.input == .blocked }
 
         // A viewer that ignores the notice.
+        try await until("picture not current before testing the host input gate") { session.admitInput(hint: false) }
         engine.lines.removeAll()
         let frames = session.stats.framesReceived
         for i in 0..<50 {
@@ -165,11 +166,15 @@ private enum ViewerAuthTests {
             try await until("the pen waits for an answer") { session.penOpen || ContinuousClock.now - picture > .seconds(1) }
             precondition(session.penOpen && session.awaitsAnswer, "pen opened only after giving up")
             slowest = max(slowest, ContinuousClock.now - picture)
+            try await until("no presented picture for pen") { session.admitInput(hint: false) }
             engine.lines.removeAll()
+            var seq: UInt32 = 0
             try await until("no pen in \(engine.lines)") {
-                session.sendStylusSample(pen(2, 1))
+                seq += 1
+                session.sendStylusSample(pen(seq == 1 ? 1 : 2, seq))
                 return engine.has("harness pen")
             }
+            session.sendStylusSample(pen(3, seq + 1))
             precondition(!engine.has("harness hid"), "a pen sample went as a mouse event")
 
             // An answer that arrives after the first picture still counts.
@@ -245,6 +250,7 @@ private enum ViewerAuthTests {
     }
 
     static func exercise(_ session: StreamSession, _ engine: Engine, attachment: Bool) async throws {
+        try await until("no presented picture for input: \(session.summary)") { session.admitInput(hint: false) }
         engine.lines.removeAll()
         // Datagrams can be lost, so repeat until each kind has arrived once.
         try await until("no pointer in \(engine.lines)") {
@@ -299,9 +305,14 @@ private enum ViewerAuthTests {
             }
             control.configure(process)
             try process.run()
-            control.started(process)
-            try await until("engine did not start") { [control] in
-                control.input == .allowed && self.port("pixel listen") != nil && self.port("pen   listen") != nil
+            do {
+                control.started(process)
+                try await until("engine did not start") { [control] in
+                    control.input == .allowed && self.port("pixel listen") != nil && self.port("pen   listen") != nil
+                }
+            } catch {
+                stop()
+                throw error
             }
         }
 
@@ -328,13 +339,18 @@ private enum ViewerAuthTests {
         func dial() -> StreamSession {
             let session = StreamSession()
             session.persistsStreamSettings = false
+            // This check has no Metal drawable. Present each decoded frame
+            // immediately, preserving its real capture time and the input gate.
+            session.onDecodedFrame = { [weak session] _, captureUs in
+                session?.picturePresented(captureUs: captureUs, at: ProcessInfo.processInfo.systemUptime)
+            }
             session.connect(host: "127.0.0.1", port: pixelPort, penPort: penPort)
             return session
         }
 
         func stop() {
             control.detach()
-            process.terminate()
+            if process.isRunning { process.terminate() }
             process.waitUntilExit()
         }
     }
@@ -370,11 +386,13 @@ private extension Data {
     var hex: String { map { String(format: "%02x", $0) }.joined() }
 }
 
+private struct Timeout: Error, CustomStringConvertible { let description: String }
+
 @MainActor
 private func until(_ message: @autoclosure () -> String, within limit: Duration = .seconds(8), _ condition: () -> Bool) async throws {
     let deadline = ContinuousClock.now.advanced(by: limit)
     while !condition() {
-        guard ContinuousClock.now < deadline else { fatalError(message()) }
+        guard ContinuousClock.now < deadline else { throw Timeout(description: message()) }
         try await Task.sleep(for: .milliseconds(10))
     }
 }

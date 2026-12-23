@@ -23,6 +23,7 @@ final class EngineControl: ObservableObject {
 
     private static let viewOnlyKey = "host.viewOnly"
     private static let pairedOnlyKey = "host.pairedOnly"
+    private static let protectingKey = "host.pairedOnly.newPairing"
 
     /// Nil until the engine has been asked.
     @Published private(set) var support: Support?
@@ -41,9 +42,17 @@ final class EngineControl: ObservableObject {
         didSet {
             guard pairedOnly != oldValue else { return }
             defaults.set(pairedOnly, forKey: Self.pairedOnlyKey)
+            protecting = false // The owner has decided.
             if engine != nil { onRestartNeeded?() }
         }
     }
+    /// A new pairing waits to hear whether this engine can keep others out.
+    /// Saved, because the engine may not answer before the app quits.
+    private var protecting: Bool {
+        didSet { if protecting != oldValue { defaults.set(protecting, forKey: Self.protectingKey) } }
+    }
+    /// Whether an unpaired device really is kept out the next time Stream starts.
+    var keepsOthersOut: Bool { pairedOnly && support?.viewerAuth == true }
 
     /// True from the moment the owner asks until the engine confirms input is
     /// allowed again.
@@ -73,6 +82,7 @@ final class EngineControl: ObservableObject {
     private let defaults: UserDefaults
     private var probed: (identity: String, support: Support, expires: ContinuousClock.Instant?)?
     private var probing: (identity: String, waiting: [() -> Void])?
+    private var binary: String?
     private var pipe: Pipe?
     private var engine: Engine?
     private var pending: [Pending] = []
@@ -85,6 +95,25 @@ final class EngineControl: ObservableObject {
         self.defaults = defaults
         viewOnly = defaults.bool(forKey: Self.viewOnlyKey)
         pairedOnly = defaults.bool(forKey: Self.pairedOnlyKey)
+        protecting = defaults.bool(forKey: Self.protectingKey)
+    }
+
+    /// A new pairing starts with `pairedOnly` on, if the engine can enforce it.
+    /// Without an answer from the engine yet, that is settled when one arrives.
+    func protectNewPairing() {
+        protecting = true
+        settleNewPairing()
+        // Ask again now. Stream may start while a failed answer still counts.
+        guard protecting, probing == nil, let binary else { return }
+        probed = nil
+        check(binary: binary)
+    }
+
+    private func settleNewPairing() {
+        // An answer that expires is no answer, only a pause before asking again.
+        guard protecting, let probed, probed.expires == nil else { return }
+        protecting = false
+        if probed.support.viewerAuth { pairedOnly = true }
     }
 
     // MARK: - Launch
@@ -93,15 +122,20 @@ final class EngineControl: ObservableObject {
     /// once if the answer has to wait for the engine's help text.
     func prepare(binary: String, resume: @escaping () -> Void) -> Launch {
         guard let support = check(binary: binary, then: resume) else { return .checking }
+        // A failed probe isn't evidence of a legacy engine. Give a new
+        // pairing its safe default before starting any stream.
+        if protecting {
+            return .refused(String(localized: "The streaming engine didn’t respond. Stream was stopped."))
+        }
         if viewOnly, !support.inputGate {
-            return .refused("View only is on, but this engine can’t enforce it. Stream is off.")
+            return .refused(String(localized: "View only is on, but this engine can’t enforce it. Stream is off."))
         }
         if pairedOnly {
             guard support.viewerAuth else {
-                return .refused("Only paired viewers can connect is on, but this engine can’t enforce it. Stream is off.")
+                return .refused(String(localized: "Only paired viewers can connect is on, but this engine can’t enforce it. Stream is off."))
             }
             guard viewerKey() != nil else {
-                return .refused("Pair a viewer first, or turn off Only paired viewers can connect.")
+                return .refused(String(localized: "Pair a viewer first, or turn off Only paired viewers can connect."))
             }
         }
         return .ready
@@ -115,6 +149,7 @@ final class EngineControl: ObservableObject {
         let attributes = try? FileManager.default.attributesOfItem(atPath: (binary as NSString).resolvingSymlinksInPath)
         let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
         let identity = "\(binary)|\(modified)|\(attributes?[.size] ?? 0)"
+        self.binary = binary
         if let probed, probed.identity == identity, probed.expires.map({ $0 > .now }) ?? true { return probed.support }
         if probing?.identity == identity {
             probing?.waiting.append(done)
@@ -128,6 +163,7 @@ final class EngineControl: ObservableObject {
             self.probing = nil
             self.probed = (identity, found, help == nil ? .now.advanced(by: .seconds(10)) : nil)
             self.support = found
+            self.settleNewPairing() // Before a waiting launch reads the switch.
             waiting.forEach { $0() }
         }
         return nil
@@ -172,21 +208,27 @@ final class EngineControl: ObservableObject {
     }
 
     /// Call after `run()`. The engine opens no port until it has read this.
-    func started(_ process: Process) {
-        guard let pipe else { return }
+    @discardableResult
+    func started(_ process: Process) -> Bool {
+        guard let pipe else { return true } // A legacy engine already checked by prepare.
         self.pipe = nil
         try? pipe.fileHandleForReading.close()
         partial = Data()
         engine = Engine(process: process, pipe: pipe.fileHandleForWriting, requiresPairing: pairedOnly)
         var line = ["input": viewOnly ? "blocked" : "allowed"] as [String: Any]
-        if pairedOnly, let key = viewerKey() {
+        if pairedOnly {
+            guard let key = viewerKey() else {
+                fail(String(localized: "Pair a viewer first, or turn off Only paired viewers can connect."))
+                return false
+            }
             line["auth"] = ["mode": "required", "key": key.base64EncodedString()]
         }
         input = .applying
         // Nothing is exposed yet, so allow for a slow first launch.
         send(line, setting: viewOnly ? .blocked : .allowed, within: .seconds(5),
-             failure: "The streaming engine didn’t respond. Stream was stopped.")
+             failure: String(localized: "The streaming engine didn’t respond. Stream was stopped."))
         onInputChange?(isBlocking)
+        return engine != nil
     }
 
     /// The process is going away or gone. Closing the pipe also blocks input
@@ -209,15 +251,16 @@ final class EngineControl: ObservableObject {
         input = .applying
         releasing = !viewOnly
         send(["input": viewOnly ? "blocked" : "allowed"], setting: viewOnly ? .blocked : .allowed, within: .seconds(1),
-             failure: viewOnly ? "Couldn’t block input. Stream was stopped."
-                               : "The streaming engine didn’t respond. Stream was stopped.")
+             failure: viewOnly ? String(localized: "Couldn’t block input. Stream was stopped.")
+                               : String(localized: "The streaming engine didn’t respond. Stream was stopped."))
     }
 
     /// Close every authenticated connection. The key is no longer valid.
     func revoke() {
+        protecting = false
         guard engine?.requiresPairing == true else { return }
         send(["auth": ["revoke": true]], setting: nil, within: .seconds(1),
-             failure: "The streaming engine didn’t respond. Stream was stopped.")
+             failure: String(localized: "The streaming engine didn’t respond. Stream was stopped."))
     }
 
     private func send(_ command: [String: Any], setting: Input?, within limit: Duration, failure: String) {

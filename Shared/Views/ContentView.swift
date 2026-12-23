@@ -1475,6 +1475,7 @@ struct StreamView: View {
         .onDisappear {
             controlRepeater.cancelAll()
 #if canImport(UIKit)
+            external.monitorSession.isComposing = false // It outlives this view.
             cancelAttachmentSend()
             cancelInput()
             guide.begin = nil

@@ -97,13 +97,11 @@ struct ReviewedTarget {
 }
 
 extension ReviewedInputFeature where Target == ReviewedTarget {
-    static func live(_ companion: HostCompanion) -> ReviewedInputFeature<ReviewedTarget> {
+    static func live() -> ReviewedInputFeature<ReviewedTarget> {
         let commands = MacCommands()
         let typer = ReviewedTyper<ReviewedTarget>(
             check: { $0.refusal(commands) }, post: { $1.post($0) }, pressReturn: { $0.pressReturn() },
             checkStart: { $0.documentRefusal() })
-        let feature = ReviewedInputFeature<ReviewedTarget>(typer: typer) { ReviewedTarget.bind(commands) }
-        feature.clear(whenRevoked: companion.$enabled)
-        return feature
+        return ReviewedInputFeature<ReviewedTarget>(typer: typer) { ReviewedTarget.bind(commands) }
     }
 }

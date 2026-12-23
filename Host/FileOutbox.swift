@@ -180,7 +180,7 @@ final class FileFetchFeature: ObservableObject, HostFeature {
         /// A file the owner already shared, such as a job's output.
         case shared(owner: UUID, HostFeatureReply)
         case withdraw(owner: UUID?, FileRefusal)
-        case leave
+        case leave(FileRefusal)
     }
 
     /// The owner's separate permission to answer requests for Finder's selection.
@@ -219,11 +219,17 @@ final class FileFetchFeature: ObservableObject, HostFeature {
     /// The only place that may bring up macOS's Automation prompt.
     func allowFinder(_ on: Bool) {
         note = nil
-        guard on else { setFinder(false); return }
+        guard on else {
+            askingPermission = false
+            setFinder(false)
+            return
+        }
         guard !askingPermission else { return }
         askingPermission = true
         Task {
             let granted = await finder.allowed(asking: true)
+            // Withdrawn while macOS was asking, with the pairing it was for.
+            guard askingPermission else { return }
             askingPermission = false
             setFinder(granted)
             if !granted {
@@ -259,11 +265,13 @@ final class FileFetchFeature: ObservableObject, HostFeature {
 
     func detached() {
         (attachment, reply) = (nil, nil)
-        events.yield(.leave)
+        events.yield(.leave(.disconnected))
     }
 
     /// The viewer's acknowledgements are refused from here on.
-    func controlBlocked() { events.yield(.leave) }
+    func controlBlocked() { events.yield(.leave(.blocked)) }
+
+    func pairingEnded() { allowFinder(false) }
 
     private func process(_ event: Event) async {
         switch event {
@@ -276,8 +284,8 @@ final class FileFetchFeature: ObservableObject, HostFeature {
         case .withdraw(let owner, let reason):
             guard self.owner == owner else { return }
             send(await outbox.abort(reason), to: reply)
-        case .leave:
-            send(await outbox.abort(.disconnected), to: reply)
+        case .leave(let reason):
+            send(await outbox.abort(reason), to: reply)
         }
     }
 

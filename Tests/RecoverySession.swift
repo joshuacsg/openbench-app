@@ -13,6 +13,7 @@ private enum RecoveryTests {
         try await StreamSession().exerciseAttachmentLifecycle()
         try await StreamSession().exerciseIdentityGate()
         try await StreamSession().exerciseBothGates()
+        try await StreamSession().exerciseReturnUnverified()
         try await StreamSession().exerciseFailureRecords()
         try await StreamSession().exerciseCompanionRecords()
         try await StreamSession().exerciseRemoteCheck()
@@ -124,6 +125,43 @@ private extension StreamSession {
         precondition(acceptsNewInput && sendViewerInput(.textInput(text: "back")))
         disconnect()
         print("Passed moved away: new input stays here and the held button is released")
+    }
+
+    /// Returned to the foreground while still unverified, then verified. The
+    /// picture has to count as current without a new connection.
+    func exerciseReturnUnverified() async throws {
+        persistsStreamSettings = false
+        let ours = String(repeating: "a", count: 64)
+        requiresIdentity = { _ in true }
+        func pong() { rttMs = 20; awaitsReturnPong = false }
+        for viewOnly in [false, true] {
+            connect(host: "127.0.0.1", port: 9000)
+            try await present(ours)
+            if viewOnly {
+                identify(.unreachable(.link), for: ours)
+                viewWithoutVerifying()
+            }
+            precondition(!videoReady && pictureCurrent, "not the case under test")
+            handleBackground()
+            precondition(!pictureCurrent)
+            handleForeground()
+            pong()
+            try await showCurrentPicture()
+            precondition(!acceptsNewInput && pressEverything() == 0, "an unverified Mac got input")
+            identify(.verified, for: ours)
+            try await showCurrentPicture()
+            precondition(videoReady && pictureCurrent && acceptsNewInput && admitInput(),
+                         "input stayed off after the Mac was verified (view only: \(viewOnly))")
+            disconnect()
+        }
+        // Without a picture there is nothing to check yet.
+        connect(host: "127.0.0.1", port: 9000)
+        handleState(.ready, on: pixelConnection!)
+        handleBackground()
+        handleForeground()
+        precondition(!freshness.isChecking && !awaitsReturnPong)
+        disconnect()
+        print("Passed a return to the foreground before the Mac was verified")
     }
 
     /// Every way a person's input can leave this device.

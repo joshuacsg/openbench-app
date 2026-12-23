@@ -19,6 +19,8 @@ protocol RemoteCheckSurface: AnyObject {
 @MainActor
 final class RemoteCheckDesk: ObservableObject, HostFeature {
     nonisolated static let name = RemoteCheck.feature
+    /// It only changes its own test window, which the owner opened.
+    nonisolated static let worksInViewOnly = true
 
     enum Display: Equatable {
         case waiting

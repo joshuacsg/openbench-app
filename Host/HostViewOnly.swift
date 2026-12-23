@@ -17,9 +17,7 @@ final class HostViewOnly: HostFeature {
         engine.onInputChange = { [weak self] blocked in self?.apply(blocked) }
         companion.onRevoke = { [weak engine] in engine?.revoke() }
         // Older pairings keep their setting. A new one starts protected.
-        companion.onPairingCreated = { [weak engine] in
-            if engine?.support?.viewerAuth == true { engine?.pairedOnly = true }
-        }
+        companion.onPairingCreated = { [weak engine] in engine?.protectNewPairing() }
         companion.blocksControl = engine.isBlocking
     }
 

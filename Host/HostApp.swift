@@ -143,14 +143,14 @@ struct HostApp: App {
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
                     }
-                    Text(LocalizedStringKey(hostManager.statusMessage))
+                    Text(verbatim: hostManager.statusMessage)
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 } else {
                     Text("Idle")
                         .font(.headline)
-                    if hostManager.statusMessage != "Idle" {
-                        Text(LocalizedStringKey(hostManager.statusMessage))
+                    if hostManager.statusMessage != HostManager.idleStatus {
+                        Text(verbatim: hostManager.statusMessage)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -182,7 +182,7 @@ struct HostApp: App {
                                       streaming: hostManager.isRunning || !hostManager.exitingProcesses.isEmpty)
                 if let handoff = hostManager.companion.feature(HostHandoff.self) { HandoffControls(handoff: handoff) }
                 PairedOnlyControl(engine: hostManager.engine, companion: hostManager.companion)
-                LostDeviceButton(lostDevice: hostManager.lostDevice)
+                LostDeviceButton(lostDevice: hostManager.lostDevice, engine: hostManager.engine)
                 RemoteCheckButton(manager: hostManager, companion: hostManager.companion)
                 HostFileControls(companion: hostManager.companion)
 

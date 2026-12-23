@@ -20,11 +20,9 @@ enum HostFeatures {
         companion.register(HostPower())
         companion.register(HostSharingDeadline(period: manager.period))
         companion.register(InputLeaseHost())
-        companion.register(ReviewedInputFeature.live(companion))
+        companion.register(ReviewedInputFeature.live())
         companion.register(StreamPriorityFeature())
-        let undo = ClipboardUndo(board: ClipboardBoard(.general))
-        undo.clear(whenRevoked: companion.$enabled)
-        companion.register(undo)
+        companion.register(ClipboardUndo(board: ClipboardBoard(.general)))
         RemoteCheckWindow.shared.install(on: companion, manager: manager)
         companion.register(HostDragCancel())
         companion.register(MenuSearch())
@@ -41,8 +39,6 @@ enum HostFeatures {
             companion?.removeTemporaryDisplay()
         }
         companion.register(power)
-        let handoff = HostHandoff(companion: companion)
-        handoff.forget(whenRevoked: companion.$enabled)
-        companion.register(handoff)
+        companion.register(HostHandoff(companion: companion))
     }
 }

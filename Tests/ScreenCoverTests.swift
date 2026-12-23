@@ -103,6 +103,7 @@ private enum ScreenCoverTests {
         order()
         refusals()
         exits()
+        pairingEnds()
         cooldown()
         secureInput()
         capturedDisplays()
@@ -191,6 +192,15 @@ private enum ScreenCoverTests {
         rig.time += .seconds(3599)
         rig.system.tick?()
         check(rig.cover.covered == 2 && rig.system.covers == [1, 2], "the viewer's own input removed the covers")
+    }
+
+    /// The next pairing starts without this one's permission.
+    static func pairingEnds() {
+        let rig = Rig()
+        rig.dark()
+        rig.feature.pairingEnded()
+        check(rig.system.covers.isEmpty && !rig.cover.allowed && rig.saved == [false], "consent outlived its pairing")
+        check(rig.darken() == .notAllowed, "darkened without a new permission")
     }
 
     static func cooldown() {

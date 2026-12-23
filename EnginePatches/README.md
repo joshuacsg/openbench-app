@@ -78,3 +78,7 @@ a log of what would have been injected. Shipping builds don't contain it, and th
 build script checks that. The script runs only tests that leave the Mac alone:
 others in flux capture the screen, move the pointer or write the pasteboard.
 `Scripts/test-viewer-auth.sh` runs the app's own code against a harness build.
+The test presents each decoded frame immediately with its original capture
+timestamp. It waits for the viewer's picture check to allow input before
+testing the host's View only switch. This covers the transport, decoder and
+input gates. Display latency and physical input still need a device check.

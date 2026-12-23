@@ -224,6 +224,8 @@ private final class SampleFeature: HostFeature {
     func detached() { detaches += 1 }
     var blocks = 0
     func controlBlocked() { blocks += 1 }
+    var pairingsEnded = 0
+    func pairingEnded() { pairingsEnded += 1 }
 }
 
 /// Settings that never reach the disk.
@@ -275,9 +277,10 @@ private final class CompanionSessionTests {
     let engine = EngineControl(defaults: VolatileDefaults())
     let screens = SessionScreens()
     var coverTime = ContinuousClock.now
+    /// On from an earlier pairing, which the first one here must not inherit.
+    lazy var coverSwitch = ScreenCoverController(system: screens, allowed: true, now: { [unowned self] in coverTime }, save: { _ in })
     lazy var cover = ScreenCoverFeature(
-        cover: ScreenCoverController(system: screens, allowed: true, now: { [unowned self] in coverTime }, save: { _ in }),
-        temporary: { 71 }, virtual: { [] }, engine: { nil })
+        cover: coverSwitch, temporary: { 71 }, virtual: { [] }, engine: { nil })
     var macFocus: UInt32?
     var focusReads = 0
     /// In memory. The shared one writes the app's own defaults.
@@ -372,6 +375,7 @@ private final class CompanionSessionTests {
         try await busyIdentity()
         try await reviewedTyping()
         try await remoteCheck()
+        try await remoteCheckInViewOnly()
         try await files()
         try await copyText()
         try await undoCopy()
@@ -1085,6 +1089,28 @@ private final class CompanionSessionTests {
         try check(states == [.unknown] && runs == 1 && returns == 1 && chunks.joined() == draft, "typed twice")
         onReturn = nil
 
+        // The link returns while View only is on. The question about the draft
+        // is answered, and nothing else gets through.
+        try await target()
+        onReturn = { [self] in engine.viewOnly = true; viewer.channel?.close() }
+        reviewed.send(draft, returnKey: true) { states.append($0) }
+        try await wait("answer while blocked") { viewer.viewOnly && reviewed.pending.item?.state == .known(complete) }
+        try check(states == [.unknown] && runs == 1 && returns == 1, "typed twice")
+        onReturn = nil
+        chunks = []; returns = 0
+        guard let typing = host.feature(ReviewedInputFeature<String>.self) else { throw Failure(description: "no reviewed input") }
+        let bind = try JSONEncoder().encode(ReviewedInput.Request.bind(id: UUID()))
+        let send = try JSONEncoder().encode(ReviewedInput.Request.send(id: UUID(), token: UUID(), binding: 1, text: "x", returnKey: true))
+        let query = try JSONEncoder().encode(ReviewedInput.Request.query(id: UUID(), binding: 1))
+        try check(!typing.worksInViewOnly(bind) && !typing.worksInViewOnly(send) && !typing.worksInViewOnly(Data("{}".utf8)) &&
+                  typing.worksInViewOnly(query), "wrong messages pass")
+        reviewed.findTarget(accept: true)
+        try await Task.sleep(for: .milliseconds(300))
+        try check(reviewed.destination == .checking && chunks.isEmpty && returns == 0, "bound a target in View only")
+        reviewed.dropTarget()
+        engine.viewOnly = false
+        try await wait("typing allowed again") { !viewer.viewOnly }
+
         try await target()
         host.peer?.close()
         reviewed.send(draft, returnKey: true) { states.append($0) }
@@ -1257,6 +1283,43 @@ private final class CompanionSessionTests {
         try check(model.run?.reason == .windowClosed && model.availability == .windowClosed && model.run?.repair == .reopen, "closed window")
     }
 
+    /// The check sends the Mac no input, so View only must not stop it or blame
+    /// the network.
+    func remoteCheckInViewOnly() async throws {
+        let suite = "remote-check-view-only-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let video = RemoteCheckModel.Video(connected: true, ready: true,
+                                           route: ConnectionRoute(kind: .loopback, address: Loopback.address))
+        engine.viewOnly = true
+        defer { engine.viewOnly = false }
+        try await wait("blocked") { viewer.viewOnly }
+        desk.windowOpened()
+        defer { desk.windowClosed() }
+        let model = RemoteCheckModel(companion: viewer, mac: "Test Mac", store: RemoteCheckStore(defaults: defaults)) { video }
+        model.displayID = 1
+        model.open() // Asks, because the window was open first.
+        defer { model.close() }
+        try await wait("window while blocked") { model.window == desk.window }
+        model.start()
+        try await wait("code while blocked") { if case .code = model.prompt { true } else { false } }
+        guard case .code(let code) = desk.display else { throw Failure(description: "code not shown") }
+        // Turning it on in the middle changes nothing either.
+        engine.viewOnly = false
+        try await wait("allowed") { !viewer.viewOnly }
+        engine.viewOnly = true
+        try await wait("blocked again") { viewer.viewOnly }
+        model.choose(code)
+        try await wait("tap while blocked") { model.prompt == .tap }
+        model.tap(RemoteCheckLayout.targetCentre, in: RemoteCheckLayout.size)
+        try await wait("word while blocked") { if case .word = model.prompt { true } else { false } }
+        guard case .word(let word, 1) = model.prompt else { return }
+        model.type(word)
+        try await wait("passed while blocked") { model.result?.outcome == .passed }
+        engine.viewOnly = false
+        try await wait("allowed again") { !viewer.viewOnly }
+    }
+
     /// Someone else with the same key, during Word. The host keeps one link, so
     /// neither the real app nor hand-made packets reach the first check.
     func secondViewer(beside word: String) async throws {
@@ -1393,6 +1456,10 @@ private final class CompanionSessionTests {
               let pair = CompanionKey.parse(code), pair.address == Loopback.address,
               MemoryKey(value: pair.key).save(account: MemoryKey.viewerAccount(address: pair.address))
         else { throw Failure(description: "synthetic pairing failed") }
+        try check(sample.pairingsEnded == 1 && !coverSwitch.allowed, "a new pairing inherited an earlier permission")
+        coverSwitch.allowed = true
+        try check(host.pairingCode(address: Loopback.address) == code && sample.pairingsEnded == 1 && coverSwitch.allowed,
+                  "showing the code again withdrew a permission")
         viewer.attach(address: Loopback.address, fingerprint: nil)
         try check(viewer.state == .missingCertificate && viewer.channel == nil, "missing leaf accepted")
         host.start(certificateURL: certificate)
@@ -2207,7 +2274,9 @@ private final class CompanionSessionTests {
         try check(forgot && remembered.isEmpty && !viewer.requiresIdentity(Loopback.address), "forget kept the check")
         try check(ViewReferenceStore.shared.forgotten == [[Loopback.address, "Studio"]],
                   "a forgotten pairing kept its remembered view")
+        try check(coverSwitch.allowed && sample.pairingsEnded == 1, "a lost link withdrew a permission")
         host.revoke()
+        try check(!coverSwitch.allowed && sample.pairingsEnded == 2, "a permission outlived its pairing")
         try checkCleared(.unpaired)
         try check(!host.enabled && MemoryDefaults.standard.values.isEmpty &&
                   MemoryKey.load(account: "host") == nil &&

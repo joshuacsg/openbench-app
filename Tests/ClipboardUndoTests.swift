@@ -1,7 +1,6 @@
 // A fake pasteboard and clock, plus one round trip on a private, uniquely named
 // NSPasteboard. The general pasteboard is never read or written.
 import AppKit
-import Combine
 import Foundation
 
 @MainActor
@@ -241,13 +240,12 @@ private enum ClipboardUndoTests {
 
         let revoked = Fixture()
         defer { revoked.close() }
-        let access = CurrentValueSubject<Bool, Never>(true)
-        revoked.undo.clear(whenRevoked: access)
         _ = offered(revoked)
         revoked.undo.detached() // A lost link alone keeps the Mac's own button.
         precondition(revoked.holdsText && revoked.undo.offeredUntil != nil)
-        access.send(false)
-        precondition(!revoked.holdsText && revoked.undo.offeredUntil == nil)
+        revoked.undo.pairingEnded()
+        precondition(!revoked.holdsText && revoked.undo.offeredUntil == nil && !revoked.undo.enabled)
+        precondition(!revoked.defaults.bool(forKey: ClipboardUndo.enabledKey))
 
         let quit = Fixture()
         defer { quit.close() }

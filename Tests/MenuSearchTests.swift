@@ -1,6 +1,7 @@
 // Synthetic menus only. Never reads or presses a menu of a running app.
 import AppKit
 import ApplicationServices
+import os
 
 private final class Item {
     var title: String?
@@ -356,6 +357,40 @@ private enum MenuSearchTests {
         search.attach { sent.append($0) }
         answer = try await ask(.run(id: id, token: found[0].token))
         precondition(answer == .ran(id: id, outcome: .stale) && mac.presses.count == 2)
+
+        // View only ends a search that is still walking the menus.
+        let entered = OSAllocatedUnfairLock(initialState: false)
+        let resume = DispatchSemaphore(value: 0)
+        let held = HostOption("menus.held", defaults: defaults)
+        held.isOn = true
+        var slow = mac.access
+        let walkMenus = slow.entries
+        slow.entries = { place, walk in
+            entered.withLock { $0 = true }
+            precondition(resume.wait(timeout: .now() + 5) == .success, "menu walk was never released")
+            return walkMenus(place, walk)
+        }
+        let blocked = MenuSearch(access: slow, option: held)
+        var titles: [MenuSearchMessage.Reply] = []
+        blocked.attach { titles.append($0) }
+        blocked.receive(try JSONEncoder().encode(MenuSearchMessage.Request.search(id: UUID(), query: "close")))
+        for _ in 0..<400 {
+            if entered.withLock({ $0 }) { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        precondition(entered.withLock { $0 }, "the test never entered the menu walk")
+        blocked.controlBlocked()
+        resume.signal()
+        // A later walk on the same serial queue proves the held one finished.
+        await MacWalk().run {}
+        await Task.yield()
+        precondition(titles == [.offered(true)], "titles left after the block")
+
+        // The next pairing doesn't inherit this one's permission.
+        sent = []
+        search.pairingEnded()
+        precondition(sent == [.offered(false)] && !option.isOn && !HostOption("menus", defaults: defaults).isOn)
+        option.isOn = true
 
         // Only the latest of several searches answers.
         sent = []
