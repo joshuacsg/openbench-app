@@ -34,16 +34,10 @@ struct DictationLanguages: Equatable {
 import Speech
 import SwiftUI
 
-/// Review text redraws several times a second. Equatable, because rebuilding an
-/// open menu loses the tap on its item.
-struct DictationLanguageMenu: View, Equatable {
+struct DictationLanguageMenu: View {
     @Binding var first: String
     @Binding var second: String
     let stacked: Bool
-
-    static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.first == rhs.first && lhs.second == rhs.second && lhs.stacked == rhs.stacked
-    }
 
     private static let supported = SFSpeechRecognizer.supportedLocales().map(\.identifier).sorted {
         DictationLanguages.fullName($0).localizedCaseInsensitiveCompare(DictationLanguages.fullName($1)) == .orderedAscending

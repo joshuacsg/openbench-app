@@ -20,6 +20,7 @@ private enum RecoveryTests {
         try await StreamSession().exerciseRemoteCheck()
         try await StreamSession().exerciseMovedAway()
         try await StreamSession().exerciseRoutes()
+        StreamSession().exerciseQuietMeter()
         print("StreamSession recovery checks passed")
     }
 }
@@ -1007,6 +1008,21 @@ private extension StreamSession {
         precondition(availableDisplays.isEmpty && !trackpadGestures && canvasSize == .zero)
         precondition(stats.framesReceived == 0 && !videoReady)
         print("Passed stale datagrams, queued stats, EOF, paused controls and receive failure")
+    }
+
+    /// Whatever the session announces redraws the whole stream, and that
+    /// rebuilds a menu open over it. The frame rate and round trip must not.
+    func exerciseQuietMeter() {
+        var announced = 0, read = 0
+        let sinks = [objectWillChange.sink { announced += 1 }, meter.objectWillChange.sink { read += 1 }]
+        defer { withExtendedLifetime(sinks) {} }
+        stats.currentFps = 30
+        stats.bytesReceived += 1_000
+        rttMs = 12
+        precondition(announced == 0 && read == 3 && meter.stats.currentFps == 30 && rttMs == 12)
+        canvasSize = CGSize(width: 1, height: 1)
+        precondition(announced == 1)
+        print("Passed: frame rate and round trip reach only what shows them")
     }
 
     nonisolated static func testBuffer() -> CVPixelBuffer {

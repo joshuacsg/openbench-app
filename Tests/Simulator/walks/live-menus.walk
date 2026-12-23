@@ -1,0 +1,49 @@
+# Menus over a live picture take every tap. They used to be rebuilt whenever the
+# frame rate or the round trip changed, and then lost up to 4 taps in 10.
+fresh
+keyboards en_US de_DE
+pair
+connect
+tap Got it
+tap Mac companion and connection status
+reach Add address…
+tap Add address…
+type fe80::1%lo0
+tap Verify and add
+mac route second silent
+reach Actions for fe80::1%lo0
+tap Actions for fe80::1%lo0
+tap Use this address
+see fe80::1%lo0 didn’t respond.
+tap Actions for fe80::1%lo0
+tap Use this address
+gone Remove address
+see fe80::1%lo0 didn’t respond.
+tap Actions for fe80::1%lo0
+tap Remove address
+gone Actions for fe80::1%lo0
+tap Done
+tap More
+tap Controls
+reach Keyboard language, Last used
+tap Keyboard language, Last used
+tap Deutsch
+see Keyboard language, Deutsch
+tap Keyboard language, Deutsch
+tap English
+see Keyboard language, English
+tap Keyboard language, English
+tap Last used
+see Keyboard language, Last used
+tap Done
+drag 0.9 0.16 0.05 0.16
+tap Overview and zoom
+tap 100%
+tap 200%
+gone 500%
+tap 200%
+tap 300%
+gone 500%
+tap 300%
+tap Fit
+see 100%

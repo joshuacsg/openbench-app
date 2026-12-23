@@ -45,27 +45,6 @@ extension ViewerRoutes.Problem {
     }
 }
 
-/// The stream behind the sheet redraws it many times a second. Rebuilding an
-/// open menu loses the tap on its item.
-private struct RouteMenu: View, Equatable {
-    let address: String
-    let checking: Bool
-    let use: () -> Void
-    let remove: () -> Void
-
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.address == rhs.address && lhs.checking == rhs.checking }
-
-    var body: some View {
-        Menu {
-            Button("Use this address", action: use).disabled(checking)
-            Button("Remove address", role: .destructive, action: remove)
-        } label: {
-            Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44)
-        }
-        .accessibilityLabel("Actions for \(address)")
-    }
-}
-
 /// The approved addresses, in the Mac companion sheet.
 struct ViewerNetworks: View {
     @ObservedObject var routes: ViewerRoutes
@@ -175,9 +154,13 @@ struct ViewerNetworks: View {
             HStack {
                 details.accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
-                RouteMenu(address: route.address, checking: routes.checking != nil,
-                          use: { use(route.address) }, remove: { routes.remove(route.address) })
-                    .equatable()
+                Menu {
+                    Button("Use this address") { use(route.address) }.disabled(routes.checking != nil)
+                    Button("Remove address", role: .destructive) { routes.remove(route.address) }
+                } label: {
+                    Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel("Actions for \(route.address)")
             }
         }
     }

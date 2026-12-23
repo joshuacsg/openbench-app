@@ -46,6 +46,20 @@ import UIKit
 import AppKit
 #endif
 
+/// What changes several times a second while the picture is live. It is apart
+/// from the session so that only its readers are redrawn. Redrawing the whole
+/// stream also rebuilds a menu that is open over it, in a sheet too, and a tap
+/// on that menu can then do nothing.
+@MainActor
+public final class StreamMeter: ObservableObject {
+    @Published public var stats = StreamSession.StreamStats()
+    @Published public var rttMs: Int?
+#if canImport(UIKit)
+    /// Low-rate thumbnail for the minimap (~5 fps).
+    @Published public var thumbnail: UIImage?
+#endif
+}
+
 @MainActor
 public final class StreamSession: ObservableObject {
     @Published public var state: ConnectionState = .disconnected
@@ -148,8 +162,9 @@ public final class StreamSession: ObservableObject {
     /// The Mac sent something other than an answer to the proof.
     private var heardFromMac = false
 
-    @Published public var stats = StreamStats()
-    @Published public var rttMs: Int? = nil
+    public let meter = StreamMeter()
+    public var stats: StreamStats { get { meter.stats } set { meter.stats = newValue } }
+    public var rttMs: Int? { get { meter.rttMs } set { meter.rttMs = newValue } }
 
     /// Canvas dimensions reported in the host's Welcome message.
     /// Used by the input capture views to map screen coordinates →
@@ -167,8 +182,7 @@ public final class StreamSession: ObservableObject {
     @Published public var displayThumbnails: [UInt32: CGImage] = [:]
 
 #if canImport(UIKit)
-    /// Low-rate thumbnail for the minimap (~5 fps).
-    @Published public var thumbnail: UIImage?
+    public var thumbnail: UIImage? { get { meter.thumbnail } set { meter.thumbnail = newValue } }
 #endif
 
     /// Non-nil while the trust-prompt sheet should be displayed.
@@ -655,6 +669,12 @@ public final class StreamSession: ObservableObject {
                 self.stats.currentFps = Double(n)
                 self.stats.presentedFps = Double(presented)
                 self.stats.framesDecoded += UInt64(n)
+                // Nothing announces a path that became metered or stopped being so.
+                let expensive = self.isExpensivePath
+                if expensive != self.wasExpensivePath {
+                    self.wasExpensivePath = expensive
+                    self.objectWillChange.send()
+                }
             }
         }
         // .common keeps stats/ping alive during UI tracking
@@ -1481,6 +1501,7 @@ public final class StreamSession: ObservableObject {
     public var isExpensivePath: Bool {
         pixelConnection?.currentPath?.isExpensive ?? false
     }
+    private var wasExpensivePath = false
 
     /// One transfer at a time. A peer FIN acknowledges the stream ending,
     /// not whether the foreground Mac application accepted a paste.

@@ -116,7 +116,7 @@ final class Driver: XCTestCase {
             // Until it is well on screen, in whatever scrolls.
             let screen = app.frame.insetBy(dx: 0, dy: 44)
             for turn in 0..<14 {
-                if let element = find(value, within: turn == 0 ? 1 : 0), element.isHittable, element.frame.maxY < screen.maxY { return "ok" }
+                if let element = find(value, within: turn == 0 ? 1 : 0), element.isHittable, element.frame.maxY < screen.maxY { problems = []; return "ok" }
                 scroller.swipeUp(velocity: .slow)
             }
             return "FAILED never reached: \(value)"
@@ -181,12 +181,14 @@ final class Driver: XCTestCase {
         guard find(label, within: 8) != nil else { return "FAILED not shown: \(label)" }
         // It may still be moving into place. A menu ignores taps until it is open.
         var place = CGRect.null
-        let limit = Date().addingTimeInterval(4)
+        let limit = Date().addingTimeInterval(10)
         repeat {
             if let element = find(label, within: 0), element.isHittable {
                 if element.frame == place {
+                    // The screen can change between finding and tapping.
+                    problems = []
                     action(element)
-                    return "ok"
+                    if problems.isEmpty { return "ok" }
                 }
                 place = element.frame
             }

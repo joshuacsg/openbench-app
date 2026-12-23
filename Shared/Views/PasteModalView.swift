@@ -88,7 +88,6 @@ struct PasteModalView: View {
                         DictationLanguageSwitch(voice: voice, languages: languages, stacked: stacked)
                     } else {
                         DictationLanguageMenu(first: $language, second: $secondLanguage, stacked: stacked)
-                            .equatable()
                             .disabled(voice.listening || voice.requesting)
                     }
                 }

@@ -21,7 +21,7 @@ awk '
         printf "%s", comments
     }
     { print }
-    END { if (enabled != 6) exit 1 }
+    END { if (enabled != 7) exit 1 }
 ' Shared/StreamSession.swift > "$work/Session.swift" || {
     echo "Check UIKit guards in Shared/StreamSession.swift" >&2
     exit 1

@@ -204,7 +204,7 @@ final class ExternalDisplayController: ObservableObject {
         }
 
         // Views observe only the controller; surface the monitor
-        // session's stats/state changes through it.
+        // session's state changes through it.
         monitorSession.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
@@ -214,8 +214,8 @@ final class ExternalDisplayController: ObservableObject {
 
         // Liveness: the first inbound traffic (datagrams or a pong) on a
         // monitor connection. Stats flush at ~2 Hz, pongs every 2 s.
-        monitorSession.$stats
-            .combineLatest(monitorSession.$rttMs)
+        monitorSession.meter.$stats
+            .combineLatest(monitorSession.meter.$rttMs)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] stats, rtt in
                 guard let self, !self.hasBeenLive,

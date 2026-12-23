@@ -205,8 +205,19 @@ struct CompanionSettings: View {
                 Toggle("Point to dialogs on other displays", isOn: $profile.pointToDialogs)
             }
             if displays.count > 1 {
-                WindowMenu(displays: displays, move: companion.moveWindow).equatable()
-                    .disabled(!companion.status.accessibility || companion.status.bundleID.isEmpty || companion.viewOnly)
+                Menu {
+                    Button("Next display") { companion.moveWindow(to: nil) }
+                    ForEach(displays) { display in
+                        Button {
+                            companion.moveWindow(to: display.id)
+                        } label: {
+                            Text(display.name.isEmpty ? "Display \(display.id)" : "\(display.name) · \(display.width) × \(display.height)")
+                        }
+                    }
+                } label: {
+                    Label("Move focused window", systemImage: "macwindow.on.rectangle")
+                }
+                .disabled(!companion.status.accessibility || companion.status.bundleID.isEmpty || companion.viewOnly)
             }
         } header: {
             Text("Mac apps")
@@ -261,28 +272,6 @@ struct CompanionSettings: View {
             if companion.status.supportsMicrophone {
                 Text("Select FastPort Microphone in a Mac app or temporarily use it as the default. Other apps with microphone access can listen. Returning to the background stops sharing.")
             }
-        }
-    }
-}
-
-/// Equatable, because the live picture redraws this sheet, and rebuilding an
-/// open menu loses the tap on its item.
-private struct WindowMenu: View, Equatable {
-    let displays: [DisplayInfo]
-    let move: (UInt32?) -> Void
-
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.displays == rhs.displays }
-
-    var body: some View {
-        Menu {
-            Button("Next display") { move(nil) }
-            ForEach(displays) { display in
-                Button { move(display.id) } label: {
-                    Text(display.name.isEmpty ? "Display \(display.id)" : "\(display.name) · \(display.width) × \(display.height)")
-                }
-            }
-        } label: {
-            Label("Move focused window", systemImage: "macwindow.on.rectangle")
         }
     }
 }

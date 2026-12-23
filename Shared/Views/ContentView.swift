@@ -469,6 +469,14 @@ struct GlassButtonStyle: ButtonStyle {
 
 /// Video stream view — connects to the host, decodes HEVC, renders
 /// decoded frames via Metal, and captures input.
+/// Redraws only `content` when the numbers of a live picture change.
+private struct MeterReading<Content: View>: View {
+    @ObservedObject var meter: StreamMeter
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
+}
+
 /// The gear menu, isolated from StreamView's per-tick re-renders. StreamView
 /// observes the session (stats ~2 Hz, rtt, thumbnails); rebuilding the Menu
 /// with a fresh closure each time made its open list flicker and drop taps.
@@ -1853,30 +1861,32 @@ struct StreamView: View {
 #if canImport(UIKit)
         .overlay {
             if showMinimap && !monitorDrivesInput {
-                MinimapView(
-                    thumbnail: session.thumbnail,
-                    viewportScale: viewportScale,
-                    viewportOffset: viewportOffset,
-                    viewBounds: pictureSize,
-                    canvasSize: session.canvasSize,
-                    onPanNormalized: { nx, ny in
-                        let zoomed = fittedSize(scale: viewportScale)
-                        viewportOffset = minimapOffset(for: CGPoint(x: (0.5 - nx) * zoomed.width,
-                                                                   y: (0.5 - ny) * zoomed.height),
-                                                       scale: viewportScale)
-                    },
-                    onZoomChanged: { newScale in
-                        // Preserve the visible center as we zoom, even
-                        // when returning from a far corner of the map.
-                        let ratio = newScale / viewportScale
-                        let proposed = CGPoint(x: viewportOffset.x * ratio, y: viewportOffset.y * ratio)
-                        viewportOffset = minimapOffset(for: proposed, scale: newScale)
-                        viewportScale = newScale
-                    },
-                    isVisible: $showMinimap,
-                    assist: assist,
-                    recall: recall
-                )
+                MeterReading(meter: session.meter) {
+                    MinimapView(
+                        thumbnail: session.thumbnail,
+                        viewportScale: viewportScale,
+                        viewportOffset: viewportOffset,
+                        viewBounds: pictureSize,
+                        canvasSize: session.canvasSize,
+                        onPanNormalized: { nx, ny in
+                            let zoomed = fittedSize(scale: viewportScale)
+                            viewportOffset = minimapOffset(for: CGPoint(x: (0.5 - nx) * zoomed.width,
+                                                                       y: (0.5 - ny) * zoomed.height),
+                                                           scale: viewportScale)
+                        },
+                        onZoomChanged: { newScale in
+                            // Preserve the visible center as we zoom, even
+                            // when returning from a far corner of the map.
+                            let ratio = newScale / viewportScale
+                            let proposed = CGPoint(x: viewportOffset.x * ratio, y: viewportOffset.y * ratio)
+                            viewportOffset = minimapOffset(for: proposed, scale: newScale)
+                            viewportScale = newScale
+                        },
+                        isVisible: $showMinimap,
+                        assist: assist,
+                        recall: recall
+                    )
+                }
                 .onAppear { assist.minimapOpen = true }
                 .onDisappear { assist.minimapOpen = false }
                 .transition(.opacity)
@@ -2202,8 +2212,7 @@ struct StreamView: View {
             displaysButton
             streamSettingsButton
             externalDisplayButton
-            statusPill
-                .accessibilityElement(children: .combine)
+            MeterReading(meter: pillSession.meter) { statusPill.accessibilityElement(children: .combine) }
                 .accessibilityFocused($controlsFocused)
             // This viewer has no pairing, so it can never claim more.
             Label("Not verified", systemImage: session.identity.symbol)
@@ -2490,13 +2499,15 @@ struct StreamView: View {
     }
 
     private var companionButton: some View {
-        Button { showCompanion = true } label: {
-            statusPill.frame(minHeight: 44).contentShape(Rectangle())
-        }
+        MeterReading(meter: pillSession.meter) {
+            Button { showCompanion = true } label: {
+                statusPill.frame(minHeight: 44).contentShape(Rectangle())
+            }
             .buttonStyle(.plain)
             .accessibilityLabel("Mac companion and connection status")
             .accessibilityValue([statusText, priorityNote, session.identity.label].compactMap(\.self).joined(separator: ", "))
-            .accessibilityFocused($controlsFocused)
+        }
+        .accessibilityFocused($controlsFocused)
     }
 
     @ViewBuilder private var mediaStopButton: some View {
