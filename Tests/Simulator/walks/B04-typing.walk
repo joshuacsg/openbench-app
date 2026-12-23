@@ -1,0 +1,68 @@
+# Correction and capitals are off until chosen, and only in Review text. The
+# chosen keyboard opens first in both places, also after a relaunch. Keys are
+# pressed one by one, because typed-in text skips the correction.
+fresh
+keyboards en_US de_DE
+pair
+connect
+tap Got it
+tap Send to Mac
+sleep 1
+tap Type or dictate
+see space
+sleep 1
+tap t
+tap e
+tap h
+tap space
+sleep 1
+shot B04-off
+see teh
+tap Cancel
+tap More
+tap Controls
+reach Correct reviewed text
+sleep 1
+switch Correct reviewed text
+switch Capitalize sentences in reviewed text
+tap Done
+tap Send to Mac
+sleep 1
+tap Type or dictate
+see space
+sleep 1
+tap T
+tap e
+tap h
+tap space
+sleep 1
+shot B04-on
+see The
+tap Cancel
+tap Controls
+reach Keyboard language, Last used
+sleep 1
+tap Keyboard language, Last used
+tap Deutsch
+see Keyboard language, Deutsch
+tap Done
+tap Send to Mac
+sleep 1
+tap Type or dictate
+see space
+sleep 1
+see Ö
+shot B04-german
+tap Cancel
+tap System keyboard
+see ö
+shot B04-german-live
+terminate
+launch
+tap 127.0.0.1
+tap Send to Mac
+sleep 1
+tap Type or dictate
+see space
+sleep 1
+see Ö

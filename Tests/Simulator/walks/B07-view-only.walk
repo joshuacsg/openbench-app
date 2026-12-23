@@ -1,0 +1,23 @@
+# The owner blocks input in the engine. The phone says so, the picture and the
+# sound go on, and one tap is one click again afterwards.
+fresh
+pair
+connect
+tap Got it
+click 0.5 0.55 => 1
+mac view-only on
+see View only. The Mac’s owner turned off remote input.
+macsees state => input blocked
+click 0.5 0.55 => 0
+enabled System keyboard no
+enabled Send to Mac no
+shot B07-view-only
+tap Mac companion and connection status
+reach Listen to Mac audio
+switch Listen to Mac audio
+macsees state => listening true
+tap Done
+mac view-only off
+gone View only. The Mac’s owner turned off remote input.
+macsees state => input allowed
+click 0.5 0.55 => 1

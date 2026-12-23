@@ -12,7 +12,26 @@ final class Driver: XCTestCase {
     /// A failed step is the walk's answer, not the end of the run.
     override func record(_ issue: XCTIssue) { problems.append(issue.compactDescription) }
 
+    /// XCTest waits up to a minute for an app to go idle around every tap, and
+    /// an app that shows live video never does. A short pause lets animations
+    /// end. This only exists in the test runner.
+    private static let capIdleWait: Void = {
+        guard let process: AnyClass = NSClassFromString("XCUIApplicationProcess") else { return }
+        let pause = { RunLoop.current.run(until: Date().addingTimeInterval(0.4)) }
+        let one = NSSelectorFromString("waitForQuiescenceIncludingAnimationsIdle:")
+        if let method = class_getInstanceMethod(process, one) {
+            let block: @convention(block) (AnyObject, Bool) -> Void = { _, _ in pause() }
+            method_setImplementation(method, imp_implementationWithBlock(block))
+        }
+        let two = NSSelectorFromString("waitForQuiescenceIncludingAnimationsIdle:isPreEvent:")
+        if let method = class_getInstanceMethod(process, two) {
+            let block: @convention(block) (AnyObject, Bool, Bool) -> Void = { _, _, before in if !before { pause() } }
+            method_setImplementation(method, imp_implementationWithBlock(block))
+        }
+    }()
+
     func testDrive() throws {
+        Self.capIdleWait
         root = URL(fileURLWithPath: try XCTUnwrap(ProcessInfo.processInfo.environment["RIG_DIR"]), isDirectory: true)
         continueAfterFailure = true
         let (inbox, outbox) = (root.appendingPathComponent("in"), root.appendingPathComponent("out"))
@@ -58,14 +77,16 @@ final class Driver: XCTestCase {
             app.coordinate(withNormalizedOffset: .init(dx: numbers[0], dy: numbers[1])).press(
                 forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: numbers[2], dy: numbers[3])))
         case "type": app.typeText(value)
-        case "switch":
+        case "switch", "try":
             // A row's label doesn't toggle it, only the control at its end.
+            // `try` is for one that asks a question first.
             let rows = app.switches.matching(NSPredicate(format: "label == %@", value))
             guard let row = rows.allElementsBoundByIndex.last(where: { $0.isHittable }) else { return "FAILED no switch: \(value)" }
             let before = row.value as? String
             let control = row.switches.firstMatch
             if control.exists { control.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap() }
             else { row.coordinate(withNormalizedOffset: .init(dx: 1, dy: 0.5)).withOffset(.init(dx: -44, dy: 0)).tap() }
+            if name == "try" { return "ok" }
             RunLoop.current.run(until: Date().addingTimeInterval(0.6))
             return rows.allElementsBoundByIndex.last?.value as? String == before ? "FAILED did not change: \(value)" : "ok"
         case "carry":
@@ -157,9 +178,20 @@ final class Driver: XCTestCase {
     }
 
     private func act(_ label: String, _ action: (XCUIElement) -> Void) -> String {
-        guard let element = find(label, within: 8) else { return "FAILED not shown: \(label)" }
-        guard element.isHittable else { return "FAILED covered or off screen: \(label)" }
-        action(element)
-        return "ok"
+        guard find(label, within: 8) != nil else { return "FAILED not shown: \(label)" }
+        // It may still be moving into place. A menu ignores taps until it is open.
+        var place = CGRect.null
+        let limit = Date().addingTimeInterval(4)
+        repeat {
+            if let element = find(label, within: 0), element.isHittable {
+                if element.frame == place {
+                    action(element)
+                    return "ok"
+                }
+                place = element.frame
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        } while Date() < limit
+        return "FAILED covered or off screen: \(label)"
     }
 }

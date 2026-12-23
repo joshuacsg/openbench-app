@@ -212,7 +212,9 @@ private enum RouteSwitchTests {
             cut(old)
             link[old]!.target = stranger
             let dialed = pixel[old]!.dials
-            let time = try await wait("switch \(round)") {
+            // The session gives up a dial that got no answer after 15 s. On a
+            // very busy Mac that happened once in about 330 switches.
+            let time = try await wait("switch \(round)", .seconds(40)) {
                 if session.state != .connected || session.identity.phase != .verified {
                     precondition(!input.contains(where: session.sendViewerInput), "took input during the outage")
                 }

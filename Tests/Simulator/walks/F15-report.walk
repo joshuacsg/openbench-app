@@ -1,0 +1,33 @@
+# A Mac that never answers. The reason and the report stay on the card through
+# the next attempts. Copy takes the lines that are left.
+fresh
+pair
+mac stop
+tap 127.0.0.1
+see Connecting to Demo Mac
+sleep 16
+see Prepare report…
+sleep 4
+# The next attempt runs. Its headline is spoken as the loss, so see the reason.
+see Cancel
+see This device couldn’t reach the Mac over the network.
+shot F15-card
+tap Prepare report…
+see Support report
+see Included lines
+shot F15-report
+reach Route type: unknown
+sleep 1
+switch Route type: unknown
+reach Share…
+sleep 1
+tap Copy
+see Report copied.
+copied Failed step: network
+copied Language: en
+notcopied Route type
+notcopied 127.0.0.1
+notcopied Demo Mac
+tap Share…
+sleep 3
+shot F15-share

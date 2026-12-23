@@ -1,0 +1,30 @@
+# A frozen picture stops input within seconds. Nothing tapped meanwhile
+# reaches the Mac, and only Resume opens input again.
+fresh
+pair
+connect
+tap Got it
+click 0.5 0.55 => 1
+mac stall on
+at 0.5 0.55
+see Picture paused. Input stopped.
+click 0.5 0.55 => 0
+shot F01-held
+mac stall off
+see Picture is current. Check it, then resume.
+click 0.5 0.55 => 0
+shot F01-offer
+tap Resume
+gone Picture paused. Input stopped.
+click 0.5 0.55 => 1
+# The command search shows the same state and its own Resume.
+tap More
+tap Shortcuts and Mac menus
+tap Search shortcuts and menus
+mac stall on
+see Picture paused. Input stopped.
+shot F01-palette
+mac stall off
+see Picture is current. Check it, then resume.
+tap Resume
+gone Picture paused. Input stopped.

@@ -1,0 +1,28 @@
+# The report also opens in Mac companion while the paired link is down, and in
+# Settings, where search finds it and Clear removes the record.
+fresh
+pair
+connect
+tap Got it
+mac route first linkless
+mac drop
+sleep 12
+tap Mac companion and connection status
+reach Prepare report…
+tap Prepare report…
+see The paired link on TCP port
+see Failed step: companion
+shot F15-companion
+tap Mac companion
+tap Done
+tap Disconnect
+tap Settings
+tap Search
+type report
+tap Support report
+see Included lines
+shot F15-settings
+reach Clear
+tap Clear
+see No connection problem has been recorded.
+mac route first on

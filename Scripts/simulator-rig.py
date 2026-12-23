@@ -8,6 +8,7 @@ A walk is a text file with one step per line. `#` starts a comment.
 
   tap, hold, double, clear LABEL    act on an element by its label or identifier
   switch LABEL                      turn a switch over
+  try LABEL                         tap a switch that asks a question first
   at X Y, holdat X Y, drag X Y X Y  fractions of the screen
   type TEXT, see LABEL, gone LABEL, reach LABEL, swipe up|down|left|right
   carry A => B                      hold A and drop it on B
@@ -22,11 +23,18 @@ A walk is a text file with one step per line. `#` starts a comment.
   pair                              launch, and pair with the demo Mac
   connect                           open the picture of the paired Mac
   pasteboard TEXT                   put text on the simulator's clipboard
+  copied TEXT                       the app copied something that contains TEXT
+  notcopied TEXT                    what the app copied doesn't contain TEXT
+  textsize SIZE                     as `simctl ui content_size`, large is normal
+  dictated TEXT | TEXT              save these as dictation history, before `launch`
+  forget KEY...                     remove settings of the stopped app, as if an
+                                    older version had never written them
+  keyboards LANGUAGE...             enable these, for example `en_US de_DE`, before `launch`
   library screenshot|photo          put a picture into the simulator's photo library
   click X Y => COUNT                tap there, and expect that many clicks on the Mac
   sleep SECONDS
 """
-import os, pathlib, re, shlex, socket, subprocess, sys, time
+import json, os, pathlib, re, shlex, socket, subprocess, sys, time, uuid
 
 rig = pathlib.Path(os.environ.get("RIG_HOME", pathlib.Path.home() / "Library/Caches/FastPortRig"))
 run = rig / "run"
@@ -54,8 +62,9 @@ def drive(line):
     part.rename(run / "in" / str(number))
     answer, limit = run / "out" / str(number), time.time() + 120
     while not answer.exists():
-        if time.time() > limit:
-            raise Failed("the driver did not answer")
+        # A crash of the app can take the test runner with it.
+        if time.time() > limit or "TEST EXECUTE FAILED" in (run / "driver.log").read_text(errors="replace")[-2000:]:
+            raise Failed("the driver is gone, perhaps with the app. Run Scripts/simulator-rig.sh renew driver")
         time.sleep(0.02)
     text = answer.read_text()
     if text.startswith("FAILED"):
@@ -115,6 +124,43 @@ def step(line):
         device = (run / "device").read_text().strip()
         subprocess.run(["xcrun", "simctl", "pbcopy", device], input=value.encode(), check=True)
         return "ok"
+    if name in ("copied", "notcopied"):
+        device = (run / "device").read_text().strip()
+        text = subprocess.run(["xcrun", "simctl", "pbpaste", device], capture_output=True, check=True).stdout.decode()
+        if (value in text) != (name == "copied"):
+            raise Failed(f"the simulator's clipboard holds {text!r}")
+        return "ok"
+    if name == "textsize":
+        device = (run / "device").read_text().strip()
+        subprocess.run(["xcrun", "simctl", "ui", device, "content_size", value], check=True)
+        return "ok"
+    if name == "forget":
+        device = (run / "device").read_text().strip()
+        settings = str(container() / "Library/Preferences/com.joshiee.fastport")
+        for key in value.split():
+            # Deleting a value that was never written fails. Gone is what counts.
+            subprocess.run(["xcrun", "simctl", "spawn", device, "defaults", "delete", settings, key], capture_output=True)
+            if subprocess.run(["xcrun", "simctl", "spawn", device, "defaults", "read", settings, key], capture_output=True).returncode == 0:
+                raise Failed(f"{key} is still set")
+        return "ok"
+    if name == "dictated":
+        # Speech recognition needs a device. The app reads this file at launch.
+        file = container() / "Library/Application Support/dictation-history.json"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        now = time.time() - 978307200  # Foundation counts from 2001.
+        file.write_text(json.dumps({"version": 1, "entries": [
+            {"id": str(uuid.uuid4()).upper(), "date": now - 600 * number, "text": text.strip()}
+            for number, text in enumerate(value.split(" | "), 1)]}))
+        return "ok"
+    if name == "keyboards":
+        device = (run / "device").read_text().strip()
+        layouts = {"de_DE": "QWERTZ-German", "fr_FR": "AZERTY-French"}
+        write = ["xcrun", "simctl", "spawn", device, "defaults", "write", "-g"]
+        subprocess.run([*write, "AppleKeyboards", "-array",
+                        *(f"{one}@sw={layouts.get(one, 'QWERTY')};hw=Automatic" for one in value.split())], check=True)
+        # Without this iOS replaces the list with its own.
+        subprocess.run([*write, "AppleKeyboardsExpanded", "-int", "1"], check=True)
+        return "ok"
     if name == "library":
         device, file = (run / "device").read_text().strip(), run / f"{value}.png"
         mac(f"image {value} {file}")
@@ -131,6 +177,12 @@ def step(line):
     return drive(line)
 
 
+def container():
+    device = (run / "device").read_text().strip()
+    return pathlib.Path(subprocess.run(["xcrun", "simctl", "get_app_container", device, "com.joshiee.fastport", "data"],
+                                       capture_output=True, check=True, text=True).stdout.strip())
+
+
 def rig_steps(name):
     path = pathlib.Path(__file__).parent.parent / "Tests/Simulator/walks" / f"{name}.steps"
     text = path.read_text().replace("{code}", mac("code"))
@@ -138,23 +190,27 @@ def rig_steps(name):
 
 
 def walk(path):
-    started = time.time()
+    started, slow = time.time(), []
     lines = path.read_text().splitlines()
     for number, line in enumerate(lines, 1):
         line = line.strip()
         if not line or line.startswith("#"):
             continue
+        (run / "step").write_text(f"{path.stem}:{number}: {line}")
+        begun = time.time()
         try:
             step(line)
-        except Failed as error:
+            if (took := time.time() - begun) > 6:
+                slow.append(f"{line} {took:.0f} s")
+        except (Failed, OSError, subprocess.CalledProcessError) as error:
             shot = f"failed-{path.stem}"
             try:
                 drive(f"shot {shot}")
             except Failed:
                 pass
-            print(f"FAILED {path.stem}:{number}: {line}\n  {error}\n  {run}/shots/{shot}.png")
+            print(f"FAILED {path.stem}:{number}: {line}\n  {error}\n  {run}/shots/{shot}.png", flush=True)
             return False
-    print(f"passed {path.stem} ({time.time() - started:.0f} s)")
+    print(f"passed {path.stem} ({time.time() - started:.0f} s{', slow: ' + ', '.join(slow) if slow else ''})", flush=True)
     return True
 
 

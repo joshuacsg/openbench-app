@@ -1,0 +1,29 @@
+# Dictation history: choosing a draft asks before it replaces one, a swipe
+# removes one, and Clear asks before it removes all.
+fresh
+pair
+terminate
+dictated Move the meeting to Thursday | Lunch at noon | Call the plumber
+launch -dictation.history.retention week
+tap 127.0.0.1
+tap Got it
+tap Send to Mac
+tap Type or dictate
+type my own draft
+tap Dictation history
+see Lunch at noon
+shot B17-history
+tap Lunch at noon
+see Replace your draft?
+shot B17-replace
+tap Replace
+gone Keep history
+see Lunch at noon
+sleep 1
+shot B17-replaced
+tap Dictation history
+see Call the plumber
+reach Clear history
+tap Clear history
+see Delete all dictation history on this device?
+shot B17-clear

@@ -1,0 +1,29 @@
+# The covers need the owner's switch on the Mac and the temporary display. The
+# phone asks once in each session, and shows only what the Mac reports.
+fresh
+pair
+connect
+tap Got it
+tap Mac companion and connection status
+reach Start adaptive display
+gone Darken the Mac’s screens
+tap Start adaptive display
+macsees state => display true
+reach To darken the Mac’s own screens
+shot B02-refused
+mac covers on
+reach Darken the Mac’s screens
+sleep 1
+try Darken the Mac’s screens
+see Black covers appear on the Mac’s own screens.
+shot B02-question
+macsees state => covers []
+tap Darken
+macsees state => covers [1]
+see Mac screens dark.
+shot B02-dark
+# A click at the Mac takes them off. The phone says so and doesn't ask again.
+mac uncover local
+macsees state => covers []
+gone Mac screens dark.
+shot B02-restored

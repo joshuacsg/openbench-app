@@ -74,6 +74,7 @@ private final class DemoMac {
     private lazy var engine = EngineControl(defaults: defaults)
     private lazy var period = SharingPeriod(defaults: defaults) { true }
     private let screens = DemoScreens()
+    private var covers: ScreenCoverFeature?
     private lazy var cover = ScreenCoverController(system: screens, allowed: false, save: { _ in })
     private let finder = DemoFinder()
     private let windows = DemoWindows()
@@ -138,6 +139,10 @@ private final class DemoMac {
         desk.surface = surface
         desk.$display.sink { [weak self] _ in Task { @MainActor in self?.paint() } }.store(in: &watching)
         engine.onFailure = { print("engine: \($0)") }
+        engine.onRestartNeeded = { [weak self] in
+            self?.halt()
+            self?.launch()
+        }
         try listenForCommands()
         for (name, address) in [("first", "127.0.0.1"), ("second", "fe80::1%lo0")] {
             routes[name] = try Relay(address: address, datagrams: [19000, 19001], streams: [19003], offset: 100)
@@ -156,8 +161,10 @@ private final class DemoMac {
     /// The same features, in the same order, as `HostFeatures.install`.
     private func register() {
         companion.register(HostViewOnly(engine: engine, companion: companion))
-        companion.register(ScreenCoverFeature(cover: cover, temporary: { [displays] in displays.isAdaptive ? displays.id : nil },
-                                              virtual: { [] }, engine: { nil }))
+        let covers = ScreenCoverFeature(cover: cover, temporary: { [displays] in displays.isAdaptive ? displays.id : nil },
+                                        virtual: { [] }, engine: { nil })
+        companion.register(covers)
+        self.covers = covers
         companion.register(MicrophoneSetupFeature(setup: setup, interval: .milliseconds(500)) { [companion] in
             companion.setMicrophoneAvailable($0)
         })
@@ -280,7 +287,20 @@ private final class DemoMac {
             let line = String(decoding: partial[partial.startIndex..<end], as: UTF8.self)
             partial = Data(partial[partial.index(after: end)...])
             if line.hasPrefix("harness ") { input.append(String(line.dropFirst(8))) }
+            follow(line)
             print("engine| \(line)")
+        }
+    }
+
+    /// The engine draws its own pictures here, so it never says that the
+    /// capture of the chosen display started. The covers wait for that line.
+    private func follow(_ line: String) {
+        var lines = EngineLines()
+        for plain in lines.append(Data((line + "\n").utf8)) {
+            covers?.engineOutput(plain + "\n")
+            if plain.contains("SetActiveDisplay") {
+                covers?.engineOutput(plain.replacingOccurrences(of: "SetActiveDisplay", with: "encoder starting") + "\n")
+            }
         }
     }
 
@@ -334,8 +354,9 @@ private final class DemoMac {
             route.linkless = rest == "linkless"
             if rest == "cut" { route.cut() }
         case "view-only": engine.viewOnly = on
+        case "paired-only": engine.pairedOnly = on
         case "covers": cover.allowed = on
-        case "uncover": cover.restore(.turnedOff)
+        case "uncover": cover.restore(ScreenCoverReason(rawValue: value) ?? .turnedOff)
         case "battery": battery = (Int(value) ?? 62, rest == "charging"); batteryChanged?()
         case "limit": Task { await period.choose(Int(value) ?? 0) }
         case "driver": try? changeDriver(value)
@@ -410,7 +431,8 @@ private final class DemoMac {
     private func state() -> String {
         ["connected \(companion.connected)", "listening \(companion.status.listening)",
          "microphone \(companion.status.microphone) \(output.received.count)", "display \(displays.isAdaptive)",
-         "input \(engine.input)", "covers \(screens.covers)", "locks \(powerSystem.locks)", "sleeps \(powerSystem.sleeps)",
+         "input \(engine.input)", "covers \(screens.covers)", "locks \(powerSystem.locks)",
+         "paired only \(engine.pairedOnly)", "sleeps \(powerSystem.sleeps)",
          "limit \(period.limit)", "code \(deskCode)", "notice \(companion.notice ?? "")",
          "sizes \(displays.sizes.map { "\($0.edge)x\($0.aspect)" })"].joined(separator: "\n")
     }

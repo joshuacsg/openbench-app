@@ -1,0 +1,17 @@
+# The phone repeats what the Mac says about its driver, and offers sharing only
+# once the driver is there. It always starts off.
+fresh
+pair
+connect
+tap Got it
+tap Mac companion and connection status
+reach The FastPort Microphone driver isn’t installed on your Mac.
+shot B18-missing
+gone Use this microphone on Mac
+mac driver install
+see Use this microphone on Mac
+value Use this microphone on Mac
+shot B18-loaded
+mac driver remove
+see The FastPort Microphone driver isn’t installed on your Mac.
+gone Use this microphone on Mac

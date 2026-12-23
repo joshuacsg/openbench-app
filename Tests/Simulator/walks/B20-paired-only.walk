@@ -1,0 +1,24 @@
+# With "Only paired viewers can connect", a paired phone proves itself and
+# works as before. The same phone without its key is refused and told why.
+fresh
+pair
+mac paired-only on
+macsees state => paired only true
+connect
+tap Got it
+click 0.5 0.55 => 1
+tap Mac companion and connection status
+see This Mac also accepts only paired devices.
+shot B20-accepted
+reach Forget pairing
+sleep 1
+tap Forget pairing
+sleep 2
+tap Forget pairing
+sleep 1
+terminate
+launch
+tap 127.0.0.1
+see This Mac only accepts paired viewers. Pair this device in FastPort Host, then connect again.
+shot B20-refused
+macsees state => connected false

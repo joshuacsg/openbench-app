@@ -1,0 +1,30 @@
+# Moving by hand, after the same proof. An address that doesn't answer says so
+# in its own row, and the session stays where it is.
+fresh
+pair
+connect
+tap Got it
+tap Mac companion and connection status
+reach Add address…
+tap Add address…
+type fe80::1%lo0
+tap Verify and add
+see Actions for fe80::1%lo0
+mac route second silent
+reach Actions for fe80::1%lo0
+sleep 1
+tap Actions for fe80::1%lo0
+sleep 2
+tap Use this address
+see fe80::1%lo0 didn’t respond.
+see 127.0.0.1, In use
+shot F11-silent
+mac route second on
+tap Actions for fe80::1%lo0
+sleep 2
+tap Use this address
+# The sheet starts at its top again after the move.
+sleep 6
+reach fe80::1%lo0, In use
+tap Done
+click 0.5 0.55 => 1

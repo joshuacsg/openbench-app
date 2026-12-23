@@ -122,7 +122,7 @@ SWIFT
         Host/{FileInbox,FileOutbox,FinderSelection,SharedJob,HostFileTransfers,ReviewedInput,ClipboardUndo}.swift \
         Host/{MacClipboardBridge,HostViewOnly,EngineControl,RemoteCheckDesk,PowerRunner,HostPowerActions,HostPower}.swift \
         Host/{KeyboardLayoutSource,StreamPriorityFeature,HostDragCancel,MacAccess,MenuSearch,TextSelection}.swift \
-        Host/{NearbyControls,HostHandoff,SessionOwner}.swift Tests/FakePowerSystem.swift Tests/Simulator/Relay.swift \
+        Host/{NearbyControls,HostHandoff,SessionOwner,EngineEvents}.swift Tests/FakePowerSystem.swift Tests/Simulator/Relay.swift \
         "$ax" "$session" -o "$rig/demo-mac" 2> "$rig/mac.log" || { grep error: "$rig/mac.log" | head -30; exit 1; }
 }
 

@@ -1,0 +1,12 @@
+# Someone who used the app before this bar existed keeps the full one and
+# never sees the card. Their settings lack the two values it stores.
+fresh
+pair
+terminate
+forget viewer.toolbarMode.v1 viewer.firstHintShown.v1
+launch
+tap 127.0.0.1
+see Show Mac keys
+gone Got it
+gone Fewer controls
+shot F14-upgraded
