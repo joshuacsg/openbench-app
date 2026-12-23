@@ -45,8 +45,8 @@ private enum ThumbControlTests {
                 drag.begin(at: .zero, time: time, aiming: arm.armed)
                 precondition(drag.end(at: time + 0.1) == .click)
                 down.removeAll(); up.removeAll()
-                let index = arm.buttonForTap()
-                button.press(index, on: manager)
+                let index = arm.buttonForTap
+                button.press(index, on: manager, spending: arm)
                 button.release()
                 precondition(down == [expected] && up == [expected] && !arm.armed)
                 if index == 1 { secondaries += 1 } else { primaries += 1 }

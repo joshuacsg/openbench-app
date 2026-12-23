@@ -1347,7 +1347,7 @@ struct StreamView: View {
             // Cancel pending key releases and bind retries to the new
             // destination rather than following a changing input route.
             let target = external.inputSession(primary: session)
-            inputManager.sendControl = { [weak target] in target?.sendViewerInput($0) }
+            inputManager.route { [weak target] in target?.sendViewerInput($0) ?? false }
             if !toMonitor { external.monitorCursor = nil }
         }
 #endif
@@ -1377,7 +1377,7 @@ struct StreamView: View {
             attachExternalDisplay()
             session.isDecodePaused = monitorDrivesInput
             let target = external.inputSession(primary: session)
-            inputManager.sendControl = { [weak target] in target?.sendViewerInput($0) }
+            inputManager.route { [weak target] in target?.sendViewerInput($0) ?? false }
 
             // Apple Pencil → dedicated pen flow (pressure + tilt at
             // 240 Hz, isolated from pixel traffic).
@@ -1784,7 +1784,7 @@ struct StreamView: View {
                     // the monitor's: input follows it.
                     external.setCursorOnMonitor(onMonitor)
                     let target = external.inputSession(primary: session)
-                    inputManager.sendControl = { [weak target] in target?.sendViewerInput($0) }
+                    inputManager.route { [weak target] in target?.sendViewerInput($0) ?? false }
                 },
                 onLinkedCursorMoved: { pt in
                     if let pt { external.monitorCursor = pt }
@@ -2677,7 +2677,7 @@ struct InputCaptureViewRepresentable: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: InputCaptureView, coordinator: ()) {
-        view.cancelInput()
+        view.dismantle()
     }
 
     func updateUIView(_ view: InputCaptureView, context: Context) {

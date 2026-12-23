@@ -276,7 +276,8 @@ final class ExternalDisplayController: ObservableObject {
     func setCursorOnMonitor(_ onMonitor: Bool) {
         guard onMonitor != cursorOnMonitor else { return }
         cursorOnMonitor = onMonitor
-        if !onMonitor { monitorCursor = nil }
+        // In Trackpad mode the cursor on the monitor belongs to the pad.
+        if !onMonitor, !inputTargetsMonitor { monitorCursor = nil }
     }
 
     /// Native size of the picture showing `displayID` (nil = all
@@ -351,7 +352,9 @@ final class ExternalDisplayController: ObservableObject {
         primaryHostName = hostName
         primaryEndpoint = endpoint
         primaryPenPort = penPort
-        // New host connection: forget the last host's verdict/display.
+        // New host connection: forget the last host's verdict/display, and a
+        // cursor that the last input view left on the monitor.
+        setCursorOnMonitor(false)
         quickRejects = 0
         hasBeenLive = false
         monitorDisplayID = nil
@@ -459,6 +462,9 @@ final class ExternalDisplayController: ObservableObject {
             livenessTask?.cancel()
             identityTask?.cancel()
             hasBeenLive = false
+            // Without a stream the monitor can't keep the cursor. The next
+            // connection starts with input on the iPad.
+            setCursorOnMonitor(false)
             // The person closes with no iPad session or a disconnected one.
             // Everything else is an outage, and a hold on the monitor outlives it.
             if let primary, primary.state != .disconnected {
@@ -555,6 +561,7 @@ final class ExternalDisplayController: ObservableObject {
         livenessTask?.cancel()
         hasBeenLive = false
         status = verdict
+        setCursorOnMonitor(false)
         monitorCursor = nil
         readyAt = nil
         monitorSession.disconnect()

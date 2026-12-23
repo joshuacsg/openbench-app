@@ -445,6 +445,8 @@ private extension StreamSession {
         fail(pixelConnection!, "Stream stopped responding")
         try await wait("The monitor did not stand down") { monitor.state == .disconnected }
         precondition(monitor.inputHold == .waiting, "The outage ended the monitor's hold")
+        precondition(!controller.cursorOnMonitor && controller.inputSession(primary: self) === self,
+                     "Input stayed on the monitor's lost connection")
         retryNow()
         ready(self)
         try await wait("The monitor did not dial again") { monitor.state == .connecting }
@@ -452,10 +454,57 @@ private extension StreamSession {
         monitor.showTestPicture()
         try await wait("The monitor did not offer Resume") { monitor.inputHold == .ready }
         precondition(!monitor.acceptsNewInput, "Input came back on the monitor without Resume")
+        precondition(controller.inputSession(primary: self) === self, "Reconnecting moved input to the monitor")
 
         // The person closes the viewer. The next Mac starts without a hold.
         controller.detachPrimary(self)
         precondition(monitor.inputHold == nil && !monitor.keepsHold && monitor.state == .disconnected)
+
+        // The input view can vanish with the cursor on the monitor, and nobody
+        // is left to say that it came back.
+        func leaveCursorOnMonitor() {
+            controller.setCursorOnMonitor(true)
+            controller.monitorCursor = CGPoint(x: 9, y: 9)
+            precondition(controller.inputSession(primary: self) === monitor)
+        }
+        func isHome() -> Bool {
+            !controller.cursorOnMonitor && controller.monitorCursor == nil && controller.inputSession(primary: self) === self
+        }
+        func attach() async throws {
+            controller.attachPrimary(self, hostName: "Mac", endpoint: lastEndpoint!, penPort: 9001)
+            try await wait("The monitor did not dial for a new viewer") { monitor.state == .connecting }
+            ready(monitor)
+            try await wait("The monitor did not stream") { controller.status == .streaming }
+        }
+        try await attach()
+        leaveCursorOnMonitor()
+        // The next viewer attaches before the last one has gone.
+        controller.attachPrimary(self, hostName: "Mac", endpoint: lastEndpoint!, penPort: 9001)
+        precondition(isHome(), "A new viewer inherited a cursor on the monitor")
+        leaveCursorOnMonitor()
+        controller.detachPrimary(self)
+        precondition(isHome(), "Closing the viewer left input on the monitor")
+
+        try await attach()
+        leaveCursorOnMonitor()
+        monitor.state = .failed("viewer limit reached")
+        try await wait("The refused monitor was not parked") { controller.status == .viewerLimit }
+        precondition(isHome(), "A refused monitor kept input")
+        controller.detachPrimary(self)
+
+        // In Trackpad mode the pad owns the monitor's cursor. The view it
+        // replaced goes away later and must not hide it.
+        try await attach()
+        controller.setCursorOnMonitor(true)
+        monitor.rttMs = 5
+        try await wait("The monitor did not prove live") { controller.hasBeenLive }
+        controller.iPadMode = .trackpad
+        controller.monitorCursor = CGPoint(x: 9, y: 9)
+        controller.setCursorOnMonitor(false)
+        precondition(controller.monitorCursor != nil && controller.inputSession(primary: self) === monitor)
+        controller.iPadMode = .secondScreen
+        precondition(controller.inputSession(primary: self) === self, "Second screen started on the monitor")
+        controller.detachPrimary(self)
         controller.monitorSceneDidDisconnect()
         disconnect()
         print("Passed a monitor's hold that outlives an outage and ends when the person closes")

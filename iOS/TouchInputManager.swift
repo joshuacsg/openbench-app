@@ -102,8 +102,8 @@ final class SecondaryClickArm: ObservableObject {
         return true
     }
 
-    /// The button for a finished tap. A secondary click spends the arm.
-    func buttonForTap() -> UInt8 { cancel() ? 1 : 0 }
+    /// A refused press leaves the next tap armed.
+    var buttonForTap: UInt8 { armed ? 1 : 0 }
 }
 
 /// A direct contact that aims without holding a button. Movement past the slop
@@ -230,11 +230,12 @@ struct TouchInputRoute {
 final class TouchButtonState {
     private var held: (route: TouchInputRoute, button: UInt8)?
 
-    func press(_ button: UInt8, on manager: InputManager?) {
+    func press(_ button: UInt8, on manager: InputManager?, spending arm: SecondaryClickArm? = nil) {
         release()
         guard let route = TouchInputRoute(manager) else { return }
         held = (route, button)
-        manager?.mouseButton(button, pressed: true)
+        let accepted = manager?.mouseButton(button, pressed: true) == true
+        if button == 1, accepted { arm?.cancel() }
     }
 
     func release() {
@@ -753,6 +754,16 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
     /// Call before replacing a session's sendControl closure in place.
     public func cancelInput() { suspendInput() }
 
+    /// The view is gone for good. A cursor it left on the linked display would
+    /// keep input there, with no view left to bring it back.
+    func dismantle() {
+        cancelInput()
+        // The view that takes over reports its own pointer.
+        onPointerMoved = nil
+        onCanvasPointerMoved = nil
+        returnFromLinkedDisplay()
+    }
+
     public override var isHidden: Bool {
         didSet { if isHidden && !oldValue { suspendInput() } }
     }
@@ -1110,7 +1121,7 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         primaryTouch = nil // No stroke began, so a Pencil has none to cancel.
         // The arm may have been cancelled during this contact.
         if tapped, let secondary = assist?.secondary, secondary.armed {
-            pointerButton.press(secondary.buttonForTap(), on: inputManager)
+            pointerButton.press(secondary.buttonForTap, on: inputManager, spending: secondary)
         }
         cancelContact()
     }
@@ -1189,9 +1200,8 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
             case .rightClick:
                 stopMomentum()
                 guard !drag.dragging, primaryTouch == nil else { continue }
-                assist?.secondary.cancel() // Two fingers already did it.
                 sendMove(cursorCanvasPoint)
-                pointerButton.press(1, on: inputManager)
+                pointerButton.press(1, on: inputManager, spending: assist?.secondary)
                 pointerButton.release()
             case .lookUp:
                 stopMomentum()
@@ -1227,9 +1237,9 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
-    private func pressAtCursor(_ button: UInt8 = 0) {
+    private func pressAtCursor(_ button: UInt8 = 0, spending arm: SecondaryClickArm? = nil) {
         sendMove(cursorCanvasPoint)
-        pointerButton.press(button, on: inputManager)
+        pointerButton.press(button, on: inputManager, spending: arm)
     }
 
     /// Another control moved the Mac pointer. Continue from there instead of
@@ -1278,8 +1288,8 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         switch drag.end(at: touch.timestamp) {
         case .none: break
         case .click:
-            let button = assist?.secondary.buttonForTap() ?? 0
-            pressAtCursor(button)
+            let button = assist?.secondary.buttonForTap ?? 0
+            pressAtCursor(button, spending: assist?.secondary)
             pointerButton.release()
             // Only a primary click can start a tap-and-a-half drag.
             if button != 0 { drag.cancel() }
@@ -1509,12 +1519,11 @@ public final class InputCaptureView: UIView, UIKeyInput, UIPointerInteractionDel
         stopMomentum()
         guard gesture.state == .recognized, !usesTrackpadGestures, primaryTouch?.type != .pencil else { return }
         cancelContact()
-        assist?.secondary.cancel() // Two fingers already did it.
         let pos = trackpadMode
             ? cursorCanvasPoint
             : mapToCanvas(gesture.location(in: self))
         sendMove(pos)
-        pointerButton.press(1, on: inputManager)
+        pointerButton.press(1, on: inputManager, spending: assist?.secondary)
         pointerButton.release()
     }
 
